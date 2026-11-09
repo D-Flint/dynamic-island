@@ -1,0 +1,37 @@
+{
+  "dynamic-island": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 /home/d-flint/.local/share/dynamic-island/AgentStatus.py hook --provider antigravity --event SessionStart",
+        "timeout": 2
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 /home/d-flint/.local/share/dynamic-island/AgentStatus.py hook --provider antigravity --event PreInvocation",
+        "timeout": 2
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /home/d-flint/.local/share/dynamic-island/AgentStatus.py hook --provider antigravity --event PostToolUse",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 /home/d-flint/.local/share/dynamic-island/AgentStatus.py hook --provider antigravity --event Stop",
+        "timeout": 2
+      }
+    ]
+  }
+}

@@ -1,0 +1,92 @@
+"""Lifecycle integration checks with temporary session logs; never touches Codex."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from CodexStatus import SessionFollower
+
+
+class FollowerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "session.jsonl"
+        self.append({"type": "session_meta", "payload": {"id": "this-session"}})
+        self.follower = SessionFollower("this-session", self.path)
+
+    def append(self, event):
+        with self.path.open("a") as out:
+            out.write(json.dumps(event) + "\n")
+
+    def event(self, kind, **kwargs):
+        self.append({"type": "event_msg", "payload": {"type": kind, **kwargs}})
+
+    def item(self, kind, **kwargs):
+        self.append({"type": "response_item", "payload": {"type": kind, **kwargs}})
+
+    def test_bootstraps_current_work_then_finishes_then_resumes(self):
+        self.event("task_started", turn_id="1")
+        self.assertEqual(self.follower.poll(), "working")
+        self.item("message", phase="final")
+        self.assertEqual(self.follower.poll(), "working")
+        self.event("task_complete", turn_id="1")
+        self.assertEqual(self.follower.poll(), "ready")
+        self.event("task_started", turn_id="2")
+        self.event("task_complete", turn_id="1")
+        self.assertEqual(self.follower.poll(), "working")
+
+    def test_waits_only_for_blocking_questions_and_resumes_on_answer(self):
+        self.event("task_started")
+        self.item("function_call", name="functions.request_user_input_async", call_id="async")
+        self.assertEqual(self.follower.poll(), "working")
+        self.item("function_call", name="functions.request_user_input", call_id="blocking")
+        self.assertEqual(self.follower.poll(), "waiting")
+        self.item("function_call_output", call_id="unrelated")
+        self.assertEqual(self.follower.poll(), "waiting")
+        self.item("function_call_output", call_id="blocking")
+        self.assertEqual(self.follower.poll(), "working")
+
+    def test_partial_and_malformed_records_do_not_lose_completion(self):
+        self.event("task_started")
+        self.assertEqual(self.follower.poll(), "working")
+        with self.path.open("a") as out:
+            out.write('bad JSON\n{"type":"event_msg","payload":{"type":"task_com')
+        self.assertEqual(self.follower.poll(), "working")
+        with self.path.open("a") as out:
+            out.write('plete"}}\n')
+        self.assertEqual(self.follower.poll(), "ready")
+
+    def test_refuses_another_session(self):
+        wrong = SessionFollower("another-session", self.path)
+        with self.assertRaises(ValueError):
+            wrong.poll()
+
+    def test_reopens_replaced_log(self):
+        self.event("task_started")
+        self.assertEqual(self.follower.poll(), "working")
+        replacement = self.path.with_suffix(".new")
+        replacement.write_text(json.dumps({"type": "session_meta", "payload": {"id": "this-session"}}) + "\n")
+        replacement.replace(self.path)
+        self.assertEqual(self.follower.poll(), "inactive")
+        self.event("task_started")
+        self.assertEqual(self.follower.poll(), "working")
+
+    def test_interrupted_and_failed_are_not_success(self):
+        self.event("task_started")
+        self.event("turn_aborted")
+        self.assertEqual(self.follower.poll(), "interrupted")
+        self.event("task_started")
+        self.event("task_failed")
+        self.assertEqual(self.follower.poll(), "error")
+
+    def test_terminal_state_clears_unanswered_question(self):
+        self.event("task_started")
+        self.item("custom_tool_call", name="request_user_input", call_id="q")
+        self.assertEqual(self.follower.poll(), "waiting")
+        self.event("turn_aborted")
+        self.assertEqual(self.follower.poll(), "interrupted")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-09T06:53:25.921375+00:00",
+  "title": "Design System: Dynamic Island",
+  "extensions": {
+    "motion": [
+      {
+        "name": "expand",
+        "value": "260ms OutCubic",
+        "purpose": "Expand the capsule into its visible content; Style.duration disables motion when requested."
+      },
+      {
+        "name": "collapse",
+        "value": "200ms OutCubic",
+        "purpose": "Shorter return to compact clock."
+      }
+    ],
+    "glass": {
+      "gradient": [
+        "#dc202329",
+        "#c00c0e13"
+      ],
+      "rim": "1px #3dd5deef",
+      "blur": "Existing compositor blur scoped to dynamic-island",
+      "surface": "fixed 396px maximum-width layer with maximum height 560px"
+    },
+    "shapes": {
+      "compact": "half bar height",
+      "expanded": "22px",
+      "notch": "top corners 0; bottom corners half bar height when compact, 22px when expanded"
+    },
+    "colorMeta": {
+      "ink": {
+        "role": "neutral",
+        "displayName": "Pale ink",
+        "canonical": "#f0f2f7",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted cool ink",
+        "canonical": "#b7bdcb",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "quiet-ink": {
+        "role": "neutral",
+        "displayName": "Quiet attribution",
+        "canonical": "#929bab",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Translucent divider",
+        "canonical": "rgba(216,223,239,0.141)",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "glass-top": {
+        "role": "neutral",
+        "displayName": "Graphite glass top",
+        "canonical": "rgba(32,35,41,0.863)",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "glass-bottom": {
+        "role": "neutral",
+        "displayName": "Graphite glass bottom",
+        "canonical": "rgba(12,14,19,0.753)",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "transport-primary": {
+        "role": "neutral",
+        "displayName": "Light transport",
+        "canonical": "#e1e5ed",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      },
+      "transport-ink": {
+        "role": "neutral",
+        "displayName": "Transport ink",
+        "canonical": "#151820",
+        "tonalRamp": [
+          "#181b23",
+          "#303640",
+          "#4c5360",
+          "#697384",
+          "#8792a5",
+          "#a7b1c2",
+          "#cbd2df",
+          "#f0f2f7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Session headline",
+        "purpose": "Prominent Codex status in the idle expanded panel."
+      },
+      "body": {
+        "displayName": "Supporting text",
+        "purpose": "Session name and notification body; inherits shell font."
+      },
+      "compact": {
+        "displayName": "Compact status",
+        "purpose": "Fit the shell bar without crowding its centered clock."
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Action",
+      "kind": "button",
+      "refersTo": "action",
+      "description": "Quiet secondary action with clear hover and keyboard focus.",
+      "html": "<button class=\"ds-action\">Pin</button>",
+      "css": ".ds-action {background:rgba(255,255,255,.075);color:#f0f2f7;border:0;border-radius:9px;height:34px;padding:0 16px;font:11px sans-serif}.ds-action:hover{background:rgba(255,255,255,.208)}.ds-action:focus-visible{outline:1px solid #f0f2f7}"
+    },
+    {
+      "name": "Primary transport",
+      "kind": "button",
+      "refersTo": "transport-primary",
+      "description": "High contrast play/pause transport.",
+      "html": "<button class=\"ds-transport\" aria-label=\"Play\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\"><path d=\"M4 2 L13 8 L4 14 Z\" fill=\"currentColor\"/></svg></button>",
+      "css": ".ds-transport{background:#e1e5ed;color:#151820;border:0;border-radius:12px;width:44px;height:36px}.ds-transport:hover{background:rgba(255,255,255,.208);color:#f0f2f7}.ds-transport:focus-visible{outline:2px solid var(--shell-accent,#b7bdcb)}"
+    },
+    {
+      "name": "Secondary transport",
+      "kind": "button",
+      "description": "Quiet previous/next control with disabled state.",
+      "html": "<button class=\"ds-secondary\" aria-label=\"Next track\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><path d=\"M4 4L12 10L4 16Z M15 4V16\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2\"/></svg></button>",
+      "css": ".ds-secondary{width:44px;height:36px;border:0;border-radius:12px;background:rgba(255,255,255,.078);color:#f0f2f7}.ds-secondary:hover{background:rgba(255,255,255,.208)}.ds-secondary:focus-visible{outline:2px solid var(--shell-accent,#b7bdcb)}.ds-secondary:disabled{opacity:.35}"
+    },
+    {
+      "name": "Style switch",
+      "kind": "button",
+      "description": "Screen silhouette previews the other capsule appearance.",
+      "html": "<button class=\"ds-style\" aria-label=\"Switch to MacBook notch\"><svg width=\"20\" height=\"14\" viewBox=\"0 0 20 14\"><rect x=\".5\" y=\".5\" width=\"19\" height=\"13\" rx=\"3\" fill=\"none\" stroke=\"#b7bdcb\"/><rect x=\"5.5\" width=\"9\" height=\"3\" fill=\"#f0f2f7\"/></svg></button>",
+      "css": ".ds-style{width:34px;height:32px;border:0;border-radius:9px;background:rgba(255,255,255,.075);color:#f0f2f7}.ds-style:hover{background:rgba(255,255,255,.208)}.ds-style:focus-visible{outline:1px solid #f0f2f7}"
+    },
+    {
+      "name": "Glass shell",
+      "kind": "custom",
+      "description": "One restrained glass container. Native blur uses the existing compositor settings; this HTML preview shows its rim and gradient.",
+      "html": "<div class=\"ds-shell\">Dynamic Island</div>",
+      "css": ".ds-shell{width:340px;padding:20px;border-radius:22px;border:1px solid rgba(213,222,239,.239);background:linear-gradient(rgba(32,35,41,.863),rgba(12,14,19,.753));color:#f0f2f7;font:12px sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Quiet live instrument",
+    "overview": "Graphite glass belongs to the desktop surface; bright text carries the information. Precise spacing and independent content regions keep session status, media and events legible at a glance. The capsule grows into its content rather than presenting an empty player.",
+    "keyCharacteristics": [
+      "Centered compact clock with balanced side regions.",
+      "Independent session and media hierarchy.",
+      "A single glass shell with restrained separators."
+    ],
+    "rules": [],
+    "dos": [
+      "Do reserve clock space before laying out header copy.",
+      "Do derive panel height from visible content.",
+      "Do keep session and media information independently readable."
+    ],
+    "donts": [
+      "Don't show a music placeholder when no track exists.",
+      "Don't execute notification sender actions from the capsule preview.",
+      "Don't animate compositor surface geometry or reserve desktop space."
+    ]
+  }
+}

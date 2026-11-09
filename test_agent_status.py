@@ -1,0 +1,148 @@
+"""Harness integration: isolated local state, no models or real conversations."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from AgentStatus import AgentFollower, hook_status, normalize, publish, read_json, record_path
+from install_harnesses import install
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+class AgentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+        self.binding = self.directory / "binding"
+        self.selection = self.directory / "selection"
+        self.follower = AgentFollower(self.directory, self.binding, self.selection)
+
+    def test_each_provider_and_session_is_isolated_and_pinning_survives(self):
+        publish(self.directory, "opencode", "same", "working")
+        publish(self.directory, "commandcode", "same", "waiting")
+        self.assertEqual(self.follower.poll()["provider"], "commandcode")
+        self.selection.write_text(json.dumps({"provider": "opencode", "sessionId": "same"}))
+        publish(self.directory, "antigravity", "child", "ready")
+        self.assertEqual(self.follower.poll()["phase"], "working")
+        self.assertEqual(self.follower.poll()["provider"], "opencode")
+        self.selection.write_text(json.dumps({"provider": "opencode", "sessionId": "missing"}))
+        self.assertEqual(self.follower.poll()["phase"], "offline")
+        self.assertEqual(self.follower.poll()["sessionId"], "missing")
+
+    def test_invalid_pin_does_not_silently_follow_other_sessions(self):
+        publish(self.directory, "opencode", "a", "working")
+        self.selection.write_text("[")
+        self.assertEqual(self.follower.poll()["phase"], "offline")
+
+    def test_stale_or_dead_reporter_is_unavailable_not_ready(self):
+        publish(self.directory, "opencode", "a", "working", ttl=30)
+        record = read_json(record_path(self.directory, "opencode", "a"))
+        self.assertEqual(normalize(record, record["updatedAt"] + 31)["phase"], "offline")
+        record["ownerPid"] = 1234
+        with patch("AgentStatus.os.kill", side_effect=ProcessLookupError):
+            self.assertEqual(normalize(record, time.time())["phase"], "offline")
+
+    def test_malformed_partial_future_and_oversized_records_do_not_hide_work(self):
+        publish(self.directory, "opencode", "a", "working")
+        (self.directory / "broken.json").write_text('{"phase":')
+        publish(self.directory, "commandcode", "b", "waiting")
+        path = record_path(self.directory, "commandcode", "b")
+        record = read_json(path)
+        record["updatedAt"] = float("nan")
+        path.write_text(json.dumps(record))
+        self.assertEqual(self.follower.poll()["provider"], "opencode")
+        path.write_text(" " * 17000)
+        self.assertEqual(self.follower.poll()["provider"], "opencode")
+        record["updatedAt"] = time.time() + 100
+        with self.assertRaises(ValueError):
+            normalize(record, time.time())
+
+    def test_identifiers_cannot_escape_state_directory(self):
+        path = record_path(self.directory, "custom-agent", "../../outside")
+        self.assertEqual(path.parent, self.directory)
+        with self.assertRaises(ValueError):
+            publish(self.directory, "../outside", "a", "working")
+
+    def test_codex_bootstrap_continues_and_returns_after_other_harness_finishes(self):
+        log = self.directory / "rollout"
+        log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
+                       json.dumps({"type": "event_msg", "payload": {"type": "task_started"}}) + "\n")
+        self.binding.write_text(json.dumps({"threadId": "codex-id", "rolloutPath": str(log)}))
+        self.assertEqual(self.follower.poll()["provider"], "codex")
+        publish(self.directory, "opencode", "a", "working")
+        self.assertEqual(self.follower.poll()["provider"], "opencode")
+        publish(self.directory, "opencode", "a", "ready")
+        self.assertEqual(self.follower.poll()["provider"], "codex")
+
+    def test_antigravity_background_and_error_are_not_success(self):
+        def phase(event, **payload):
+            return hook_status("antigravity", event, {"conversationId": "a", **payload})[1]
+        self.assertEqual(phase("PreInvocation"), "working")
+        with self.assertRaises(ValueError):
+            phase("PreToolUse", toolCall={"name": "ask_question"})
+        self.assertEqual(phase("PostToolUse"), "working")
+        self.assertEqual(phase("Stop", fullyIdle=False, terminationReason="model_stop"), "working")
+        self.assertEqual(phase("Stop", fullyIdle=True, terminationReason="model_stop"), "ready")
+        self.assertEqual(phase("Stop", error="failure"), "error")
+        self.assertEqual(phase("Stop", terminationReason="max_steps_exceeded"), "interrupted")
+
+    def test_installed_antigravity_hook_contract_and_private_metadata(self):
+        home = self.directory / "home"
+        existing = home / ".gemini/config/hooks.json"
+        existing.parent.mkdir(parents=True)
+        existing.write_text('{"existing-gate":{"enabled":false}}')
+        backup = install(home)
+        self.addCleanup(lambda: __import__("shutil").rmtree(backup))
+        hooks = read_json(existing)
+        self.assertEqual(hooks["existing-gate"], {"enabled": False})
+        install_backup = install(home)
+        self.addCleanup(lambda: __import__("shutil").rmtree(install_backup))
+        self.assertEqual(hooks, read_json(existing))
+        observer = hooks["dynamic-island"]
+        self.assertNotIn("PreToolUse", observer)
+        for event in ("PreInvocation", "PostToolUse", "Stop"):
+            handler = observer[event][0]
+            if "hooks" in handler:
+                handler = handler["hooks"][0]
+            result = subprocess.run(handler["command"], shell=True, input=json.dumps({
+                "conversationId": "fixture", "toolCall": {"name": "view_file"},
+                "lastUserInput": "SECRET PROMPT", "fullyIdle": True, "terminationReason": "model_stop"}),
+                text=True, capture_output=True, env={**os.environ, "XDG_STATE_HOME": str(self.directory / "state")}, check=True)
+            expected = {"decision": "stop"} if event == "Stop" else {}
+            self.assertEqual(json.loads(result.stdout), expected)
+        output = next((self.directory / "state/omarchy/island-agents").glob("*.json")).read_text()
+        self.assertNotIn("SECRET", output)
+        self.assertEqual(json.loads(output)["phase"], "ready")
+
+    def test_malformed_hook_fails_open(self):
+        for raw in ('[]', '{', '{"conversationId":null}', '"bad"'):
+            result = subprocess.run([sys.executable, str(ROOT / "AgentStatus.py"), "--directory", str(self.directory),
+                                     "hook", "--provider", "antigravity", "--event", "PreToolUse"],
+                                    input=raw, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(json.loads(result.stdout), {})
+
+    def test_custom_harness_cli_reporting_and_persistent_selection(self):
+        command = [sys.executable, str(ROOT / "AgentStatus.py"), "--directory", str(self.directory)]
+        subprocess.run(command + ["report", "--provider", "custom-agent", "--session", "custom-id",
+                                  "--phase", "working", "--title", "<b>Plain title</b>"], check=True)
+        status = self.follower.poll()
+        self.assertEqual((status["providerLabel"], status["phase"], status["title"]),
+                         ("custom-agent", "working", "<b>Plain title</b>"))
+        subprocess.run(command + ["select", "--provider", "custom-agent", "--session", "custom-id"], check=True)
+        publish(self.directory, "opencode", "newer-session", "working")
+        self.assertEqual(self.follower.poll()["provider"], "custom-agent")
+        subprocess.run(command + ["auto"], check=True)
+        self.assertEqual(self.follower.poll()["provider"], "opencode")
+
+
+if __name__ == "__main__":
+    unittest.main()

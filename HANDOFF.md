@@ -1,0 +1,189 @@
+# Continue Dynamic Island / notch polish
+
+The user explicitly requested a fresh Codex session because the context was long.
+Continue the authorized work; do not restart the design review or ask for permission
+again. They want **notification readability and eye candy**, with **the clock inside
+the capsule**. Preserve the dark frosted glass and live Codex-session connection.
+
+## Workspace and environment
+
+- Project: `/home/d-flint/Work/dynamic-island` (not a Git repo).
+- Installed user plugins: `~/.config/omarchy/plugins/d-flint.osd/Osd.qml` and
+  `~/.config/omarchy/plugins/d-flint.notifications/Service.qml`.
+- `Notifications.qml` in the workspace is the service source snapshot.
+- Omarchy / Hyprland Lua / native Qt Quick + Quickshell, **not a web app**.
+- Read the Impeccable and Omarchy skills (plus Omarchy plugins/capture guidance).
+  No PRODUCT.md, DESIGN.md or AGENTS.md was found here or in workspace parents.
+- Desktop IPC needs `require_escalated`; in the sandbox `omarchy-shell` misleadingly
+  says it isn't running. Source reads/writes in the workspace are permitted.
+- Never edit `/usr/share/omarchy`; user-owned plugins/config only.
+- User dislikes long delays and repeated permission questions. Provide concise
+  progress updates and complete the actual installed result.
+
+## Completed before the latest refinement
+
+- Two independent reviews found notification truncation, invisible pin state,
+  keyboard gaps, and notch clock occlusion. Full baseline report already delivered.
+- Both styles gained real dark glass using a scoped `dynamic-island` Hyprland
+  blur rule (`glass.lua`, installed in a marked block in `~/.config/hypr/looknfeel.lua`).
+- `CodexStatus.py` follows one exact existing session's JSONL lifecycle locally;
+  no network/model calls, hooks, or new Codex runtime. The current CLI session
+  runs outside the shared daemon, so daemon thread/read incorrectly says notLoaded.
+- `codex-session.json` pins ID, rollout path and title. It currently follows the
+  **old** conversation `01a1be86-abe4-7392-bbe1-6e224f502c0b`. For this continuation,
+  update it to the new session's CODEX_THREAD_ID and resolve rollout_path from
+  read-only `~/.codex/state_5.sqlite` (threads table). Prefer name over title.
+- Seven lifecycle tests passed (`python -m unittest -v test_codex_status.py`).
+- Existing screenshot evidence is in `review-assets/`; `codex-glass-*` captures
+  show the previous installed glass version, not the latest refinement below.
+
+## Latest source changes (already applied AND installed)
+
+- `Osd.qml` now has uiRevision 3: persistent capsule clock, wrapped notification
+  title (3 lines) + body (6 lines), app header, Open notification/Dismiss actions.
+- Event expiry scales with length and pauses while hovered or pinned.
+- Glass has subtle tonal shading and a lit rim; a three-bar activity mark animates
+  during actual work/playback, respecting reduced motion and visibility.
+- Compact widths grew to fit the clock. Main expanded heights are now 232 with
+  media / 184 without. Fixed compositor surface is now 396x412 on this display.
+- Explicit Pin/Unpin button added to expanded footer. Geometry motion 280/220 ms.
+- Notification service forwards actual bodyLine, app and key, skips previews for
+  restored history rows, and exposes `notifications openFromIsland <key>` to select
+  a live/history notification for reading without invoking sender actions.
+- `install.py` backs up both plugins and appearance config, validates Hyprland,
+  installs, restores style and collapses the capsule. Its reload validation checks
+  `uiRevision == 3`. Always use `python install.py --restart-shell`: two prior
+  rescan/hot-reload attempts retained old instances; shell restart worked.
+- Latest install completed successfully, backup:
+  `backups/20261109-120433`. No running install process remains.
+- Qt parser checks succeeded for both QML files, lifecycle tests still passed.
+- **Latest refinements still need live visual/functional verification.** The
+  install's immediate startup snapshot had clock `""` and codex offline/empty;
+  this may be initialization timing, but verify and fix rather than assume.
+
+## Important user correction
+
+I previously left the widget pinned open as a preview. The user asked why it
+stayed open without hovering. I acknowledged the mistake and cleared it.
+**Always collapse previews in a finally block. Never leave it pinned open.**
+The last installer explicitly left `expanded=false, pinned=false, style=notch`.
+
+## Finish next
+
+1. Read live `omarchy-shell island state` after startup; ensure clock nonempty,
+   correct Codex session and phase, and no QML warnings from new code. Fix if needed.
+2. Inspect rendered compact/expanded notch and island, plus long notification
+   previews. Use cropped `grim` screenshots and `view_image`; no unrelated content.
+3. Verify title/body wrap, clock placement, footer actions and no clipping. Test
+   reading pause (pin is controllable via IPC), expiry and monotonic/fixed-surface
+   motion. `verify.py` motion expectations were updated to 232/184; do not run it
+   wholesale casually because it changes DND and sends real notifications.
+4. A transient local `notify-send --transient` can exercise actual forwarding;
+   dismiss the exact test notification afterward. Preserve DND and history.
+   Do not play/pause/skip/change the user's real media (user is now playing music).
+5. After any fixes, install using the backup script with shell restart, recheck,
+   and finish with a brief outcome + screenshot link. No further critique menu.
+
+## Tools / known details
+
+- Qt tools are `/usr/lib/qt6/bin/qmlformat` and `qmllint` (not on PATH).
+  qmlformat parses successfully; generic qmllint cannot resolve qs.Commons.
+- Impeccable launcher failed Permission denied for context/detector/storage.
+  It produced no detector count; do not describe it as a clean automated scan.
+- `hyprctl layers -j` gives layer geometry. Monitor eDP-2 was logical 1440x900,
+  global y780, scale2, but query again rather than hardcode screenshot coordinates.
+- Old `hyprctl dispatch movecursor` failed; Hyprland now uses Lua dispatch APIs.
+- `uiRevision`, `clock`, `pinned`, `hovered`, `notification`, title/body line counts,
+  and eventTimerRunning are exposed in island state for targeted verification.
+
+## Continuation completed 2026-11-09 12:08
+
+- Fixed empty clock: Qt.formatTime's third argument is not a locale overload;
+  use Date.toLocaleTimeString(locale, format). Corrected date formatting likewise.
+- Rebound session to 01a1beb3-4c2c-7410-8fcb-59043214ebc8, name
+  "Finish Dynamic Island polish", resolved from read-only threads database.
+- Installed with restart and backup `backups/20261109-120708`.
+- Seven lifecycle tests and QML parser passed. Live compact/expanded styles,
+  actual transient notification forwarding, 3-line titles/6-line bodies,
+  pin pause, hover pause/resume, expiry, fixed surface and monotonic motion passed.
+- Inspected screenshots; clock and actions remain visible with no clipping.
+  Current shell log has no new QML runtime errors from the island.
+- DND and media untouched; exact transient check dismissed. Final state restored
+  notch, expanded=false, pinned=false, hovered=false, clock nonempty.
+- Final screenshot: `review-assets/final-readable-notification.png`.
+  `live_check.py` provides scoped checks without toggling DND or changing media.
+
+## Bar clock replacement completed 12:22
+
+Island now sits at y=0 in both styles, replacing the separate center clock.
+User-owned `clock-host/` retains original calendar/date format/timezone behavior,
+installed as d-flint.island-clock in bar center with a reserved 380px slot.
+Clock label synchronized from the host, including locale and configured format.
+Click island clock: calendar; right-click: cycle format; middle: timezone picker.
+Calendar opening and format cycling verified live, original format restored,
+calendar and island closed. Backup includes shell.json and clock host in addition
+to previous files, latest `backups/20261109-122234`.
+Screenshot: review-assets/final-bar-island.png. Media playback untouched.
+
+## Synced lyrics completed 12:31
+
+Added Lyrics.py: bounded LRCLIB HTTPS lookup, strict title/artist/duration match,
+normalized browser titles, LRC timestamps and instrumental gaps, local cache.
+Osd.qml fetches on track changes with stale-response protection. Current line
+follows MPRIS position every 200ms while playing, and on position/seek events.
+Compact line scrolls within its own clipped area; Codex and clock stay fixed.
+Expanded player height is now 292px with lyric block. Fallback retains title.
+Eleven unit tests pass and live matched current track (38 timed lines), rendering,
+notification wrapping, pause/expiry and fixed-surface motion checks passed.
+No media commands or DND changes. Previews collapsed in finally blocks.
+
+## Harness compatibility and focused display completed 2026-11-09 15:39
+
+- Added AgentStatus.py, Reporter.mjs and harnesses/ adapters. The island keeps
+  its legacy codex IPC field and adds session, including the actual provider.
+  Exact provider/session selection persists; auto mode prefers active work.
+- Installed OpenCode 2 Plugin.define entry point, Command Code ModApi observer,
+  and Antigravity's named global lifecycle hook group. Existing pet plugins and
+  unrelated hooks remain intact. install_harnesses.py maintains backups and a
+  manifest; latest install is backups/harnesses-20261109-153849-487016.
+- Automatic approval review rejected the initial Antigravity PreToolUse hook.
+  It was removed entirely before installation. Antigravity reports model start,
+  post-tool activity and stop states, with no permission/question-wait inference.
+- Antigravity's documented camelCase payloads and hook file shapes are covered
+  by integration tests; no active Antigravity app was available for a live run.
+  OpenCode 1 has a separately selectable legacy entry point. Installed versions
+  checked: OpenCode 2.2.6 and Command Code 1.88.5.
+- Python regressions: 21 pass. JS adapter integrations: 4 pass using
+  `node test_harnesses.mjs` (this Node build's --test reports only file-level
+  results). QML parser passes. Native OpenCode plugin is active; check_opencode.py
+  verified native form -> waiting -> cancellation -> working -> cleanup through
+  the live island, without a model request. Test session and snapshot removed.
+- User reported the island missing: the unassigned layer surface had stayed on
+  DP-3 after reload. User requested following the focused display. Osd.qml now
+  binds screen to Hyprland.focusedMonitor; verified binding AND actual compositor
+  placement on eDP-2, HDMI-A-1 and DP-3, restoring original focus afterward.
+  Backup: backups/focused-monitor-20261109-153248. IPC includes screenName.
+- Another agent was editing UI concurrently; user confirmed preserving its work.
+  Integration patches preserved that agent's current layout and uiRevision 9.
+  Final installed QML, translations, follower and adapter files match source.
+  Final state: collapsed, unpinned, clock present. Media and DND untouched.
+- README.md documents install, per-provider capabilities, exact pinning, generic
+  bridge commands, expiry behavior, privacy and validation limits.
+
+## Visible compact harness status completed 2026-11-09 15:45
+
+- User's screenshot showed only media and clock. The compact row hid Ready while
+  music played; the fallback binding also still followed the older UI session.
+- Rebound codex-session.json to current conversation
+  01a1bf34-aafe-7601-90ad-1abf88090f90, verified against the read-only threads DB.
+  The title is "Dynamic Island harness compatibility".
+- Compact status now always shows the selected harness and phase, including
+  Ready with media. Uses translatable agentCompact pattern and plain-text labels.
+  Layout, media, focused-display behavior and the other agent's UI are preserved.
+- uiRevision is now 10; installer follows it. Installed with backup
+  backups/visible-harness-20261109-154512, then restarted the shell.
+- All 25 existing tests and QML parser pass. Live IPC reports
+  compactSessionVisible=true and compactSessionText="Codex · Working" for the
+  current conversation. Inspected review-assets/visible-harness-compact.png:
+  full label, centered clock and media are visible. Final state unpinned and
+  collapsed; no media commands or DND changes.

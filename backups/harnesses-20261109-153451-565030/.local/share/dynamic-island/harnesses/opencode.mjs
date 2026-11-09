@@ -1,0 +1,82 @@
+import { createReporter } from "../Reporter.mjs"
+
+function adapter() {
+  const reporter = createReporter("opencode")
+  const pending = new Map()
+  function report(id, phase) {
+    if (phase !== "working" && phase !== "waiting") pending.delete(id)
+    reporter.report(id, phase === "working" && pending.get(id)?.size ? "waiting" : phase)
+  }
+  function event(event) {
+    const p = event?.data ?? event?.properties ?? {}
+    const id = p.sessionID ?? p.info?.id ?? p.form?.sessionID
+    switch (event?.type) {
+      case "session.status":
+        if (p.status?.type === "idle") report(id, "ready")
+        else if (["busy", "retry"].includes(p.status?.type)) report(id, "working")
+        break
+      case "session.execution.started": report(id, "working"); break
+      case "session.idle":
+      case "session.execution.succeeded": report(id, "ready"); break
+      case "session.execution.interrupted": report(id, "interrupted"); break
+      case "session.execution.failed": report(id, "error"); break
+      case "session.error": report(id, p.error?.name === "MessageAbortedError" ? "interrupted" : "error"); break
+      case "session.deleted": report(id, "offline"); break
+      case "permission.asked":
+      case "question.asked":
+      case "form.created":
+      case "session.form.requested": {
+        const requests = pending.get(id) ?? new Set()
+        requests.add(p.id ?? p.requestID ?? p.formID ?? p.form?.id ?? event.type)
+        pending.set(id, requests)
+        report(id, "waiting")
+        break
+      }
+      case "permission.replied":
+      case "question.replied":
+      case "question.rejected":
+      case "form.replied":
+      case "form.cancelled":
+      case "session.form.replied":
+      case "session.form.cancelled":
+        pending.get(id)?.delete(p.requestID ?? p.id ?? p.formID)
+        report(id, "working")
+        break
+    }
+  }
+  return { report, event, close: reporter.close }
+}
+
+// OpenCode 1.x function plugin (kept for older installations).
+export async function legacyPlugin() {
+  const state = adapter()
+  return {
+    "chat.message": async (input) => state.report(input?.sessionID, "working"),
+    event: async ({ event }) => state.event(event),
+  }
+}
+
+// OpenCode 2.x server plugin. The stream contains lifecycle metadata only here.
+export async function setup(ctx) {
+  const state = adapter()
+  const stop = new AbortController()
+  const registration = await ctx.session.hook("prompt", (e) => state.report(e.sessionID, "working"))
+  const seen = new Set()
+  void (async () => {
+    try {
+      for await (const event of ctx.event.subscribe({ signal: stop.signal })) {
+        if (stop.signal.aborted) break
+        if (event.id && seen.has(event.id)) continue
+        if (event.id) seen.add(event.id)
+        if (seen.size > 1000) seen.delete(seen.values().next().value)
+        state.event(event)
+      }
+    } catch {
+      // On disconnect show Unavailable; a new runtime owns its own reporter.
+    } finally { state.close() }
+  })()
+  return () => { stop.abort(); state.close(); void registration?.dispose() }
+}
+
+// Installation selects the matching entry point; no optional dependency download.
+export default { id: "dynamic-island", setup }

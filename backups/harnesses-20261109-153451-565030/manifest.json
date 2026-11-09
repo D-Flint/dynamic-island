@@ -1,0 +1,13 @@
+{
+  "home": "/home/d-flint",
+  "files": [
+    ".local/share/dynamic-island/AgentStatus.py",
+    ".local/share/dynamic-island/CodexStatus.py",
+    ".local/share/dynamic-island/Reporter.mjs",
+    ".local/share/dynamic-island/harnesses/opencode.mjs",
+    ".local/share/dynamic-island/harnesses/commandcode.mjs",
+    ".config/opencode/plugins/dynamic-island.js",
+    ".commandcode/mods/dynamic-island.ts",
+    ".gemini/config/hooks.json"
+  ]
+}
