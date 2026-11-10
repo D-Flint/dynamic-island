@@ -8,7 +8,7 @@ Item {
   property bool motion: true
   readonly property color tint: phase === "waiting" ? "#c1c1c1" : phase === "error" || phase === "interrupted" ? "#969696" : phase === "working" || phase === "ready" ? "#cacaca" : "#a2a2a2"
   readonly property bool rotating: visible && motion && phase === "working" && activity === "executing"
-  readonly property bool breathing: visible && motion && (phase === "waiting" || phase === "working" && activity === "thinking")
+  readonly property bool breathing: visible && motion && (phase === "waiting" || phase === "working" && activity !== "executing")
   implicitWidth: 28; implicitHeight: 28
   onPhaseChanged: {
     if (phase === "ready" && visible && motion) completion.restart()

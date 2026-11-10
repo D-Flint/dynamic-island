@@ -82,6 +82,17 @@ class AgentTests(unittest.TestCase):
         publish(self.directory, "opencode", "a", "ready")
         self.assertEqual(self.follower.poll()["provider"], "codex")
 
+    def test_codex_limits_are_attributed_and_expire_at_reset(self):
+        log = self.directory / "rollout"
+        log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
+                       json.dumps({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
+                           "primary": {"used_percent": 42, "window_minutes": 300, "resets_at": 2000000000}}}}) + "\n")
+        self.binding.write_text(json.dumps({"threadId": "codex-id", "rolloutPath": str(log)}))
+        limits = self.follower.codex_snapshot(1999999999)["metadata"]["limits"]
+        self.assertEqual((limits[0]["window"], limits[0]["usedPercent"]), ("5h", 42))
+        self.assertTrue(limits[0]["source"])
+        self.assertEqual(self.follower.codex_snapshot(2000000001)["metadata"], {})
+
     def test_antigravity_background_and_error_are_not_success(self):
         def phase(event, **payload):
             return hook_status("antigravity", event, {"conversationId": "a", **payload})[1]

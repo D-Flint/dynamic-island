@@ -74,6 +74,7 @@ TestCase {
     compare(icon.rotating, true)
     icon.motion = false; compare(icon.rotating, false); compare(icon.breathing, false)
     icon.motion = true; icon.activity = "thinking"; compare(icon.breathing, true)
+    icon.activity = ""; compare(icon.breathing, true); compare(icon.rotating, false)
     icon.phase = "waiting"; compare(icon.rotating, false); compare(icon.breathing, true)
     icon.phase = "error"; compare(icon.breathing, false)
     icon.phase = "ready"; wait(250); compare(icon.breathing, false)

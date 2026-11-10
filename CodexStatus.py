@@ -5,6 +5,8 @@ The binding pins a session ID and rollout path, rather than guessing from mtimes
 """
 import argparse
 import json
+import math
+from datetime import datetime, timezone
 from pathlib import Path
 import time
 
@@ -18,12 +20,32 @@ class SessionFollower:
         self.phase = "inactive"
         self.turn_id = None
         self.waiting = set()
+        self.limits = []
 
     def apply(self, event):
         payload = event.get("payload") or {}
         kind = payload.get("type")
         if event.get("type") == "event_msg":
-            if kind == "task_started":
+            if kind == "token_count" and isinstance(payload.get("rate_limits"), dict):
+                limits = []
+                for key in ("primary", "secondary"):
+                    row = payload["rate_limits"].get(key)
+                    if not isinstance(row, dict):
+                        continue
+                    used, minutes = row.get("used_percent"), row.get("window_minutes")
+                    if type(used) not in (int, float) or not math.isfinite(used) or not 0 <= used <= 100:
+                        continue
+                    window = {300: "5h", 10080: "weekly"}.get(minutes, "unknown") if type(minutes) in (int, float) else "unknown"
+                    limit = {"window": window, "source": "Codex session rate limits", "usedPercent": used}
+                    reset = row.get("resets_at")
+                    if type(reset) in (int, float) and math.isfinite(reset):
+                        try:
+                            limit["resetAt"] = datetime.fromtimestamp(reset, timezone.utc).isoformat()
+                        except (ValueError, OverflowError, OSError):
+                            pass
+                    limits.append(limit)
+                self.limits = limits
+            elif kind == "task_started":
                 self.phase = "working"
                 self.turn_id = payload.get("turn_id")
                 self.waiting.clear()
@@ -52,6 +74,7 @@ class SessionFollower:
             self.phase = "inactive"
             self.turn_id = None
             self.waiting.clear()
+            self.limits = []
         with self.path.open("rb") as stream:
             # Verify identity before reading any other session events.
             metadata = json.loads(stream.readline())

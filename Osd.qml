@@ -180,6 +180,8 @@ Item {
   readonly property string compactSessionLabel: agentCluster.total > 1
     ? strings.t("agentsCompactLive").arg(Commons.I18n.formatNumber(agentCluster.total)).arg(codexLabel)
     : strings.t("agentCompact").arg(primaryAgent.name || primaryAgent.providerLabel || strings.t("agents")).arg(codexLabel)
+  readonly property string compactAgentText: compactSessionLabel + (primaryAgent.quota.status === "available" && primaryAgent.quota.usedPercent !== null
+    ? " · " + strings.t("quotaWindow5h") + " " + strings.t("quotaUsed").arg(Commons.I18n.formatNumber(primaryAgent.quota.usedPercent)) : "")
   readonly property color phaseAccent: {
     if (!followingCodex) return mutedInk
     var phase = primaryAgent.phase || "offline"
@@ -398,7 +400,7 @@ Item {
   onAgentActivitySignatureChanged: noteActivity("agents")
   readonly property var clusterModel: Island.compactLayout({
     event: { active: opened }, notification: { active: transientNotificationActive },
-    music: { active: playing }, agents: {total: agentCluster.activeCount + agentCluster.attentionCount, attentionCount: agentCluster.attentionCount}, agentIndicatorWidth: agentIndicatorWidth,
+    music: { active: playing }, agents: {total: agentCluster.total, attentionCount: agentCluster.attentionCount}, agentIndicatorWidth: agentIndicatorWidth,
     timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentLabel.implicitWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
@@ -844,13 +846,13 @@ Item {
         CompactPill {
           id: agentPill
           participating: root.clusterKinds.indexOf("agents") >= 0
-          kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactSessionLabel
+          kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactAgentText
           accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
           onClicked: {}
           Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             AgentIcon { id: compactAgentIcon; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
             Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 26 - (attentionBadge.visible ? attentionBadge.width + 8 : 0)
-              Label { id: agentLabel; width: parent.width; text: root.compactSessionLabel; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+              Label { id: agentLabel; width: parent.width; text: root.compactAgentText; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
               Label { visible: false; width: parent.width; text: root.primaryAgent.action || strings.t("actionUnreportedCompact"); color: root.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
               Row { width: parent.width; spacing: 5
                 visible: false

@@ -53,7 +53,11 @@ The bridge accepts optional `--metadata-json` with `name`, `model`, `project`,
 `action`, `tool`, `context`, `activity` (`thinking` or `executing`) and `limits`.
 These are explicitly opted-in display labels: redact paths/secrets before sending.
 Limits need a `source`; an omitted `window` remains unspecified, never 5 hours.
-Built-in adapters still supply lifecycle only; they do not infer model or quota.
+The bound Codex session also supplies rate limits when its local log reports them;
+other built-in adapters supply lifecycle only and do not infer model or quota.
+Codex usage is last reported usage, cleared after its reported reset time until
+a newer reading arrives. The compact pill includes the five-hour value when known;
+the selected agent's detail shows the other reported windows.
 Screenshots: `review-assets/agents-session-*.png`; synthetic previews are labelled.
 
 # Dynamic Island for this desktop

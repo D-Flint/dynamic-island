@@ -188,9 +188,13 @@ class AgentFollower:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.codex = None
             phase = "offline"
+        limits = metadata({"limits": self.codex.limits}).get("limits", []) if self.codex else []
+        limits = [row for row in limits if not row["resetAt"] or
+                  datetime.fromisoformat(row["resetAt"]).timestamp() > now]
         return dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
                     phase=phase, title=title, changedAt=self.codex_changed,
-                    metadata={}, source="Bound Codex lifecycle", disconnected="source-unavailable" if phase == "offline" else "")
+                    metadata={"limits": limits} if limits else {},
+                    source="Bound Codex lifecycle", disconnected="source-unavailable" if phase == "offline" else "")
 
     def snapshots(self, now=None):
         now = time.time() if now is None else now

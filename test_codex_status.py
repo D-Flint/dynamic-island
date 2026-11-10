@@ -72,6 +72,22 @@ class FollowerTests(unittest.TestCase):
         self.event("task_started")
         self.assertEqual(self.follower.poll(), "working")
 
+    def test_rate_limits_update_and_reset_with_log_replacement(self):
+        self.event("token_count", rate_limits={"primary": {"used_percent": 23, "window_minutes": 300, "resets_at": 2000000000},
+                                               "secondary": {"used_percent": 75, "window_minutes": 10080}})
+        self.follower.poll()
+        self.assertEqual([(row["window"], row["usedPercent"]) for row in self.follower.limits], [("5h", 23), ("weekly", 75)])
+        self.event("token_count", rate_limits={"primary": {"used_percent": True, "window_minutes": 300},
+                                               "secondary": {"used_percent": 20, "window_minutes": 60}})
+        self.follower.poll()
+        self.assertEqual(self.follower.limits[0]["window"], "unknown")
+        self.assertEqual(len(self.follower.limits), 1)
+        replacement = self.path.with_suffix(".new")
+        replacement.write_text(json.dumps({"type": "session_meta", "payload": {"id": "this-session"}}) + "\n")
+        replacement.replace(self.path)
+        self.follower.poll()
+        self.assertEqual(self.follower.limits, [])
+
     def test_interrupted_and_failed_are_not_success(self):
         self.event("task_started")
         self.event("turn_aborted")
