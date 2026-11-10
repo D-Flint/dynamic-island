@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Quickshell
 import Quickshell.Io
 import qs.Commons
@@ -117,13 +118,25 @@ BarWidget {
     if ("hostWidget" in target) target.hostWidget = root
   }
 
-  implicitWidth: button.implicitWidth
+  property bool islandReplacesClock: false
+  property real islandWidth: 0
+  function syncIsland() {
+    var result = IpcRegistry.call("island", "clockHostState", [])
+    try {
+      var state = result.ran ? JSON.parse(result.output) : null
+      var screen = Quickshell.screens.length === 1 ? Quickshell.screens[0] : (root.Window.window ? root.Window.window.screen : null)
+      islandReplacesClock = !!state && state.enabled === true && !root.vertical && !!screen && state.screen === screen.name
+      islandWidth = islandReplacesClock ? state.width : 0
+    } catch (e) { islandReplacesClock = false; islandWidth = 0 }
+  }
+
+  implicitWidth: islandReplacesClock ? islandWidth : button.implicitWidth
   implicitHeight: Style.bar.sizeHorizontal
 
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
 
-  Timer { interval: 1000; running: true; repeat: true; onTriggered: IpcRegistry.call("island", "clockLabel", [root.displayText]) }
+  Timer { interval: 500; running: true; repeat: true; triggeredOnStart: true; onTriggered: { root.syncIsland(); IpcRegistry.call("island", "clockLabel", [root.displayText]) } }
 
   WallClock {
     id: clock
@@ -157,6 +170,7 @@ BarWidget {
 
   WidgetButton {
     id: button
+    visible: !root.islandReplacesClock
     anchors.fill: parent
     bar: root.bar
     text: root.displayText

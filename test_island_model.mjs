@@ -66,8 +66,8 @@ assert.deepEqual([...model.layoutPreferences({categoryOrder: ["<img>", "music", 
 for (const availableWidth of [140, 200, 320, 360, 500, 629, 630, 700, 1080, 2560]) {
   const layout = model.compactLayout({...policyInput, availableWidth});
   assert(layout.width <= Math.min(700, availableWidth), `cluster exceeds ${availableWidth}`);
-  assert.equal(layout.visible.length, availableWidth < 530 ? 1 : 2);
-  assert.equal(layout.visible.length + layout.overflow.length, 3);
+  assert.equal(layout.visible.length, availableWidth < 530 ? 2 : 3);
+  assert.equal(layout.visible.length + layout.overflow.length, 4);
   for (const [kind, width] of Object.entries(layout.widths)) {
     assert(width > 0);
     assert(layout.positions[kind] + width <= layout.width);
@@ -75,7 +75,7 @@ for (const availableWidth of [140, 200, 320, 360, 500, 629, 630, 700, 1080, 2560
   assert(!layout.widths.bell && !layout.widths.configuration);
 }
 const two = model.compactLayout({music: {active: true}, agents: {total: 5}, availableWidth: 700});
-assert.deepEqual([...two.visible], ["music", "agents"]);
+assert.deepEqual([...two.visible], ["clock", "music", "agents"]);
 assert.equal(two.overflow.length, 0, "five agents remain one category");
 assert.equal(two.widths.music, 220);
 assert.equal(two.widths.agents, 240);

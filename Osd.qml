@@ -618,7 +618,7 @@ Item {
     onTriggered: {
       if (root.expandedAny || !root.clusterHovered || !root.islandEnabled) return
       var category = root.hoverCategory
-      if (category === "clock") { root.chooseDefaultCategory(); category = root.expandedCategory }
+      if (category === "clock") return
       if (category !== "music" && category !== "agents" && category !== "timer") return
       // A hover preview never focuses a separately pinned window.
       if (root.panelSettings(category).enabled === true) return
@@ -653,6 +653,7 @@ Item {
   }
   ShellIpc {
     target: "island"
+    function clockHostState(): string { return JSON.stringify({enabled: root.islandEnabled, width: cluster.width, screen: window.screen ? window.screen.name : ""}) }
     function clockLabel(label: string): string { root.barClockLabel = label.slice(0, 100); return "ok" }
     function expand(): string {
       if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
@@ -757,9 +758,9 @@ Item {
     // ---- Compact cluster (independent pills) ----
     Item {
       id: cluster
-      property real drawnX: Island.placedX(root.placement, window.width, width)
+      property real drawnX: Island.placedX("center", window.width, width)
       x: Math.max(8, Math.min(window.width - width - 8, drawnX))
-      y: Style.bar.sizeHorizontal + 8
+      y: Math.max(0, (Style.bar.sizeHorizontal - root.compactPillHeight) / 2)
       visible: root.islandEnabled && (!root.expandedAny || panel.morph < 0.999)
       enabled: !root.expandedAny
       opacity: 1 - panel.amount
@@ -780,7 +781,7 @@ Item {
           kind: "clock"; accessibleName: root.clockText
           participating: root.clusterKinds.indexOf("clock") >= 0
           accentColor: root.mutedInk
-          onClicked: { root.chooseDefaultCategory(); root.openCategory(root.expandedCategory) }
+          onClicked: IpcRegistry.call("omarchy.clock", "toggle", [])
           Label { id: clockCompactText; anchors.centerIn: parent; width: parent.width - 16; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
           MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton; cursorShape: Qt.PointingHandCursor; z: 1
             onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
