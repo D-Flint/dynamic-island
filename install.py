@@ -22,7 +22,7 @@ except Exception:
 appearance = Path.home() / ".config/hypr/looknfeel.lua"
 backup = source / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
 backup.mkdir(parents=True)
-files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "DisplayModel.js", "IslandModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "AgentIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Osd.qml")
+files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "DisplayModel.js", "IslandModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "CompactMediaTitle.qml", "AgentIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Osd.qml")
 for name in files:
     target = plugin / name
     if target.exists():

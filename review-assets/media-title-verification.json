@@ -1,0 +1,23 @@
+{
+  "title": "\u179f\u17bc\u179a\u17b7\u1799\u17b6 (\u17a2\u17c1\u178f\u17b6\u179f\u17bb\u17b8\u179c\u17b7\u179b)",
+  "playing": false,
+  "expanded": false,
+  "clusterWidth": 129.5,
+  "clusterBudget": 360,
+  "compactHeight": 26,
+  "compactMediaTitle": {
+    "width": 0,
+    "overflow": 89,
+    "scrolling": false,
+    "offset": 0
+  },
+  "clusterKinds": [
+    "clock"
+  ],
+  "checks": [
+    "New title component loaded in running shell",
+    "7 title checks and 10 music checks passed",
+    "Start and end captures rendered at 360x26 with desktop font",
+    "Live player currently paused; overflowing title verified in Qt fixture"
+  ]
+}

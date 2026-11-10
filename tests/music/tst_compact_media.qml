@@ -1,0 +1,79 @@
+import QtQuick
+import QtTest
+import "../.." as Island
+
+TestCase {
+  id: test
+  name: "CompactMediaTitle"
+  width: 400; height: 100
+  when: windowShown
+  visible: true
+  readonly property string longTitle: "RIZER - ចងចាំ //(Remember) // [Lyrics Song with a deliberately long title]"
+
+  Rectangle {
+    id: scene
+    width: 360; height: 26; radius: 13; color: "#202228"
+    Rectangle { x: 12; y: 4; width: 18; height: 18; radius: 5; color: "#606060" }
+    Island.CompactMediaTitle {
+      id: label
+      x: 38; width: 282; height: implicitHeight; anchors.verticalCenter: parent.verticalCenter
+      font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; color: "#f6f6f6"
+    }
+    Text { x: 328; width: 20; anchors.verticalCenter: parent.verticalCenter; text: "Ⅱ"; color: "#f6f6f6" }
+  }
+  function init() {
+    label.width = 282; label.active = true; label.motionEnabled = true
+    label.visible = true; label.text = longTitle
+    label.resetScroll()
+  }
+  function test_overflow_and_resize() {
+    verify(label.scrolling)
+    compare(label.offset, 0)
+    wait(1750)
+    verify(label.offset > 0, "Overflow must reveal the rest of the title")
+    verify(label.offset < label.overflow)
+    label.width = label.implicitWidth
+    compare(label.scrolling, false)
+    compare(label.offset, 0)
+  }
+  function test_track_change() {
+    wait(1750)
+    verify(label.offset > 0)
+    label.text = "សូរិយា (អេតាសុីវិល)"
+    compare(label.offset, 0)
+    compare(label.scrolling, false)
+  }
+  function test_stop_and_reduced_motion() {
+    wait(1750)
+    verify(label.offset > 0)
+    label.active = false
+    compare(label.scrolling, false)
+    compare(label.offset, 0)
+    label.active = true
+    label.motionEnabled = false
+    compare(label.scrolling, false)
+    compare(label.offset, 0)
+    wait(100)
+    compare(label.offset, 0)
+  }
+  function test_hidden_and_empty() {
+    label.visible = false
+    compare(label.scrolling, false)
+    label.visible = true
+    verify(label.scrolling)
+    label.text = ""
+    compare(label.scrolling, false)
+    compare(label.implicitWidth, 0)
+    label.text = "<img src='https://example.invalid'>"
+    verify(label.implicitWidth > 0, "Markup-shaped titles must remain literal text")
+    label.width = 0
+    compare(label.scrolling, false)
+  }
+  function test_render_fixture() {
+    waitForRendering(scene)
+    grabImage(scene).save(Qt.resolvedUrl("../../review-assets/media-title-start.png").toString().replace(/^file:\/\//, ""))
+    label.offset = label.overflow
+    waitForRendering(scene)
+    grabImage(scene).save(Qt.resolvedUrl("../../review-assets/media-title-end.png").toString().replace(/^file:\/\//, ""))
+  }
+}

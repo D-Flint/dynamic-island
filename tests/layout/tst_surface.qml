@@ -12,7 +12,7 @@ TestCase {
     compactX: 100; compactWidth: 280
     expandedX: 335; expandedWidth: 450; expandedHeight: 420
   }
-  function init() { card.motion = false; card.expanded = false; card.hoverExpansion = false; card.expandedWidth = 450; card.expandedHeight = 420; wait(20) }
+  function init() { card.expandedX = 335; card.compactX = 100; card.compactWidth = 280; card.collapseGeometry = null; card.motion = false; card.expanded = false; card.hoverExpansion = false; card.expandedWidth = 450; card.expandedHeight = 420; wait(20) }
   function test_reducedMotion() {
     card.expanded = true
     compare(card.width, 450); compare(card.height, 420); compare(card.x, 335)
@@ -39,6 +39,66 @@ TestCase {
     card.expanded = true
     tryVerify(() => Math.abs(card.height - 420) < 1, 1000)
     compare(test.width, 1120); compare(test.height, 620)
+  }
+  function test_collapseHandoff() {
+    card.expanded = true; card.motion = true
+    card.prepareCollapse(); card.expanded = false
+    let previousOpacity = card.opacity
+    for (let frame = 0; frame < 150 && card.amount > 0; frame++) {
+      wait(10)
+      verify(card.opacity <= previousOpacity + 0.001, "collapse handoff must not flash brighter")
+      compare(card.opacity, card.amount)
+      previousOpacity = card.opacity
+    }
+    compare(card.visible, false); compare(card.amount, 0); compare(card.opacity, 0)
+    compare(card.width, 280); compare(card.x, 100)
+    // Exercise residual raw spring progress after the compact handoff.
+    card.motion = false; card.morph = 0.02
+    compare(card.visible, false); compare(card.opacity, 0)
+    card.morph = Qt.binding(() => card.expanded ? 1 : 0)
+  }
+  function test_collapseRetainsGeometry() {
+    card.expanded = true; card.motion = true
+    const beforeX = card.x, beforeWidth = card.width, beforeHeight = card.height
+    card.prepareCollapse(); card.expanded = false
+    // close() clears hover mode and may change the requested content bounds.
+    card.hoverExpansion = false; card.expandedX = 600
+    card.expandedWidth = 320; card.expandedHeight = 200
+    verify(Math.abs(card.x - beforeX) < 1, "clearing hover must not move the exit endpoint")
+    verify(Math.abs(card.width - beforeWidth) < 1)
+    verify(Math.abs(card.height - beforeHeight) < 1)
+    tryVerify(() => !card.visible, 1500)
+  }
+  function test_partialCollapseReopens() {
+    card.motion = true; card.hoverExpansion = true; card.expanded = true
+    wait(80)
+    const before = card.height
+    card.prepareCollapse(); card.expanded = false
+    verify(Math.abs(card.height - before) < 1)
+    wait(30)
+    const during = card.height
+    card.expanded = true
+    verify(Math.abs(card.height - during) < 1, "reopening must preserve current geometry")
+    tryVerify(() => Math.abs(card.height - 420) < 1, 1500)
+  }
+  function test_reopenRetargetedCollapse() {
+    card.expanded = true; card.motion = true
+    card.prepareCollapse(); card.expanded = false
+    card.expandedX = 600; card.expandedWidth = 320; card.expandedHeight = 200
+    wait(30)
+    const beforeX = card.x, beforeWidth = card.width, beforeHeight = card.height
+    card.expanded = true
+    verify(Math.abs(card.x - beforeX) < 1)
+    verify(Math.abs(card.width - beforeWidth) < 1)
+    verify(Math.abs(card.height - beforeHeight) < 1)
+    tryVerify(() => Math.abs(card.width - 320) < 1 && Math.abs(card.x - 600) < 1, 1500)
+  }
+  function test_disableMotionDuringCollapse() {
+    card.expanded = true; card.motion = true
+    card.prepareCollapse(); card.expanded = false
+    wait(30); card.motion = false
+    compare(card.amount, 0)
+    compare(card.width, 280); compare(card.x, 100)
   }
   function test_categoryRetarget() {
     card.expanded = true; card.motion = true

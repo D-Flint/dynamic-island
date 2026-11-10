@@ -563,6 +563,7 @@ Item {
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
   }
   function close() {
+    if (expandedAny) panel.prepareCollapse()
     hoverEnter.stop(); hoverCategory = ""; hoverPreview = false
     keyboardMode = false; opened = false; hovered = false; panelOpen = false
     displayChooserOpen = false; notificationCenterOpen = false; overflowOpen = false; timerSetupOpen = false; activeTab = "activity"
@@ -693,6 +694,7 @@ Item {
         panelX: panel.x, panelY: panel.y, clusterX: cluster.x, clusterY: cluster.y,
         clusterWidth: cluster.width, clusterBudget: root.clusterModel.budget, narrow: root.clusterModel.narrow,
         compactPositions: root.clusterModel.positions, compactWidths: root.clusterModel.widths,
+        compactMediaTitle: {width: musicTitle.width, overflow: musicTitle.overflow, scrolling: musicTitle.scrolling, offset: musicTitle.offset},
         placement: root.placement, preferredCategory: root.preferredCategory, categoryOrder: root.categoryOrder,
         userOrdered: root.userOrdered, compactWidthLimit: root.compactWidthLimit, shortcut: root.shortcut,
         overflowKinds: root.clusterModel.overflow, overflowOpen: root.overflowOpen, contentView: root.contentView,
@@ -752,7 +754,7 @@ Item {
       property real drawnX: Island.placedX("center", window.width, width)
       x: Math.max(8, Math.min(window.width - width - 8, drawnX))
       y: Math.max(0, (Style.bar.sizeHorizontal - root.compactPillHeight) / 2)
-      visible: root.islandEnabled && (!root.expandedAny || panel.morph < 0.999)
+      visible: root.islandEnabled && panel.amount < 1
       enabled: !root.expandedAny
       opacity: 1 - panel.amount
       implicitWidth: root.clusterModel.width
@@ -820,7 +822,14 @@ Item {
               Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
             }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 54; spacing: 2
-              Label { id: musicTitle; width: parent.width; text: root.hasMedia ? root.player.trackTitle : ""; font.pixelSize: 12; elide: Text.ElideRight }
+              CompactMediaTitle {
+                id: musicTitle
+                width: Math.max(0, parent.width); height: implicitHeight
+                text: root.hasMedia ? root.player.trackTitle : ""
+                font.family: Style.font.family; font.pixelSize: 12; color: root.ink
+                motionEnabled: root.motionEnabled
+                active: root.playing && musicPill.visible && !root.expandedAny && root.islandEnabled
+              }
               Label { width: parent.width; visible: false; text: root.hasMedia ? (root.player.trackArtist || "") : ""; font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight }
               Rectangle { width: parent.width; height: 2; radius: 1; color: "#2d2d2d"; visible: false
                 Rectangle { width: parent.width * Math.max(0, Math.min(1, root.mediaPosition / root.mediaLength)); height: 2; radius: 1; color: "#909090" }
