@@ -1,0 +1,40 @@
+{
+  "status": "design-preview-ready; detailed verification deferred",
+  "uiRevision": 24,
+  "captures": [
+    "timer-session-desktop.png",
+    "timer-session-sample.png"
+  ],
+  "testing": "No test runs, new tests, runtime test scenarios, or verification/review loops. Installed, opened setup, rendered a static sample and captured only.",
+  "data": "Desktop uses existing live media/agent sources and the inactive local timer. The standalone paused 18:42 design sample is visibly labelled, never persisted and never started.",
+  "installedTimer": {
+    "phase": "idle",
+    "active": false,
+    "remainingSeconds": 0,
+    "deadline": 0,
+    "minutes": 25,
+    "storageFailed": false
+  },
+  "pinnedGeometry": {
+    "music": {
+      "shown": true,
+      "display": "eDP-2",
+      "dock": "free",
+      "x": 458,
+      "y": 114,
+      "width": 450,
+      "height": 420
+    },
+    "agents": {
+      "shown": true,
+      "display": "eDP-2",
+      "dock": "free",
+      "x": 924,
+      "y": 114,
+      "width": 500,
+      "height": 460
+    }
+  },
+  "finalState": "Timer setup remains open with Music and Agents pinned; no real timer was started and no completion notification was sent.",
+  "limitations": "Lifecycle, persistence/restart/suspend, notification delivery and DND, overflow, keyboard and multi-display acceptance remain deferred. Completion dispatch requires the shell to run; overdue timers dispatch on restoration, not while the shell is stopped."
+}

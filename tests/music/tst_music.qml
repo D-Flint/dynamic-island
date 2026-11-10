@@ -1,0 +1,145 @@
+import QtQuick
+import QtTest
+import Quickshell.Services.Mpris
+import qs.Commons
+import "../.." as Island
+
+TestCase {
+  id: test
+  name: "MusicView"
+  width: 500; height: 500
+  when: windowShown
+  visible: true
+
+  QtObject {
+    id: fakePlayer
+    property string trackTitle: "A deliberately long synthetic track title for testing truncation and wrapping"
+    property string trackArtist: "Synthetic artist"
+    property string trackArtUrl: ""
+    property real position: 30
+    property bool canSeek: true
+    property bool positionSupported: true
+    property bool canControl: true
+    property bool canGoPrevious: true
+    property bool canGoNext: true
+    property bool canTogglePlaying: true
+    property bool shuffleSupported: true
+    property bool shuffle: false
+    property bool loopSupported: true
+    property int loopState: MprisLoopState.None
+    property int toggles: 0
+    property int previousCalls: 0
+    property int nextCalls: 0
+    function seek(offset) { position += offset }
+    function togglePlaying() { toggles++ }
+    function previous() { previousCalls++ }
+    function next() { nextCalls++ }
+  }
+  QtObject {
+    id: hub
+    property var player: test.hasPlayer ? fakePlayer : null
+    property bool hasMedia: test.hasPlayer
+    property bool playing: true
+    property bool hasMediaProgress: test.hasPlayer
+    property real mediaLength: 180
+    property real mediaPosition: hub.player ? hub.player.position : -1
+    property bool lyricsVisible: true
+    property bool preferencesReady: true
+    property int saves: 0
+    property int lyricIndex: 1
+    property var lyricLines: [[1, "Before this synthetic lyric"], [2, "Current synthetic lyric"], [3, "Next synthetic lyric"]]
+    property string lyricLine: "Current synthetic lyric"
+    property string lyricStatus: "ready"
+    property color accent: "#6EE7B7"
+    property color ink: "#FFFFFF"
+    property color mutedInk: "#A1A1AA"
+    function tr(key) { return key === "playbackPosition" ? "%1 of %2" : key }
+    function formatTime(seconds) { return String(seconds) }
+    function savePreferences() { saves++ }
+  }
+  property bool hasPlayer: true
+  Rectangle {
+    id: scene
+    width: 450; height: view.implicitHeight + 32
+    color: "#08090B"
+    Island.MusicView { id: view; hub: hub; width: 418; x: 16; y: 16 }
+  }
+  function button(name) { return findChild(view, name) }
+  function init() {
+    hasPlayer = true
+    fakePlayer.position = 30; fakePlayer.toggles = 0; fakePlayer.previousCalls = 0; fakePlayer.nextCalls = 0
+    fakePlayer.shuffle = false; fakePlayer.shuffleSupported = true
+    fakePlayer.loopState = MprisLoopState.None; fakePlayer.loopSupported = true
+    fakePlayer.canSeek = true; fakePlayer.positionSupported = true; hub.lyricsVisible = true; hub.saves = 0
+    hub.lyricIndex = 1; Style.reducedMotion = false
+    hub.lyricStatus = "ready"; hub.lyricLine = "Current synthetic lyric"
+    wait(0)
+  }
+  function test_transport_and_modes() {
+    mouseClick(button("playPause")); compare(fakePlayer.toggles, 1)
+    mouseClick(button("previous")); compare(fakePlayer.previousCalls, 1)
+    mouseClick(button("next")); compare(fakePlayer.nextCalls, 1)
+    mouseClick(button("shuffle")); compare(fakePlayer.shuffle, true)
+    mouseClick(button("repeat")); compare(fakePlayer.loopState, MprisLoopState.Playlist)
+    mouseClick(button("repeat")); compare(fakePlayer.loopState, MprisLoopState.Track)
+    mouseClick(button("repeat")); compare(fakePlayer.loopState, MprisLoopState.None)
+  }
+  function test_capability_and_disconnect() {
+    fakePlayer.shuffleSupported = false; fakePlayer.loopSupported = false; fakePlayer.canSeek = false
+    compare(button("shuffle").visible, false); compare(button("repeat").visible, false)
+    compare(button("seek").enabled, false)
+    hasPlayer = false
+    compare(button("playPause").enabled, false)
+    compare(button("previous").enabled, false); compare(button("next").enabled, false)
+    compare(fakePlayer.toggles, 0)
+  }
+  function test_pointer_and_keyboard_seek() {
+    var slider = button("seek")
+    mouseClick(slider, slider.width / 2, slider.height / 2)
+    compare(fakePlayer.position, 90)
+    slider.forceActiveFocus()
+    keyClick(Qt.Key_Right); compare(fakePlayer.position, 95)
+    keyClick(Qt.Key_Left); compare(fakePlayer.position, 90)
+  }
+  function test_lyrics_visibility_and_unavailable() {
+    mouseClick(button("lyricsToggle")); compare(hub.lyricsVisible, false); compare(hub.saves, 1)
+    button("lyricsToggle").forceActiveFocus()
+    keyClick(Qt.Key_Space); compare(hub.lyricsVisible, true); compare(hub.saves, 2)
+    hub.lyricStatus = "unavailable"; hub.lyricLine = ""
+    compare(button("currentLyric").text, "lyricsUnavailable")
+    hub.lyricStatus = "ready"; fakePlayer.positionSupported = false
+    compare(button("currentLyric").text, "lyricsTimingUnavailable")
+    compare(button("currentLyric").visible, true)
+  }
+  function test_accessibility() {
+    compare(button("seek").Accessible.description, "30 of 180")
+    button("seek").Accessible.increaseAction(); compare(fakePlayer.position, 35)
+    button("seek").Accessible.decreaseAction(); compare(fakePlayer.position, 30)
+    verify(button("shuffle").Accessible.checkable)
+    button("shuffle").Accessible.pressAction(); verify(button("shuffle").Accessible.checked)
+    verify(button("lyricsToggle").Accessible.checked)
+  }
+  function test_timed_lyric_scroll() {
+    var list = button("timedLyrics")
+    compare(list.currentIndex, 1)
+    hub.lyricIndex = 2; wait(250)
+    compare(list.currentIndex, 2)
+    var forward = list.contentY
+    hub.lyricIndex = 0; wait(250)
+    compare(list.currentIndex, 0)
+    verify(list.contentY < forward, "Backward seek must scroll back to its timed line")
+    Style.reducedMotion = true
+    compare(list.highlightMoveDuration, 0)
+  }
+  function test_layout() {
+    // Leave 90 px for the shell's header, tabs and insets inside a 460 px panel.
+    verify(view.implicitHeight + 90 <= 460, String(view.implicitHeight))
+    view.width = 270; wait(0)
+    verify(button("next").x + button("next").width <= view.width)
+    view.width = 418
+  }
+  function test_render_fixture() {
+    waitForRendering(scene)
+    grabImage(scene).save(Qt.resolvedUrl("../../review-assets/music-session-fixture.png").toString().replace(/^file:\/\//, ""))
+  }
+}

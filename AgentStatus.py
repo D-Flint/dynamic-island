@@ -1,5 +1,6 @@
 """Local harness status bridge and follower. No model calls or transcript discovery."""
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -15,6 +16,58 @@ from CodexStatus import SessionFollower
 PHASES = {"working", "waiting", "ready", "interrupted", "error", "inactive", "offline"}
 LABELS = {"codex": "Codex", "opencode": "OpenCode", "commandcode": "Command Code",
           "antigravity": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI"}
+MAX_SESSIONS = 128
+
+
+def plain(value, limit=180):
+    """Single-line, bounded display metadata. Never stringify nested payloads."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", " ", value).split())[:limit]
+
+
+def percent(value):
+    return value if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 100 else None
+
+
+def metadata(value):
+    """Only explicitly supplied, opt-in display fields cross the bridge.
+
+    There are deliberately no commands, URLs, paths to open, prompts or outputs.
+    Project/context are display labels; reporters must redact them before opt-in.
+    """
+    if not isinstance(value, dict):
+        return {}
+    result = {k: plain(value.get(k), limit) for k, limit in
+              (("name", 60), ("model", 80), ("project", 100), ("action", 160),
+               ("tool", 60), ("context", 160)) if plain(value.get(k), limit)}
+    if value.get("activity") in ("thinking", "executing"):
+        result["activity"] = value["activity"]
+    limits = []
+    rows = value.get("limits", [])
+    for row in rows[:4] if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        source = plain(row.get("source"), 80)
+        if not source:
+            continue  # Unattributed usage is not provider telemetry.
+        limit = dict(window=plain(row.get("window"), 40) or "unknown", source=source,
+                     usedPercent=percent(row.get("usedPercent")),
+                     remainingPercent=percent(row.get("remainingPercent")))
+        limit["remainingAllowance"] = plain(row.get("remainingAllowance"), 60)
+        limit["resetAt"] = ""
+        try:
+            reset = datetime.fromisoformat(row.get("resetAt", "").replace("Z", "+00:00"))
+            if reset.tzinfo is not None:
+                limit["resetAt"] = reset.astimezone(timezone.utc).isoformat()
+        except (ValueError, TypeError, AttributeError, OverflowError):
+            pass
+        if (limit["usedPercent"] is not None or limit["remainingPercent"] is not None
+                or limit["resetAt"] or limit["remainingAllowance"]):
+            limits.append(limit)
+    if limits:
+        result["limits"] = limits
+    return result
 
 
 def state_directory():
@@ -45,13 +98,25 @@ def read_json(path):
     return result
 
 
-def publish(directory, provider, session_id, phase, title="", owner_pid=None, ttl=90):
+def publish(directory, provider, session_id, phase, title="", owner_pid=None, ttl=90, display=None):
     target = record_path(directory, provider, session_id)
     if phase not in PHASES:
         raise ValueError("Invalid phase")
     now = time.time()
-    record = dict(provider=provider, sessionId=session_id, phase=phase, title=str(title)[:180],
-                  updatedAt=now, changedAt=now, ttl=ttl, ownerPid=owner_pid)
+    if type(ttl) not in (int, float) or not math.isfinite(ttl) or not 1 <= ttl <= 86400:
+        raise ValueError("Invalid TTL")
+    if owner_pid is not None and (type(owner_pid) is not int or owner_pid <= 0):
+        raise ValueError("Invalid process")
+    clean = metadata(display)
+    changed = now
+    try:
+        previous = read_json(target)
+        if previous.get("phase") == phase:
+            changed = normalize(previous, now)["changedAt"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    record = dict(provider=provider, sessionId=session_id, phase=phase, title=plain(title),
+                  updatedAt=now, changedAt=changed, ttl=ttl, ownerPid=owner_pid, metadata=clean)
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Each session has its own atomic snapshot: partial writes and other providers
     # cannot corrupt or complete this session's work.
@@ -74,7 +139,7 @@ def normalize(record, now):
     if any(isinstance(n, bool) or not isinstance(n, (float, int)) or not math.isfinite(n)
            for n in (updated, changed, ttl)) or not 1 <= ttl <= 86400:
         raise ValueError("Invalid timestamps")
-    if updated > now + 5 or changed > updated + 5:
+    if min(updated, changed) < 0 or updated > now + 5 or changed > updated + 5:
         raise ValueError("Future status")
     pid = record.get("ownerPid")
     dead = False
@@ -87,11 +152,14 @@ def normalize(record, now):
             dead = True
         except PermissionError:
             pass
-    if dead or now - updated > ttl:
+    disconnected = "process-exited" if dead else "expired" if now - updated > ttl else "reported" if phase == "offline" else ""
+    if disconnected:
         phase = "offline"
     return dict(provider=provider, providerLabel=LABELS.get(provider, provider), sessionId=session_id,
-                threadId=session_id, phase=phase, title=str(record.get("title") or "")[:180],
-                changedAt=changed)
+                threadId=session_id, phase=phase, title=plain(record.get("title")),
+                changedAt=changed, updatedAt=updated, disconnected=disconnected,
+                metadata=metadata(record.get("metadata")) if phase != "offline" else {},
+                source="Local bridge · " + LABELS.get(provider, provider))
 
 
 class AgentFollower:
@@ -100,6 +168,7 @@ class AgentFollower:
         self.codex = None
         self.codex_status = None
         self.codex_changed = 0
+        self.observed = {}
 
     def codex_snapshot(self, now):
         session_id, title = "", ""
@@ -107,7 +176,7 @@ class AgentFollower:
             binding = read_json(self.binding)
             session_id, path = binding["threadId"], binding["rolloutPath"]
             validate_identity("codex", session_id)
-            title = str(binding.get("title") or "")[:180]
+            title = plain(binding.get("title"))
             if self.codex is None or (self.codex.thread_id, str(self.codex.path)) != (session_id, path):
                 self.codex = SessionFollower(session_id, path)
                 self.codex_status = None
@@ -120,12 +189,14 @@ class AgentFollower:
             self.codex = None
             phase = "offline"
         return dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
-                    phase=phase, title=title, changedAt=self.codex_changed)
+                    phase=phase, title=title, changedAt=self.codex_changed,
+                    metadata={}, source="Bound Codex lifecycle", disconnected="source-unavailable" if phase == "offline" else "")
 
-    def poll(self, now=None):
+    def snapshots(self, now=None):
         now = time.time() if now is None else now
         snapshots = [self.codex_snapshot(now)]
-        for path in self.directory.glob("*.json"):
+        # Bound local scanning and output independently of malformed reporters.
+        for path in sorted(self.directory.glob("*.json"))[:MAX_SESSIONS]:
             try:
                 record = read_json(path)
                 if record_path(self.directory, record["provider"], record["sessionId"]) != path:
@@ -133,6 +204,28 @@ class AgentFollower:
                 snapshots.append(normalize(record, now))
             except (OSError, ValueError, KeyError, TypeError):
                 continue
+        # One identity per session, even if a bridge also reports the bound Codex.
+        unique = {(s["provider"], s["sessionId"]): s for s in snapshots[1:]}
+        if snapshots[0]["sessionId"]:
+            unique[("codex", snapshots[0]["sessionId"])] = snapshots[0]
+        rows = list(unique.values())
+        for row in rows:
+            key = (row["provider"], row["sessionId"])
+            signature = (row["phase"], row.get("metadata", {}).get("action", ""), row.get("metadata", {}).get("tool", ""))
+            previous = self.observed.get(key)
+            timeline = previous[1][:] if previous else []
+            if not previous or signature != previous[0]:
+                timeline.append(dict(phase=row["phase"], action=signature[1], tool=signature[2],
+                                     at=now if previous or row["phase"] == "offline" else row["changedAt"]))
+            row["timeline"] = timeline[-12:]
+            self.observed[key] = (signature, row["timeline"])
+        self.observed = {key: value for key, value in self.observed.items() if key in unique}
+        return rows
+
+    def poll(self, now=None, include_snapshots=False):
+        now = time.time() if now is None else now
+        snapshots = self.snapshots(now)
+        mode = "manual"
         try:
             selection = read_json(self.selection)
             provider, session_id = selection["provider"], selection["sessionId"]
@@ -145,12 +238,19 @@ class AgentFollower:
         except FileNotFoundError:
             # Prefer live work, then the latest status transition. Heartbeats do
             # not steal selection. A pin always takes priority over auto mode.
+            mode = "auto"
             selected = max(snapshots, key=lambda s: (s["phase"] in ("working", "waiting"),
-                           s["phase"] != "offline", s.get("changedAt", 0)))
+                           s["phase"] != "offline", s.get("changedAt", 0)), default={
+                               "provider": "", "sessionId": "", "threadId": "", "phase": "offline", "title": ""})
         except (OSError, ValueError, KeyError, TypeError):
+            mode = "invalid"
             selected = dict(provider="", providerLabel="", sessionId="", threadId="",
                             phase="offline", title="")
-        return {k: v for k, v in selected.items() if k != "changedAt"}
+        result = {k: v for k, v in selected.items() if k != "changedAt"}
+        result["selectionMode"] = mode
+        if include_snapshots:
+            result["snapshots"] = [{k: v for k, v in s.items() if k != "changedAt"} for s in snapshots]
+        return result
 
 
 def hook_status(provider, event, payload):
@@ -187,10 +287,13 @@ def main():
     follow.add_argument("--binding", type=Path, default=Path(__file__).with_name("codex-session.json"))
     follow.add_argument("--selection", type=Path)
     follow.add_argument("--once", action="store_true")
+    follow.add_argument("--snapshots", action="store_true", help="Include all local agent snapshots for consolidation")
     select = commands.add_parser("select", help="Pin one provider/session")
     select.add_argument("--provider", required=True)
     select.add_argument("--session", required=True)
     commands.add_parser("auto", help="Follow the latest active session")
+    list_cmd = commands.add_parser("list", help="List all local agent snapshots as JSON")
+    list_cmd.add_argument("--binding", type=Path, default=Path(__file__).with_name("codex-session.json"))
     for name in ("report", "hook"):
         sub = commands.add_parser(name)
         sub.add_argument("--provider", required=True)
@@ -200,13 +303,14 @@ def main():
             sub.add_argument("--title", default="")
             sub.add_argument("--owner-pid", type=int)
             sub.add_argument("--ttl", type=int, default=90)
+            sub.add_argument("--metadata-json", default="", help="Opt-in redacted display labels and attributed limits; no execution actions")
         else:
             sub.add_argument("--event", required=True)
     args = parser.parse_args()
     if args.command == "follow":
         follower, previous = AgentFollower(args.directory, args.binding, args.selection or args.directory / "selection"), None
         while True:
-            snapshot = follower.poll()
+            snapshot = follower.poll(include_snapshots=getattr(args, "snapshots", False))
             if snapshot != previous:
                 print(json.dumps(snapshot), flush=True)
                 previous = snapshot
@@ -225,10 +329,21 @@ def main():
             os.replace(name, args.directory / "selection")
         finally:
             Path(name).unlink(missing_ok=True)
+    elif args.command == "list":
+        follower = AgentFollower(args.directory, args.binding, args.directory / "selection")
+        print(json.dumps([{k: v for k, v in s.items() if k != "changedAt"} for s in follower.snapshots()]))
     elif args.command == "report":
         if not 1 <= args.ttl <= 86400:
             parser.error("TTL must be 1–86400 seconds")
-        publish(args.directory, args.provider, args.session, args.phase, args.title, args.owner_pid, args.ttl)
+        if len(args.metadata_json.encode()) > 8192:
+            parser.error("Metadata too large")
+        try:
+            display = json.loads(args.metadata_json) if args.metadata_json else {}
+            if not isinstance(display, dict):
+                raise ValueError("Expected object")
+        except ValueError:
+            parser.error("Metadata must be a JSON object")
+        publish(args.directory, args.provider, args.session, args.phase, args.title, args.owner_pid, args.ttl, display)
     else:
         # Observational hooks must never block or change the harness's decision.
         import sys

@@ -688,12 +688,9 @@ Item {
       if (service.liveKeys[key] !== pending || pending.held || !pending.row) return
       var row = pending.row
       // Preview only rows admitted by the daemon, preserving quiet/security decisions.
-      if (!row.restored) IpcRegistry.call("osd", "show", [JSON.stringify({
-        icon: "󰂚", message: String(row.summary || row.app || "").slice(0, 500),
-        detail: String(row.bodyLine || "").slice(0, 1000),
-        kind: "notification", app: String(row.app || "").slice(0, 200),
-        key: String(row.key || ""), duration: "8000"
-      })])
+      if (!row.restored) {
+        IpcRegistry.call("island", "ingestNotification", [JSON.stringify(service.islandSnapshot(row))])
+      }
       pending.row = null
       var at = service.rowIndexFor(key)
       var snap = service.snapshot(), deckNow = service.deckHeight
@@ -719,6 +716,16 @@ Item {
         service.retarget(snap, deckNow, service.arriveDuration)
       }
     })
+  }
+
+  // The island receives the same redaction as persisted daemon history. It
+  // never receives executable sender actions, links, codes or raw markup.
+  function islandSnapshot(row) {
+    var safe = Store.sanitiseForPersistence(row)
+    return {key: String(row.key || ""), app: safe.app, summary: safe.summary,
+      detail: safe.bodyLine, groupKey: safe.groupKey, urgency: row.urgency,
+      critical: row.urgency === 2, transient: row.transient === true,
+      ts: row.ts || Date.now() / 1000}
   }
 
   // Let go of the sender's object. Untracking tells it the notification
@@ -1403,6 +1410,13 @@ Item {
   ShellIpc {
     id: ipcHandler
     target: "notifications"
+
+    function islandHistory(): string {
+      var rows = service.liveEntries.concat(service.currentHistory())
+        .filter(function(r) { return r.ts > Date.now() / 1000 - 86400 })
+        .sort(function(a, b) { return b.ts - a.ts }).slice(0, 40)
+      return JSON.stringify({quiet: service.doNotDisturb, rows: rows.map(function(r) { return service.islandSnapshot(r) })})
+    }
 
     function ping(): string { return "ok" }
 

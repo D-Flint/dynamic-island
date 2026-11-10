@@ -117,7 +117,7 @@ BarWidget {
     if ("hostWidget" in target) target.hostWidget = root
   }
 
-  implicitWidth: 380
+  implicitWidth: button.implicitWidth
   implicitHeight: Style.bar.sizeHorizontal
 
   onBarChanged: injectPanel()
@@ -159,7 +159,7 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: ""
+    text: root.displayText
     labelVisible: !root.vertical
     hasVisualContent: root.vertical ? root.verticalLines.length > 0 : text !== ""
     fixedHeight: root.vertical ? root.verticalLines.length * Style.bar.iconSlot : -1

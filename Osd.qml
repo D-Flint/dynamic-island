@@ -9,11 +9,35 @@ import qs.Commons
 import qs.Commons as Commons
 import "OsdModel.js" as Model
 import "DisplayModel.js" as Displays
+import "IslandModel.js" as Island
+import "MusicModel.js" as Music
 
 Item {
   id: root
+
+  // ---- Legacy event/OSD state (preserved) ----
   property bool opened: false
-  property bool pinned: false
+  readonly property bool pinned: musicPin.shown || agentsPin.shown
+  property var pinnedPanels: ({})
+  function panelSettings(kind) { return pinnedPanels[kind] || {} }
+  function updatePinnedPanel(kind, changes) {
+    if (kind !== "music" && kind !== "agents") return false
+    var next = Object.assign({}, pinnedPanels)
+    next[kind] = Object.assign({}, panelSettings(kind), changes)
+    pinnedPanels = next
+    if (preferencesReady) savePreferences()
+    return true
+  }
+  function pinCategory(kind) {
+    if (kind !== "music" && kind !== "agents") return false
+    updatePinnedPanel(kind, {enabled: true, display: panelSettings(kind).display || (selectedScreen ? selectedScreen.name : "")})
+    close()
+    return true
+  }
+  function unpinCategory(kind) {
+    if (!updatePinnedPanel(kind, {enabled: false})) return false
+    return openCategory(kind)
+  }
   property string icon: ""
   property string message: ""
   property string detail: ""
@@ -28,6 +52,37 @@ Item {
   property string barClockLabel: ""
   readonly property string clockText: barClockLabel || now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm")
   property var shell: null
+
+  // ---- Local timer (independent of hub visibility and notification expiry) ----
+  property alias timerState: activityTimer
+  readonly property string timerLocale: Commons.I18n.formatLocale
+  property bool timerSetupOpen: false
+  TimerState {
+    id: activityTimer
+    hub: root
+    onActiveChanged: if (active) root.noteActivity("timer")
+  }
+  function openTimerSetup() {
+    if (activityTimer.active) return openCategory("timer")
+    if (!expandedAny) captureOrigin("configuration")
+    timerSetupOpen = true; displayChooserOpen = false; notificationCenterOpen = false
+    overflowOpen = false; panelOpen = true; return true
+  }
+
+  // ---- Theme ----
+  readonly property color accent: "#6EE7B7"
+  readonly property color success: "#7ee787"
+  readonly property color warning: "#f2cc60"
+  readonly property color danger: "#ff7b72"
+  readonly property color ink: "#f3f6fb"
+  readonly property color mutedInk: "#A1A1AA"
+  readonly property color quietInk: "#A1A1AA"
+  readonly property color hairline: "#22d8dfef"
+  readonly property color surfaceTop: "#f508090B"
+  readonly property color surfaceBottom: "#f5101114"
+  readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#8cb4ff")
+
+  // ---- Media ----
   readonly property var players: Mpris.players.values
   readonly property var player: {
     for (var i = 0; i < players.length; i++) if (players[i].isPlaying) return players[i]
@@ -38,32 +93,42 @@ Item {
   property real mediaPosition: hasMedia && player.positionSupported ? Math.max(0, player.position) : -1
   property real mediaLength: hasMedia && player.lengthSupported ? Math.max(0, player.length) : -1
   readonly property bool hasMediaProgress: mediaLength > 0 && mediaPosition >= 0
-  readonly property bool mediaWithCodex: hasMedia && playing && followingCodex
   property var lyricLines: []
   property string lyricStatus: "unavailable"
   property string lyricLine: ""
+  property int lyricIndex: -1
+  property bool lyricsVisible: true
+  function tr(key) { return strings.t(key) }
   readonly property string lyricKey: hasMedia ? JSON.stringify({title: player.trackTitle, artist: player.trackArtist, duration: player.lengthSupported ? Math.round(player.length) : 0}) : ""
   onLyricKeyChanged: {
-    lyricLines = []; lyricLine = ""; lyricStatus = hasMedia ? "loading" : "unavailable"
+    lyricLines = []; lyricLine = ""; lyricIndex = -1; lyricStatus = hasMedia ? "loading" : "unavailable"
     lyricLookup.running = false
     lyricDebounce.restart()
   }
   function updateLyric() {
-    if (!player || !player.positionSupported || !lyricLines.length) { lyricLine = ""; return }
-    var position = player.position
-    var current = ""
-    for (var i = 0; i < lyricLines.length; i++) {
-      if (lyricLines[i][0] > position) break
-      current = lyricLines[i][1]
-    }
-    lyricLine = current
+    if (!player || !player.positionSupported || !lyricLines.length) { lyricLine = ""; lyricIndex = -1; return }
+    var lyric = Music.lyricAt(lyricLines, player.position)
+    lyricLine = lyric.text
+    lyricIndex = lyric.index
   }
+  function refreshMedia() {
+    mediaPosition = player && player.positionSupported ? Math.max(0, player.position) : -1
+    mediaLength = player && player.lengthSupported ? Math.max(0, player.length) : -1
+    updateLyric()
+  }
+  onPlayerChanged: refreshMedia()
   function formatTime(seconds) {
     if (seconds < 0 || isNaN(seconds)) return ""
     var total = Math.floor(seconds)
     var minutes = Math.floor(total / 60)
     var secs = total % 60
     return minutes + ":" + (secs < 10 ? "0" : "") + secs
+  }
+  function assign(target, src) {
+    var out = target || {}
+    if (!src) return out
+    for (var k in src) out[k] = src[k]
+    return out
   }
   Timer {
     id: lyricDebounce; interval: 350
@@ -92,45 +157,334 @@ Item {
     running: root.hasMedia && root.playing
     repeat: true
     onTriggered: {
-      root.mediaPosition = root.player && root.player.positionSupported ? Math.max(0, root.player.position) : -1
-      root.mediaLength = root.player && root.player.lengthSupported ? Math.max(0, root.player.length) : -1
-      root.updateLyric()
+      root.refreshMedia()
     }
   }
   Connections {
     target: root.player
     function onPositionChanged() {
-      root.mediaPosition = root.player && root.player.positionSupported ? Math.max(0, root.player.position) : -1
-      root.updateLyric()
+      root.refreshMedia()
     }
+    function onLengthChanged() { root.refreshMedia() }
     function onIsPlayingChanged() { root.updateLyric() }
   }
-  property date now: new Date()
-  property bool hovered: false
-  property bool keyboardMode: false
-  readonly property bool expanded: opened || pinned || hovered || displayChooserOpen
-  readonly property color accent: Commons.Color.accent
-  readonly property color success: "#7ee787"
-  readonly property color warning: "#f2cc60"
-  readonly property color danger: "#ff7b72"
-  readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#8cb4ff")
+
+  // ---- Agents ----
+  property var codex: ({threadId: "", providerLabel: "Codex", phase: "offline", title: ""})
+  property var agentSnapshots: []
+  property string selectedAgentKey: ""
+  property string agentsView: "list"
+  readonly property string effectiveAgentKey: selectedAgentKey || (codex.selectionMode === "manual" ? (codex.provider + "\0" + codex.sessionId) : "")
+  readonly property var agentCluster: Island.consolidateAgents(agentSnapshots.length ? agentSnapshots : [codex], effectiveAgentKey)
+  readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveAgentKey
+  readonly property var primaryAgent: agentCluster.primary || Island.agentSnapshot(codex)
+  readonly property bool followingCodex: !!primaryAgent.sessionId || !!primaryAgent.threadId
+  readonly property string codexLabel: strings.t("agent." + ((primaryAgent.phase) || "offline"))
+  readonly property string compactSessionLabel: agentCluster.total > 1
+    ? strings.t("agentsCompactLive").arg(Commons.I18n.formatNumber(agentCluster.total)).arg(codexLabel)
+    : strings.t("agentCompact").arg(primaryAgent.name || primaryAgent.providerLabel || strings.t("agents")).arg(codexLabel)
   readonly property color phaseAccent: {
     if (!followingCodex) return mutedInk
-    if (codex.phase === "working") return accent
-    if (codex.phase === "waiting") return warning
-    if (codex.phase === "ready") return success
-    if (codex.phase === "interrupted" || codex.phase === "error") return danger
+    var phase = primaryAgent.phase || "offline"
+    if (phase === "working") return accent
+    if (phase === "waiting") return warning
+    if (phase === "ready") return success
+    if (phase === "interrupted" || phase === "error") return danger
     return mutedInk
   }
-  readonly property var battery: UPower.displayDevice
+  function selectAgent(provider, session) {
+    if (typeof provider !== "string" || typeof session !== "string" || !provider || !session || provider.length > 40 || session.length > 256) return false
+    selectedAgentKey = provider + "\0" + session; agentsView = "detail"
+    if (agentsPin.shown) agentsPin.focusDetail()
+    else { panelScroll.contentY = 0; Qt.callLater(function() { agentsPanel.focusDetail() }) }
+    return true
+  }
+  Process {
+    id: codexStatus
+    command: ["python3", "-u", decodeURIComponent(Qt.resolvedUrl("AgentStatus.py").toString().replace(/^file:\/\//, "")), "follow", "--snapshots"]
+    running: true
+    stdout: SplitParser {
+      onRead: function(line) {
+        try {
+          var status = JSON.parse(line)
+          if (typeof status.threadId === "string" && typeof status.phase === "string") {
+            root.codex = status
+            root.agentSnapshots = status.snapshots || [status]
+          }
+        } catch (e) {}
+      }
+    }
+    onExited: {
+      root.codex = {provider: root.codex.provider, sessionId: root.codex.sessionId, threadId: root.codex.threadId, providerLabel: root.codex.providerLabel, phase: "offline", title: root.codex.title, disconnected: "source-unavailable", selectionMode: root.codex.selectionMode}
+      root.agentSnapshots = [root.codex]
+      codexRestart.restart()
+    }
+  }
+  Timer { id: codexRestart; interval: 5000; onTriggered: codexStatus.running = true }
+
+  // ---- Daemon-admitted notifications; bounded history and priority queue ----
+  property var notificationQueue: []
+  readonly property int unreadCount: notificationQueue.filter(function(n) { return !n.read }).length
+  readonly property int urgentCount: notificationQueue.filter(function(n) { return n.persistent && !n.acknowledged }).length
+  property var notificationReadState: ({})
+  property string notificationFilter: "all"
+  property bool notificationQuiet: false
+  property bool notificationCenterOpen: false
+  property bool transientNotificationActive: false
+  property string transientNotificationKey: ""
+  property var pendingNotificationKeys: []
+  readonly property var activeNotice: notificationQueue.find(function(n) { return n.key === transientNotificationKey }) || ({})
+  readonly property string transientNotificationApp: activeNotice.app || ""
+  readonly property string transientNotificationSummary: activeNotice.count > 1 ? strings.t("notificationGroup").arg(activeNotice.count).arg(activeNotice.app || strings.t("notification")) : activeNotice.summary || ""
+  readonly property string transientNotificationPriority: activeNotice.priority || ""
+  property real transientRemaining: 0
+  property real transientDeadline: 0
+  function syncNotificationHistory() {
+    var reply = IpcRegistry.call("notifications", "islandHistory", [])
+    if (!reply.ran) return
+    try {
+      var data = JSON.parse(reply.output)
+      notificationQuiet = data.quiet === true
+      data.rows.slice().reverse().forEach(function(row) { root.ingestNotification(row, true) })
+    } catch (e) {}
+  }
+  function ingestNotification(payload, restored) {
+    if (!islandEnabled) return
+    try {
+      var p = typeof payload === "string" ? JSON.parse(payload || "{}") : (payload || {})
+      var ev = Island.notificationEvent(p)
+      if (!ev.key) return
+      var previous = notificationQueue.find(function(n) { return n.key === ev.key })
+      var grouped = !previous && notificationQueue.find(function(n) { return ev.groupKey && n.groupKey === ev.groupKey && Math.abs(n.ts - ev.ts) <= 4 })
+      if (grouped) ev.count = grouped.count + 1
+      var readState = notificationReadState[ev.key]
+      if (readState) { ev.read = readState.read === true; ev.acknowledged = readState.acknowledged === true }
+      notificationQueue = Island.mergeNotificationQueue(notificationQueue, ev, 40)
+      if (restored || ev.silent || notificationQuiet) return
+      // Exact integration identity only; never guess from an app name/title.
+      if (expandedAny && expandedCategory === "agents" && agentsView === "detail" &&
+          ev.provider && ev.provider + "\0" + ev.sessionId === effectiveAgentKey) return
+      if (previous && previous.summary === ev.summary && previous.detail === ev.detail) return
+      if (!transientNotificationActive || Island.priorityRank(ev.priority) >= Island.priorityRank(transientNotificationPriority)) {
+        if (transientNotificationActive && transientNotificationKey !== ev.key &&
+            (!grouped || grouped.key !== transientNotificationKey)) queueNotice(transientNotificationKey)
+        activateNotice(ev.key)
+      } else queueNotice(ev.key)
+    } catch (e) { console.warn("Dynamic Island: invalid notification") }
+  }
+  function queueNotice(key) {
+    if (pendingNotificationKeys.indexOf(key) < 0) pendingNotificationKeys = pendingNotificationKeys.concat([key]).slice(-40)
+  }
+  function activateNotice(key) {
+    transientTimer.stop(); transientNotificationKey = key; transientNotificationActive = true
+    transientRemaining = activeNotice.duration || 0
+    if (activeNotice.persistent && !expandedAny) {
+      captureOrigin("notification"); notificationCenterOpen = true; panelOpen = true
+    }
+    resumeTransient()
+  }
+  function finishNotice(acknowledge) {
+    if (acknowledge && activeNotice.persistent) updateNotice(transientNotificationKey, true, true)
+    transientTimer.stop(); transientNotificationActive = false; transientNotificationKey = ""
+    var keys = pendingNotificationKeys.slice().filter(function(key) { return root.notificationQueue.some(function(n) { return n.key === key }) })
+    keys.sort(function(a, b) {
+      var left = root.notificationQueue.find(function(n) { return n.key === a })
+      var right = root.notificationQueue.find(function(n) { return n.key === b })
+      return Island.priorityRank(right.priority) - Island.priorityRank(left.priority)
+    })
+    pendingNotificationKeys = keys.slice(1)
+    if (keys.length) activateNotice(keys[0])
+  }
+  function updateNotice(key, read, acknowledged) {
+    notificationQueue = notificationQueue.map(function(n) {
+      return n.key === key ? Object.assign({}, n, {read: read, acknowledged: acknowledged || n.acknowledged}) : n
+    })
+    saveNotificationReadState()
+  }
+  function saveNotificationReadState() {
+    var state = {}
+    notificationQueue.filter(function(n) { return !n.transient }).forEach(function(n) { state[n.key] = {read: n.read, acknowledged: n.acknowledged} })
+    notificationReadState = state
+    notificationReadFile.setText(JSON.stringify(state))
+  }
+  function markAllNotificationsRead() {
+    notificationQueue = notificationQueue.map(function(n) { return Object.assign({}, n, {read: true}) })
+    saveNotificationReadState()
+  }
+  function markNotificationRead(key) { updateNotice(key, true, false) }
+  function openNotificationFromHistory(key) {
+    markNotificationRead(key)
+    IpcRegistry.call("notifications", "openFromIsland", [key])
+  }
+  function notificationColor(priority) { return priority === "critical" ? danger : priority === "action" || priority === "important" ? warning : mutedInk }
+  Timer { id: transientTimer; onTriggered: root.finishNotice(false) }
+  function pauseTransient() { if (transientTimer.running) { transientRemaining = Math.max(0, transientDeadline - Date.now()); transientTimer.stop() } }
+  function resumeTransient() {
+    if (islandEnabled && transientNotificationActive && !expandedAny && !clusterHovered && transientRemaining > 0) {
+      transientTimer.interval = Math.max(100, transientRemaining)
+      transientDeadline = Date.now() + transientTimer.interval
+      transientTimer.restart()
+    }
+  }
+  FileView {
+    id: notificationReadFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/island-notification-read.json"
+    atomicWrites: true; printErrors: false
+    onLoaded: { try { root.notificationReadState = JSON.parse(text()) } catch (e) {} }
+  }
+  Timer { interval: 1200; running: true; onTriggered: root.syncNotificationHistory() }
+
+  // ---- UI state ----
+  property date now: new Date()
+  property bool hovered: false
+  property bool clusterHovered: false
+  property bool hoverPreview: false
+  property string hoverCategory: ""
+  function syncHoverState() {
+    // Hiding the compact item during expansion is not a pointer departure.
+    var inside = clusterHover.hovered || panelHover.hovered
+    if (inside) {
+      hoverExit.stop()
+      clusterHovered = true
+      hovered = true
+    } else hoverExit.restart()
+  }
+  property bool keyboardMode: false
+  property bool panelOpen: false
+  property bool displayChooserOpen: false
   property string appearance: "island"
+  property bool islandEnabled: true
   readonly property bool notch: appearance === "notch"
   property bool preferencesReady: false
   property var savedPreferences: ({})
   property string displayChoice: "follow"
   property string activeTab: "activity"
-  readonly property bool displayChooserOpen: activeTab === "configuration"
-  onDisplayChooserOpenChanged: { if (displayChooserOpen) pauseEvent(); else resumeEvent() }
+  property string expandedCategory: "agents"
+  readonly property bool expandedAny: opened || panelOpen || hoverPreview || displayChooserOpen || notificationCenterOpen
+  readonly property var battery: UPower.displayDevice
+  readonly property int compactPillHeight: 44
+  readonly property int inset: 16
+
+  property string placement: "center"
+  property string preferredCategory: "auto"
+  property var categoryOrder: ["music", "agents", "timer"]
+  property bool userOrdered: false
+  property bool reduceMotion: false
+  property int compactWidthLimit: 700
+  property string shortcut: "SUPER + ALT + I"
+  property string shortcutResult: ""
+  property var activityRecency: ({})
+  property bool overflowOpen: false
+  property string surfaceOrigin: "agents"
+  property real openingX: 0
+  property real openingWidth: 280
+  function captureOrigin(kind) {
+    surfaceOrigin = kind
+    openingX = cluster.x + (clusterModel.positions[kind] || 0)
+    openingWidth = clusterModel.widths[kind] || 280
+  }
+  function chooseDefaultCategory() {
+    if ((preferredCategory === "music" && hasMedia) || (preferredCategory === "agents" && hasAgents) || (preferredCategory === "timer" && activityTimer.active)) expandedCategory = preferredCategory
+    else if (expandedCategory === "timer" && !activityTimer.active) expandedCategory = hasMedia ? "music" : "agents"
+  }
+  property bool keyboardInstant: false
+  property bool focusPrimed: false
+  readonly property bool motionEnabled: !Style.reduceMotion && !reduceMotion && !keyboardInstant
+  readonly property string requestedView: displayChooserOpen ? "configuration" : notificationCenterOpen ? "notifications" : overflowOpen ? "overflow" : timerSetupOpen ? "timer" : expandedCategory
+  property string contentView: "agents"
+  property bool contentReady: false
+  readonly property string agentActivitySignature: agentSnapshots.map(function(a) { return a.provider + a.sessionId + a.phase }).join("|")
+  function noteActivity(kind) {
+    var next = Object.assign({}, activityRecency); next[kind] = Date.now(); activityRecency = next
+  }
+  onHasMediaChanged: if (hasMedia) noteActivity("music")
+  onAgentActivitySignatureChanged: noteActivity("agents")
+  readonly property var clusterModel: Island.compactLayout({
+    notification: { active: transientNotificationActive },
+    music: { active: hasMedia }, agents: {total: hasAgents ? agentCluster.total : 0, attentionCount: agentCluster.attentionCount},
+    timer: { active: activityTimer.active }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
+    placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
+    userOrdered: userOrdered, recency: activityRecency
+  })
+  readonly property var clusterKinds: clusterModel.visible
+  readonly property bool showBell: true
+  function moveCategory(kind, delta) {
+    categoryOrder = Island.reorderCategory(categoryOrder, kind, delta); userOrdered = true; savePreferences()
+  }
+  function setLayout(payload) {
+    try {
+      var p = typeof payload === "string" ? JSON.parse(payload) : payload
+      var clean = Island.layoutPreferences(Object.assign({placement: placement, preferredCategory: preferredCategory,
+        categoryOrder: categoryOrder, userOrdered: userOrdered, reduceMotion: reduceMotion, shortcut: shortcut}, p))
+      placement = clean.placement; preferredCategory = clean.preferredCategory; categoryOrder = clean.categoryOrder
+      userOrdered = clean.userOrdered; reduceMotion = clean.reduceMotion
+      if (typeof p.compactWidth === "number") compactWidthLimit = Math.round(Math.max(320, Math.min(700, p.compactWidth)))
+      savePreferences(); return true
+    } catch (e) { return false }
+  }
+  function revealFocus(item) {
+    if (musicPin.revealFocus(item) || agentsPin.revealFocus(item)) return
+    Qt.callLater(function() {
+      if (!root.expandedAny || !item.activeFocus) return
+      var point = item.mapToItem(panelContent, 0, 0)
+      if (point.y < panelScroll.contentY) panelScroll.contentY = Math.max(0, point.y - 4)
+      else if (point.y + item.height > panelScroll.contentY + panelScroll.height)
+        panelScroll.contentY = Math.max(0, Math.min(panelScroll.contentHeight - panelScroll.height, point.y + item.height - panelScroll.height + 4))
+    })
+  }
+  function moveCategoryTab(from, delta) {
+    keyboardInstant = true
+    if (Commons.I18n.rightToLeft) delta = -delta
+    var index = (categoryTabs.model.indexOf(from) + categoryTabs.count + delta) % categoryTabs.count
+    openCategory(categoryTabs.model[index])
+    Qt.callLater(function() { var tab = categoryTabs.itemAt(index); if (tab) tab.forceActiveFocus() })
+  }
+  function openOverflow() { if (!expandedAny) captureOrigin("overflow"); timerSetupOpen = false; overflowOpen = true; notificationCenterOpen = false; displayChooserOpen = false; panelOpen = true }
+  function bell() {
+    if (notificationCenterOpen) { close(); return }
+    if (!expandedAny) captureOrigin("bell")
+    syncNotificationHistory()
+    timerSetupOpen = false
+    notificationCenterOpen = true; displayChooserOpen = false; overflowOpen = false; panelOpen = true
+  }
+  onRequestedViewChanged: {
+    contentReady = false
+    if (expandedAny && motionEnabled) contentSwitch.restart()
+    else { contentSwitch.stop(); contentView = requestedView; contentReady = expandedAny }
+  }
+  onExpandedAnyChanged: {
+    if (expandedAny) {
+      pauseTransient()
+      contentView = requestedView; contentReady = !motionEnabled
+      if (motionEnabled) contentSwitch.restart()
+      
+    } else { contentReady = false; contentSwitch.stop(); focusGrab.active = false; resumeTransient() }
+  }
+  onPanelOpenChanged: {
+    if (panelOpen) {
+      hoverPreview = false
+      focusPrimed = false; focusPrime.restart()
+      Qt.callLater(function() { panel.forceActiveFocus() })
+    } else { focusPrime.stop(); focusGrab.active = false }
+  }
+  Timer { id: focusPrime; interval: 120; onTriggered: { root.focusPrimed = true; grabArm.restart() } }
+  Timer { id: grabArm; interval: 30; onTriggered: if (root.panelOpen) focusGrab.active = true }
+  Timer { id: contentSwitch; interval: 100; onTriggered: { root.contentView = root.requestedView; panelScroll.contentY = 0; root.contentReady = true } }
+  Process {
+    id: shortcutProcess
+    stdout: StdioCollector { onStreamFinished: {
+      try { var result = JSON.parse(text); root.shortcutResult = result.message
+        if (result.ok) { root.shortcut = result.shortcut; root.savePreferences() }
+      } catch (e) { root.shortcutResult = strings.t("shortcutFailed") }
+    } }
+  }
+  function setShortcut(value) {
+    if (shortcutProcess.running || (!islandEnabled && value === "off")) return
+    shortcutProcess.command = ["python3", decodeURIComponent(Qt.resolvedUrl("ConfigureShortcut.py").toString().replace(/^file:\/\//, "")), value]
+    shortcutProcess.running = true
+  }
+  readonly property bool mediaWithCodex: hasMedia && playing && followingCodex
+
   readonly property var connectedScreens: Quickshell.screens
   readonly property var selectedScreen: Displays.screenFor(connectedScreens, displayChoice,
     Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "")
@@ -144,72 +498,58 @@ Item {
       options.push({name: connectedScreens[i].name, label: connectedScreens[i].name})
     return options
   }
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
-  // Keep the internal codex name and IPC field for existing desktop clients.
-  // The shared follower now supplies the actual provider and session identity.
-  property var codex: ({threadId: "", providerLabel: "Codex", phase: "offline", title: ""})
-  readonly property bool followingCodex: !!codex.threadId
-  readonly property string codexLabel: strings.t("agent." + (codex.phase || "offline"))
-  readonly property string compactSessionLabel: strings.t("agentCompact").arg(codex.providerLabel || "Codex").arg(codexLabel)
-  Process {
-    id: codexStatus
-    command: ["python3", "-u", decodeURIComponent(Qt.resolvedUrl("AgentStatus.py").toString().replace(/^file:\/\//, "")), "follow"]
-    running: true
-    stdout: SplitParser {
-      onRead: function(line) {
-        try {
-          var status = JSON.parse(line)
-          if (typeof status.threadId === "string" && typeof status.phase === "string") root.codex = status
-        } catch (e) {}
-      }
-    }
-    onExited: {
-      root.codex = {threadId: root.codex.threadId, providerLabel: root.codex.providerLabel, phase: "offline", title: root.codex.title}
-      codexRestart.restart()
-    }
-  }
-  Process { id: timezonePicker; command: ["omarchy-menu-timezone"] }
-  Timer { id: codexRestart; interval: 5000; onTriggered: codexStatus.running = true }
 
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Process { id: timezonePicker; command: ["omarchy-menu-timezone"] }
+
+  // ---- Preferences ----
   function setStyle(name) {
     if ((name !== "island" && name !== "notch") || !preferencesReady) return false
-    appearance = name
-    savePreferences()
-    return true
+    appearance = name; savePreferences(); return true
   }
   function savePreferences() {
-    var saved = Object.assign({}, savedPreferences, {style: appearance, display: displayChoice})
+    var saved = {}; for (var k in savedPreferences) saved[k] = savedPreferences[k]
+    saved.style = appearance; saved.display = displayChoice; saved.lyricsVisible = lyricsVisible
+    saved.islandEnabled = islandEnabled
+    saved.placement = placement; saved.preferredCategory = preferredCategory; saved.categoryOrder = categoryOrder
+    saved.userOrdered = userOrdered; saved.reduceMotion = reduceMotion; saved.compactWidth = compactWidthLimit; saved.shortcut = shortcut
+    saved.pinnedPanels = pinnedPanels
     savedPreferences = saved
     preferences.setText(JSON.stringify(saved) + "\n")
   }
   function setDisplay(name) {
-    if (!preferencesReady || (name !== "follow" &&
-        !connectedScreens.some(function(screen) { return screen.name === name }))) return false
-    displayChoice = name
-    savePreferences()
-    close()
-    return true
+    if (!preferencesReady || (name !== "follow" && !connectedScreens.some(function(screen) { return screen.name === name }))) return false
+    displayChoice = name; savePreferences(); close(); return true
   }
   FileView {
     id: preferences
     path: Quickshell.env("HOME") + "/.local/state/omarchy/island.json"
-    atomicWrites: true
-    printErrors: false
-    watchChanges: true
+    atomicWrites: true; printErrors: false; watchChanges: true
     onFileChanged: reload()
     onLoaded: {
       var saved = Displays.preferences(text())
       root.savedPreferences = saved
+      root.pinnedPanels = saved.pinnedPanels && typeof saved.pinnedPanels === "object" && !Array.isArray(saved.pinnedPanels) ? saved.pinnedPanels : {}
       root.appearance = saved.style
+      root.islandEnabled = saved.islandEnabled !== false
       root.displayChoice = saved.display
+      root.lyricsVisible = saved.lyricsVisible !== false
+      var layout = Island.layoutPreferences(saved)
+      root.placement = layout.placement; root.preferredCategory = layout.preferredCategory
+      root.categoryOrder = layout.categoryOrder; root.userOrdered = layout.userOrdered
+      root.reduceMotion = layout.reduceMotion; root.shortcut = layout.shortcut
+      root.compactWidthLimit = typeof saved.compactWidth === "number" ? Math.round(Math.max(320, Math.min(700, saved.compactWidth))) : 700
       root.preferencesReady = true
     }
     onLoadFailed: root.preferencesReady = true
   }
 
+  // ---- Legacy API / events ----
   function open(payloadJson) {
+    if (!islandEnabled) return
     try {
       var p = JSON.parse(payloadJson || "{}")
+      if (p.kind === "notification") { ingestNotification(p); return }
       var s = Model.stateForShow(p.icon || "", String(p.message || ""),
         p.value === undefined ? "" : String(p.value), String(p.max || "100"),
         p.progressText || "", String(p.duration === undefined ? "2200" : p.duration), Commons.I18n.formatNumber)
@@ -220,44 +560,81 @@ Item {
       notificationKey = String(p.key || "").slice(0, 120)
       progress = s.hasProgress ? s.value / s.maxValue : -1
       duration = notification ? Math.max(s.duration, Math.min(16000, 6000 + (message + " " + detail).split(/\s+/).length * 240)) : s.duration
-      hideTimer.stop()
-      eventRemaining = duration
-      opened = true
+      hideTimer.stop(); eventRemaining = duration; if (!expandedAny) captureOrigin(clusterKinds[0] || "clock"); opened = true
+      if (notification) ingestNotification({ key: notificationKey, app: appName, summary: message, detail: detail, urgency: 1, ts: Date.now() / 1000 })
       resumeEvent()
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
   }
-  function close() { keyboardMode = false; opened = false; pinned = false; hovered = false; activeTab = "activity"; hoverExit.stop(); hideTimer.stop() }
+  function close() {
+    hoverEnter.stop(); hoverCategory = ""; hoverPreview = false
+    keyboardMode = false; opened = false; hovered = false; panelOpen = false
+    displayChooserOpen = false; notificationCenterOpen = false; overflowOpen = false; timerSetupOpen = false; activeTab = "activity"
+    if (!agentsPin.shown) agentsView = "list"
+    hoverExit.stop(); hideTimer.stop(); resumeTransient()
+  }
+  function openCategory(name, preview) {
+    if (!keyboardMode) keyboardInstant = false
+    if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
+    if (name !== "music" && name !== "agents" && name !== "timer") return false
+    if (name === "timer" && !activityTimer.active) return false
+    if (panelSettings(name).enabled === true) {
+      close()
+      if (name === "music") musicPin.focusPanel(); else agentsPin.focusPanel()
+      return true
+    }
+    if (!expandedAny) captureOrigin(name)
+    hoverPreview = preview === true
+    expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false; panelOpen = !hoverPreview; noteActivity(name); return true
+  }
   function selectTab(name) {
     if (name !== "activity" && name !== "configuration") return false
-    activeTab = name
-    return true
+    if (!expandedAny) captureOrigin("configuration")
+    timerSetupOpen = false
+    if (name === "activity") chooseDefaultCategory()
+    activeTab = name; displayChooserOpen = name === "configuration"; notificationCenterOpen = false; overflowOpen = false; panelOpen = true; return true
   }
   function toggleDisplays() {
     selectTab(displayChooserOpen ? "activity" : "configuration")
-    if (keyboardMode) Qt.callLater(function() { card.forceActiveFocus() })
+    if (keyboardMode) Qt.callLater(function() { panel.forceActiveFocus() })
   }
   function pauseEvent() {
-    if (hideTimer.running) {
-      eventRemaining = Math.max(0, eventDeadline - Date.now())
-      hideTimer.stop()
-    }
+    if (hideTimer.running) { eventRemaining = Math.max(0, eventDeadline - Date.now()); hideTimer.stop() }
+    pauseTransient()
   }
   function resumeEvent() {
-    if (!opened || duration <= 0 || hovered || pinned || displayChooserOpen) return
-    hideTimer.interval = Math.max(1200, eventRemaining)
-    eventDeadline = Date.now() + hideTimer.interval
-    hideTimer.restart()
+    if (opened && duration > 0 && !hovered && !displayChooserOpen && !notificationCenterOpen) {
+      hideTimer.interval = Math.max(1200, eventRemaining); eventDeadline = Date.now() + hideTimer.interval; hideTimer.restart()
+    }
+    resumeTransient()
   }
-  function openNotification() {
-    IpcRegistry.call("notifications", "openFromIsland", [notificationKey])
-    close()
-  }
+  function openNotification() { if (notificationKey) IpcRegistry.call("notifications", "openFromIsland", [notificationKey]); close() }
   onHoveredChanged: { if (hovered) pauseEvent(); else resumeEvent() }
-  onPinnedChanged: { if (pinned) pauseEvent(); else { if (keyboardMode) keyboardMode = false; resumeEvent() } }
-  Timer { id: hideTimer; onTriggered: root.opened = false }
+  onClusterHoveredChanged: { if (clusterHovered) pauseTransient(); else resumeTransient() }
+  onNotificationCenterOpenChanged: { if (notificationCenterOpen) pauseEvent(); else resumeEvent() }
+  Timer { id: hideTimer; onTriggered: { root.opened = false } }
   Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
-  // Keep brief pointer crossings from reversing a transition mid-flight.
-  Timer { id: hoverExit; interval: 100; onTriggered: root.hovered = false }
+  Timer {
+    id: hoverEnter; interval: 180
+    onTriggered: {
+      if (root.expandedAny || !root.clusterHovered || !root.islandEnabled) return
+      var category = root.hoverCategory
+      if (category === "clock") { root.chooseDefaultCategory(); category = root.expandedCategory }
+      if (category !== "music" && category !== "agents" && category !== "timer") return
+      // A hover preview never focuses a separately pinned window.
+      if (root.panelSettings(category).enabled === true) return
+      root.openCategory(category, true)
+    }
+  }
+  Timer {
+    id: hoverExit; interval: 280
+    onTriggered: {
+      // A late compact-exit event must not close an occupied expanded panel.
+      if (clusterHover.hovered || panelHover.hovered) { root.syncHoverState(); return }
+      root.hovered = false; root.clusterHovered = false
+      if (root.hoverPreview) root.close()
+    }
+  }
+
   Connections {
     target: UPower
     function onOnBatteryChanged() {
@@ -266,6 +643,7 @@ Item {
         detail: root.battery && root.battery.isPresent ? Commons.I18n.formatNumber(Math.round(root.battery.percentage * 100)) + "%" : ""}))
     }
   }
+
   ShellIpc {
     target: "osd"
     function show(payloadJson: string): string { root.open(payloadJson); return "ok" }
@@ -276,545 +654,566 @@ Item {
   ShellIpc {
     target: "island"
     function clockLabel(label: string): string { root.barClockLabel = label.slice(0, 100); return "ok" }
-    function expand(): string { root.pinned = true; return "ok" }
+    function expand(): string {
+      if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
+      if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")
+      root.panelOpen = true
+      return "ok"
+    }
     function keyboard(): string {
-      if (root.keyboardMode) root.close()
-      else { root.pinned = true; root.keyboardMode = true; Qt.callLater(function() { card.forceActiveFocus() }) }
+      if (root.islandEnabled) {
+        root.islandEnabled = false
+        root.savePreferences()
+        root.close()
+      } else {
+        root.islandEnabled = true
+        root.savePreferences()
+        root.keyboardInstant = true; root.keyboardMode = true
+        root.chooseDefaultCategory(); root.captureOrigin(root.expandedCategory); root.panelOpen = true
+        Qt.callLater(function() { panel.forceActiveFocus() })
+      }
       return "ok"
     }
     function collapse(): string { root.close(); return "ok" }
+    function setLayout(payload: string): string { return root.setLayout(payload) ? "ok" : "invalid layout" }
+    function setShortcut(value: string): string { root.setShortcut(value); return "pending" }
     function setStyle(name: string): string { return root.setStyle(name) ? "ok" : "invalid style or preferences not ready" }
     function toggleStyle(): string { return root.setStyle(root.notch ? "island" : "notch") ? root.appearance : "preferences not ready" }
     function setDisplay(name: string): string { return root.setDisplay(name) ? "ok" : "display unavailable or preferences not ready" }
     function toggleDisplays(): string { root.toggleDisplays(); return "ok" }
     function selectTab(name: string): string { return root.selectTab(name) ? "ok" : "invalid tab" }
+    function openCategory(name: string): string { return root.openCategory(name) ? "ok" : "invalid category" }
+    function timerSetup(): string { root.openTimerSetup(); return "ok" }
+    function pinCategory(name: string): string { return root.pinCategory(name) ? "ok" : "invalid category" }
+    function unpinCategory(name: string): string { return root.unpinCategory(name) ? "ok" : "invalid category" }
+    function selectAgent(provider: string, session: string): string { return root.selectAgent(provider, session) ? "ok" : "invalid identity" }
+    function agentList(): string { root.agentsView = "list"; return "ok" }
+    function followAgent(): string { root.selectedAgentKey = ""; root.agentsView = "list"; return "ok" }
+    function ingestNotification(payloadJson: string): string { root.ingestNotification(payloadJson); return "ok" }
+    function bell(): string { root.bell(); return "ok" }
+    function overflow(): string { root.openOverflow(); return "ok" }
+    function markNotificationsRead(): string { root.markAllNotificationsRead(); return "ok" }
     function state(): string {
-      return JSON.stringify({expanded: root.expanded, event: root.opened, media: root.hasMedia,
+      return JSON.stringify({expanded: root.expandedAny, event: root.opened, media: root.hasMedia,
         playing: root.playing, title: root.player ? root.player.trackTitle : "",
-        message: root.message, width: card.width, height: card.height, targetHeight: card.targetHeight,
-        compactHeight: Style.bar.sizeHorizontal, surfaceWidth: window.width, surfaceHeight: window.height, style: root.appearance,
-        cardY: card.y, topRadius: card.topLeftRadius, codex: root.codex, session: root.codex,
+        message: root.message, width: root.expandedAny ? panel.width : cluster.width, height: root.expandedAny ? panel.height : cluster.height,
+        targetWidth: panel.expandedWidth, targetHeight: root.expandedAny ? panel.expandedHeight : cluster.height,
+        morph: panel.morph, motionEnabled: root.motionEnabled, reduceMotion: root.reduceMotion || Style.reduceMotion,
+        panelX: panel.x, panelY: panel.y, clusterX: cluster.x, clusterY: cluster.y,
+        clusterWidth: cluster.width, clusterBudget: root.clusterModel.budget, narrow: root.clusterModel.narrow,
+        compactPositions: root.clusterModel.positions, compactWidths: root.clusterModel.widths,
+        placement: root.placement, preferredCategory: root.preferredCategory, categoryOrder: root.categoryOrder,
+        userOrdered: root.userOrdered, compactWidthLimit: root.compactWidthLimit, shortcut: root.shortcut,
+        overflowKinds: root.clusterModel.overflow, overflowOpen: root.overflowOpen, contentView: root.contentView,
+        focusGrab: focusGrab.active, categoryTabs: categoryTabs.model,
+        compactHeight: root.compactPillHeight + 2, surfaceWidth: window.width, surfaceHeight: window.height, style: root.appearance,
+        cardY: panel.y, topRadius: root.notch ? 0 : 18, codex: root.codex, session: root.codex, agents: root.agentCluster,
         screenName: window.screen ? window.screen.name : "",
         display: root.displayChoice, displayMissing: root.displayMissing,
         displays: root.connectedScreens.map(function(screen) { return screen.name }),
         displayChooserOpen: root.displayChooserOpen, activeTab: root.activeTab,
-        lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
+        lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
-        uiRevision: 12, clock: root.clockText, pinned: root.pinned, hovered: root.hovered, keyboardMode: root.keyboardMode,
-        compactSessionVisible: compactSession.visible, compactSessionText: compactCodex.text,
-        notification: root.notification, titleLines: notificationTitle.lineCount,
-        bodyLines: notificationBody.lineCount, eventTimerRunning: hideTimer.running})
+        uiRevision: 26, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
+        expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
+        agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
+        agentCount: root.agentCluster.total, agentAttentionCount: root.agentCluster.attentionCount,
+        compactSessionVisible: agentPill.visible, compactSessionText: root.compactSessionLabel,
+        notification: root.notification, titleLines: 0, bodyLines: 0, eventTimerRunning: hideTimer.running,
+        unreadCount: root.unreadCount, notificationCenterOpen: root.notificationCenterOpen, panelOpen: root.panelOpen,
+        notificationItems: root.notificationQueue, urgentCount: root.urgentCount, notificationQuiet: root.notificationQuiet, transientKey: root.transientNotificationKey, transientTimerRunning: transientTimer.running, transientNotification: root.transientNotificationActive, overflowCount: root.clusterModel.overflow.length, agentsView: root.agentsView})
     }
   }
 
-  // One palette and rhythm across compact, session, media and event states.
-  readonly property color ink: "#f3f6fb"
-  readonly property color mutedInk: "#bcc4d6"
-  readonly property color quietInk: "#9099ad"
-  readonly property color hairline: "#22d8dfef"
-  readonly property color surfaceTop: "#d8242933"
-  readonly property color surfaceBottom: "#bb0f121a"
-  readonly property int inset: 20
+  PinnedPanel { id: musicPin; hub: root; category: "music" }
+  PinnedPanel { id: agentsPin; hub: root; category: "agents" }
 
   PanelWindow {
     id: window
-    // Layer surfaces otherwise stay on the output focused when they first map.
     screen: root.selectedScreen
-    onScreenChanged: { hoverExit.stop(); root.hovered = false }
+    onScreenChanged: { hoverExit.stop(); root.hovered = false; root.clusterHovered = false }
     anchors.top: true
-    readonly property real expandedWidth: Math.min(392, screen ? screen.width - 28 : 392)
-    implicitWidth: expandedWidth + 16
-    // The compositor surface never negotiates a new size during a transition.
-    implicitHeight: Math.min(580, screen ? screen.height : 580)
+    implicitWidth: screen ? screen.width : 1120
+    implicitHeight: Math.min(620, screen ? screen.height : 620)
     margins.top: 0
     color: "transparent"
     surfaceFormat.opaque: false
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "dynamic-island"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.keyboardMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    mask: Region { item: card }
+    WlrLayershell.keyboardFocus: root.panelOpen ? (root.focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive) : WlrKeyboardFocus.None
+    mask: Region {
+      Region { item: !root.expandedAny && clockPill.visible ? clockPill : null }
+      Region { item: !root.expandedAny && notificationPill.visible ? notificationPill : null }
+      Region { item: !root.expandedAny && musicPill.visible ? musicPill : null }
+      Region { item: !root.expandedAny && agentPill.visible ? agentPill : null }
+      Region { item: !root.expandedAny && timerPill.visible ? timerPill : null }
+      Region { item: !root.expandedAny && overflowPill.visible ? overflowPill : null }
+      Region { item: panel.visible ? panel : null }
+    }
+    HyprlandFocusGrab { id: focusGrab; windows: [window]; onCleared: if (root.expandedAny) root.close() }
 
-    Rectangle {
-      id: card
-      anchors.horizontalCenter: parent.horizontalCenter
-      y: 0
-      readonly property real leftContentWidth: root.hasMedia ? 29 + Math.min(118, compactText.implicitWidth) : 0
-      readonly property real rightContentWidth: root.followingCodex ? 23 + compactCodex.implicitWidth : 0
-      readonly property real targetHeight: root.expanded ? expandedBody.y + expandedBody.implicitHeight + 18 : Style.bar.sizeHorizontal
-      width: root.expanded ? window.expandedWidth : Math.min(window.expandedWidth, Math.max(156, capsuleClock.implicitWidth + 68 + 2 * Math.max(leftContentWidth, rightContentWidth)))
-      height: targetHeight
-      radius: root.expanded ? 24 : Style.bar.sizeHorizontal / 2
-      topLeftRadius: root.notch ? 0 : radius
-      topRightRadius: topLeftRadius
-      gradient: Gradient {
-        GradientStop { position: 0; color: root.surfaceTop }
-        GradientStop { position: 1; color: root.surfaceBottom }
-      }
-      border.width: 1
-      border.color: root.expanded ? "#42dbe3f3" : "#28d8dfef"
-      clip: true
-      focus: root.keyboardMode
-      Accessible.role: Accessible.Pane
-      Accessible.name: strings.t("island")
-      Keys.onEscapePressed: function(event) { root.close(); event.accepted = true }
-      Behavior on width { NumberAnimation { duration: Style.duration(root.expanded ? 260 : 200); easing.type: Easing.OutCubic } }
-      Behavior on height { NumberAnimation { duration: Style.duration(root.expanded ? 260 : 200); easing.type: Easing.OutCubic } }
-      Behavior on radius { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
-      Behavior on border.color { ColorAnimation { duration: Style.duration(180) } }
-      Rectangle {
-        anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, parent.radius - 1)
-        topLeftRadius: root.notch ? 0 : radius
-        topRightRadius: topLeftRadius
-        color: "transparent"
-        border.width: 1
-        border.color: "#12ffffff"
-      }
+    // ---- Compact cluster (independent pills) ----
+    Item {
+      id: cluster
+      property real drawnX: Island.placedX(root.placement, window.width, width)
+      x: Math.max(8, Math.min(window.width - width - 8, drawnX))
+      y: Style.bar.sizeHorizontal + 8
+      visible: root.islandEnabled && (!root.expandedAny || panel.morph < 0.999)
+      enabled: !root.expandedAny
+      opacity: 1 - panel.amount
+      implicitWidth: root.clusterModel.width
+      implicitHeight: root.compactPillHeight + 2
+      width: implicitWidth; height: implicitHeight
+      Behavior on drawnX { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
       HoverHandler {
-        onHoveredChanged: {
-          if (hovered) { hoverExit.stop(); root.hovered = true }
-          else hoverExit.restart()
-        }
-      }
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: { if (root.opened && root.notification && root.notificationKey) root.openNotification(); else if (root.opened) root.close(); else root.pinned = !root.pinned }
-      }
-
-      Row {
-        x: 12; anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(0, (parent.width - capsuleClock.width) / 2 - 24)
-        spacing: 7
-        visible: !root.expanded && root.hasMedia
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
-        StatusMark { anchors.verticalCenter: parent.verticalCenter; busy: root.playing; width: 16; accentColor: root.playing ? root.accent : root.mutedInk }
-        Item {
-          id: compactTextViewport
-          width: Math.max(0, parent.width - 23); height: compactText.implicitHeight; clip: true
-          Label {
-            id: compactText
-            readonly property bool scrolling: root.playing && !!root.lyricLine && implicitWidth > compactTextViewport.width
-            width: scrolling ? implicitWidth : compactTextViewport.width
-            text: root.hasMedia ? (root.playing && root.lyricLine ? root.lyricLine : root.player.trackTitle) : ""
-            font.pixelSize: 10
-            color: root.playing && root.lyricLine ? root.ink : root.mutedInk
-            elide: scrolling ? Text.ElideNone : Text.ElideRight
-            onTextChanged: { x = 0; Qt.callLater(function() { if (compactText.scrolling && !root.expanded && Style.duration(200) > 0) lyricScroll.restart(); else lyricScroll.stop() }) }
-            SequentialAnimation {
-              id: lyricScroll
-              running: compactText.scrolling && !root.expanded && Style.duration(200) > 0
-              loops: Animation.Infinite
-              onRunningChanged: if (!running) compactText.x = 0
-              PauseAnimation { duration: Style.duration(1000) }
-              NumberAnimation { target: compactText; property: "x"; from: 0; to: Math.min(0, compactTextViewport.width - compactText.implicitWidth); duration: Style.duration(Math.max(800, (compactText.implicitWidth - compactTextViewport.width) * 28)); easing.type: Easing.Linear }
-              PauseAnimation { duration: Style.duration(1000) }
-            }
-          }
-        }
-      }
-      Row {
-        id: compactSession
-        x: (parent.width + capsuleClock.width) / 2 + 10
-        width: Math.max(0, parent.width - x - 12); spacing: 6
-        anchors.verticalCenter: parent.verticalCenter
-        visible: !root.expanded && root.followingCodex
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
-        Rectangle {
-          width: 7; height: 7; radius: 4; color: root.phaseAccent
-          anchors.verticalCenter: parent.verticalCenter
-          Behavior on color { ColorAnimation { duration: Style.duration(140) } }
-        }
-        Label {
-          id: compactCodex
-          width: Math.max(0, parent.width - 13)
-          text: root.compactSessionLabel; font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight
-          Accessible.name: text
-        }
-      }
-      Label {
-        id: capsuleClock
-        x: root.expanded ? window.expandedWidth - width - root.inset : (parent.width - width) / 2
-        y: root.expanded ? 20 : (parent.height - height) / 2
-        text: root.clockText; font.pixelSize: 11; font.bold: true
-        activeFocusOnTab: root.keyboardMode
-        Accessible.role: Accessible.Button
-        Accessible.name: strings.t("openCalendar") + ", " + root.clockText
-        Accessible.onPressAction: { root.close(); IpcRegistry.call("omarchy.clock", "toggle", []) }
-        Keys.onReturnPressed: { root.close(); IpcRegistry.call("omarchy.clock", "toggle", []) }
-        Keys.onSpacePressed: { root.close(); IpcRegistry.call("omarchy.clock", "toggle", []) }
-        Rectangle { anchors.fill: parent; anchors.margins: -4; radius: 5; color: "transparent"; border.width: parent.activeFocus ? 2 : 0; border.color: root.ink }
-        MouseArea {
-          anchors.fill: parent; anchors.margins: -5
-          acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-          cursorShape: Qt.PointingHandCursor
-          onClicked: function(mouse) {
-            root.close()
-            if (mouse.button === Qt.MiddleButton) timezonePicker.running = true
-            else IpcRegistry.call("omarchy.clock", mouse.button === Qt.RightButton ? "cycleFormat" : "toggle", [])
-          }
-        }
-        Behavior on x { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
-        Behavior on y { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+        id: clusterHover
+        onHoveredChanged: root.syncHoverState()
       }
       Item {
-        x: root.inset; y: 18
-        width: window.expandedWidth - capsuleClock.width - root.inset * 2 - 16
-        height: 18
-        visible: root.expanded
-        Row {
-          spacing: 8; anchors.verticalCenter: parent.verticalCenter
-          Rectangle {
-            visible: root.opened
-            width: liveText.implicitWidth + 14; height: 18; radius: 9
-            color: Qt.rgba(root.liveAccent.r, root.liveAccent.g, root.liveAccent.b, 0.18)
-            border.width: 1; border.color: Qt.rgba(root.liveAccent.r, root.liveAccent.g, root.liveAccent.b, 0.26)
-            Label { id: liveText; anchors.centerIn: parent; text: root.notification ? strings.t("notification") : strings.t("live"); font.pixelSize: 9; font.bold: true; color: root.liveAccent }
-          }
-          Label {
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.opened ? (root.notification ? root.appName || strings.t("notification") : strings.t("island")) : strings.t("island")
-            font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight
-            width: Math.max(0, parent.parent.width - (root.opened ? liveText.implicitWidth + 24 : 0))
+        id: clusterRow
+        width: parent.width; height: root.compactPillHeight
+
+        CompactPill {
+          id: clockPill
+          kind: "clock"; accessibleName: root.clockText
+          participating: root.clusterKinds.indexOf("clock") >= 0
+          accentColor: root.mutedInk
+          onClicked: { root.chooseDefaultCategory(); root.openCategory(root.expandedCategory) }
+          Label { id: clockCompactText; anchors.centerIn: parent; width: parent.width - 16; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
+          MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton; cursorShape: Qt.PointingHandCursor; z: 1
+            onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
+        }
+
+        CompactPill {
+          id: notificationPill
+          participating: root.clusterKinds.indexOf("notification") >= 0
+          kind: "notification"; accessibleName: root.transientNotificationSummary
+          accentColor: root.notificationColor(root.transientNotificationPriority)
+          onClicked: root.openCategory("notifications")
+          Row { anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+            Label { anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: parent.parent.accentColor }
+            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 24
+              Label { width: parent.width; text: root.transientNotificationApp || strings.t("notification"); font.pixelSize: 10; color: root.quietInk; elide: Text.ElideRight }
+              Label { id: notifText; width: parent.width; text: root.transientNotificationSummary; font.pixelSize: 12; elide: Text.ElideRight }
+            }
           }
         }
+
+        CompactPill {
+          id: musicPill
+          participating: root.clusterKinds.indexOf("music") >= 0
+          kind: "music"; accessibleName: strings.t("music") + ": " + (root.player ? root.player.trackTitle : "")
+          accentColor: "#FB7185"
+          onClicked: root.openCategory("music")
+          Row { anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
+            Rectangle { width: 34; height: 34; radius: 8; anchors.verticalCenter: parent.verticalCenter; color: "#1B1C23"; clip: true
+              Image { anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+              Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
+            }
+            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 78; spacing: 2
+              Label { id: musicTitle; width: parent.width; text: root.hasMedia ? root.player.trackTitle : ""; font.pixelSize: 12; elide: Text.ElideRight }
+              Label { width: parent.width; text: root.hasMedia ? (root.player.trackArtist || "") : ""; font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight }
+              Rectangle { width: parent.width; height: 2; radius: 1; color: "#2C2D35"; visible: root.hasMediaProgress
+                Rectangle { width: parent.width * Math.max(0, Math.min(1, root.mediaPosition / root.mediaLength)); height: 2; radius: 1; color: "#FB7185" }
+              }
+            }
+            Control { width: 32; height: 32; radius: 10; anchors.verticalCenter: parent.verticalCenter; text: root.playing ? "󰏤" : "󰐊"; accessibleName: strings.t(root.playing ? "pause" : "play"); enabled: !!root.player && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
+          }
+        }
+
+        CompactPill {
+          id: agentPill
+          participating: root.clusterKinds.indexOf("agents") >= 0
+          kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactSessionLabel
+          accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
+          onClicked: root.openCategory("agents")
+          Row { anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 7
+            AgentIcon { id: compactAgentIcon; width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
+            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 35 - (attentionBadge.visible ? attentionBadge.width + 7 : 0)
+              Label { id: agentLabel; width: parent.width; text: root.compactSessionLabel; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+              Label { width: parent.width; text: root.primaryAgent.action || strings.t("actionUnreportedCompact"); color: root.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
+              Row { width: parent.width; spacing: 5
+                visible: root.primaryAgent.quota.status === "available"
+                Rectangle { width: 32; height: 3; radius: 1; color: "#2C2D35"; anchors.verticalCenter: parent.verticalCenter
+                  visible: root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null
+                  Rectangle { width: parent.width * (root.primaryAgent.quota.usedPercent || 0) / 100; height: 3; color: root.accent; radius: 1 }
+                }
+                Label { width: parent.width - (parent.children[0].visible ? 37 : 0); font.pixelSize: 9; color: root.mutedInk; elide: Text.ElideRight; font.features: { "tnum": 1 }
+                  text: strings.t("quotaWindow5h") + ": " + (root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null ? strings.t("quotaUsed").arg(Commons.I18n.formatNumber(root.primaryAgent.quota.usedPercent)) : strings.t("quotaUnknown")) }
+              }
+            }
+            Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 23; height: 23; radius: 11; anchors.verticalCenter: parent.verticalCenter; color: "#FBBF24"
+              Label { anchors.centerIn: parent; text: Commons.I18n.formatNumber(root.agentCluster.attentionCount); font.pixelSize: 11; font.bold: true; color: "#08090B" }
+            }
+          }
+        }
+
+        CompactPill {
+          id: timerPill
+          participating: root.clusterKinds.indexOf("timer") >= 0
+          kind: "timer"; accessibleName: strings.t("timerRemaining").arg(activityTimer.displayTime)
+          accentColor: "#FBBF24"
+          onClicked: root.openCategory("timer")
+          TimerCompact { hub: root; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10 }
+        }
+
+        CompactPill {
+          id: overflowPill
+          participating: root.clusterModel.overflow.length > 0
+          kind: "overflow"; accessibleName: strings.t("moreActivities").arg(root.clusterModel.overflow.length); accentColor: root.mutedInk
+          onClicked: root.openOverflow()
+          Label { anchors.centerIn: parent; text: strings.t("moreActivities").arg(root.clusterModel.overflow.length); font.pixelSize: 10; color: root.mutedInk }
+        }
+
+
+      }
+    }
+
+    // ---- One interruptible surface, shared by categories and utilities ----
+    HubSurface {
+      id: panel
+      expanded: root.expandedAny
+      motion: root.motionEnabled
+      attached: root.notch
+      y: cluster.y
+      compactX: root.expandedAny ? root.openingX : cluster.x + (root.clusterModel.positions[root.surfaceOrigin] || 0)
+      compactWidth: root.expandedAny ? root.openingWidth : root.clusterModel.widths[root.surfaceOrigin] || 280
+      compactHeight: root.compactPillHeight
+      // Grow around the trigger. Recentering must not move a hovered pill out
+      // from under a stationary pointer, including the outer pills in a pair.
+      expandedX: root.hoverPreview ? Math.max(8, Math.min(window.width - expandedWidth - 8,
+        Math.max(root.openingX + root.openingWidth - expandedWidth,
+          Math.min(root.openingX, Island.placedX(root.placement, window.width, expandedWidth))))) :
+        Island.placedX(root.placement, window.width, expandedWidth)
+      expandedWidth: Math.min(window.width - 16, root.requestedView === "music" ? 410 : root.requestedView === "agents" ? 440 : 400)
+      expandedHeight: Math.min(window.height - y - 8,
+        root.requestedView === "music" ? Math.max(320, Math.min(420, panelContent.implicitHeight + 20)) :
+        root.requestedView === "agents" ? Math.max(300, Math.min(420, panelContent.implicitHeight + 20)) : Math.max(160, Math.min(460, panelContent.implicitHeight + 20)))
+      gradient: Gradient { GradientStop { position: 0; color: root.requestedView === "music" ? "#f508090b" : root.surfaceTop } GradientStop { position: 1; color: root.requestedView === "music" ? "#f5101114" : root.surfaceBottom } }
+      border.width: 1; border.color: "#42dbe3f3"; clip: true
+      focus: root.keyboardMode
+      Keys.onEscapePressed: function(event) { root.keyboardInstant = true; root.close(); event.accepted = true }
+      HoverHandler { id: panelHover; onHoveredChanged: root.syncHoverState() }
+      Rectangle { anchors.fill: parent; anchors.margins: 1; radius: Math.max(0, parent.radius - 1); topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius; color: "transparent"; border.width: 1; border.color: "#12ffffff" }
+
+      Item {
+        visible: root.surfaceOrigin === "music" && root.requestedView === "music" && panel.amount < 0.999
+        opacity: 1 - panelScroll.opacity
+        x: 8 + 8 * panel.amount
+        y: 5 + 79 * panel.amount
+        width: panel.width - x * 2; height: 34 + 86 * panel.amount
+        Rectangle {
+          width: 34 + 86 * panel.amount; height: width; radius: 9 + 7 * panel.amount
+          color: "#1B1C23"; clip: true
+          Image { id: continuityArt; anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+          Label { anchors.centerIn: parent; visible: continuityArt.status !== Image.Ready; text: "󰝚"; color: "#FB7185" }
+        }
+        Label { x: 48 + 90 * panel.amount; width: Math.max(0, parent.width - x); anchors.verticalCenter: parent.verticalCenter
+          text: root.player ? root.player.trackTitle : ""; font.pixelSize: 12 + 7 * panel.amount; elide: Text.ElideRight }
       }
 
-      Column {
-        id: expandedBody
-        x: root.inset; y: 56; width: window.expandedWidth - root.inset * 2; spacing: 16
-        opacity: root.expanded ? 1 : 0
-        visible: opacity > 0
-        enabled: root.expanded
-        Behavior on opacity { NumberAnimation { duration: Style.duration(root.expanded ? 180 : 90); easing.type: Easing.OutCubic } }
-        Row {
-          width: parent.width; spacing: 8
-          Accessible.role: Accessible.PageTabList
-          TabButton { id: activityTab; tabName: "activity"; text: strings.t("activity") }
-          TabButton { id: configurationTab; tabName: "configuration"; text: strings.t("configuration") }
+      Flickable {
+        id: panelScroll
+        anchors.fill: parent; anchors.margins: 10
+        contentWidth: width; contentHeight: panelContent.implicitHeight
+        opacity: root.contentReady && root.expandedAny ? 1 : 0
+        scale: root.motionEnabled ? 0.98 + 0.02 * opacity : 1
+        transformOrigin: Item.Top
+        Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(root.contentReady ? 160 : 80) : 0; easing.type: Easing.OutCubic } }
+        clip: true; boundsBehavior: Flickable.StopAtBounds
+        Column {
+        id: panelContent
+        x: root.inset - 10; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
+
+        Row { width: parent.width; spacing: 8
+          Label { id: panelClock; width: Math.max(30, parent.width - 144); elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+          Action { width: 64; height: 26; text: strings.t("pin"); enabled: root.requestedView === "music" || root.requestedView === "agents"; onClicked: root.pinCategory(root.expandedCategory) }
+          Action { width: 64; height: 26; text: strings.t("dismiss"); onClicked: root.close() }
+        }
+
+        // Activities are tabs. History, settings and overflow are separate utilities.
+        Row { width: parent.width; spacing: 6
+          Repeater {
+            id: categoryTabs
+            model: {
+              var tabs = []
+              if (root.hasMedia || root.expandedCategory === "music") tabs.push("music")
+              if (root.hasAgents || root.expandedCategory === "agents") tabs.push("agents")
+              if (activityTimer.active) tabs.push("timer")
+              return tabs
+            }
+            delegate: Action {
+              required property string modelData
+              width: Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
+              text: strings.t(modelData) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
+              selected: root.expandedCategory === modelData && !root.timerSetupOpen && !root.displayChooserOpen && !root.notificationCenterOpen && !root.overflowOpen
+              Accessible.role: Accessible.PageTab
+              Accessible.selected: selected
+              onClicked: root.openCategory(modelData)
+              Keys.onLeftPressed: root.moveCategoryTab(modelData, -1)
+              Keys.onRightPressed: root.moveCategoryTab(modelData, 1)
+            }
+          }
+          Action { width: 36; text: "󰂚"; Accessible.name: strings.t("notificationsBell"); selected: root.notificationCenterOpen; onClicked: root.bell() }
+          Action { width: 36; text: "󰒓"; Accessible.name: strings.t("configuration"); selected: root.displayChooserOpen; onClicked: root.selectTab(root.displayChooserOpen ? "activity" : "configuration") }
         }
         Column {
-          visible: root.opened && !root.notification && !root.displayChooserOpen
-          width: parent.width; spacing: 14
-          Row {
-            width: parent.width; spacing: 14
-            Rectangle {
-              visible: !!root.icon
-              width: 38; height: 38; radius: 12
-              color: Qt.rgba(root.liveAccent.r, root.liveAccent.g, root.liveAccent.b, 0.16)
-              border.width: 1; border.color: Qt.rgba(root.liveAccent.r, root.liveAccent.g, root.liveAccent.b, 0.22)
-              Label { anchors.centerIn: parent; text: root.icon; color: root.liveAccent; font.pixelSize: 22 }
-            }
-            Column {
-              width: parent.width - (root.icon ? 52 : 0); spacing: 5
-              Label { text: root.message; width: parent.width; font.pixelSize: 20; font.bold: true; maximumLineCount: 2; wrapMode: Text.Wrap; elide: Text.ElideRight }
-              Label { text: root.detail; visible: !!root.detail; color: root.mutedInk; width: parent.width; maximumLineCount: 2; wrapMode: Text.Wrap; elide: Text.ElideRight }
+          width: parent.width; spacing: 8; visible: root.contentView === "overflow"
+          Label { text: strings.t("activities"); font.pixelSize: 16; font.bold: true }
+          Repeater { model: root.clusterModel.overflow
+            delegate: Action { required property string modelData; width: panelContent.width; height: 42
+              text: strings.t(modelData === "notification" ? "notificationHistory" : modelData)
+              onClicked: root.openCategory(modelData === "notification" ? "notifications" : modelData)
             }
           }
-          ProgressBar { visible: root.progress >= 0; width: parent.width; value: root.progress; accentColor: root.liveAccent }
+          Label { visible: root.clusterModel.overflow.length === 0; text: strings.t("allActivitiesVisible"); color: root.mutedInk }
         }
-        Column {
-          id: notificationContent
-          visible: root.opened && root.notification && !root.displayChooserOpen
-          enabled: visible
-          width: parent.width; spacing: 12
-          Row {
-            width: parent.width; spacing: 8
-            Rectangle {
-              visible: !!root.icon
-              width: 22; height: 22; radius: 7
-              color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
-              Label { anchors.centerIn: parent; text: root.icon; color: root.accent; font.pixelSize: 12 }
+
+        // Urgent updates stay discoverable without replacing the selected activity.
+        NotificationView {
+          hub: root; compact: true
+          width: parent.width
+          visible: root.contentView !== "notifications" && root.transientNotificationActive && !!root.activeNotice.persistent
+        }
+
+        // Legacy OSD/notification preview event
+        Rectangle {
+          visible: root.opened && !root.displayChooserOpen && !root.notificationCenterOpen
+          width: parent.width; radius: 14; color: "#10ffffff"; border.width: 1; border.color: "#12ffffff"; height: legacyCol.implicitHeight + 18
+          Column { id: legacyCol; x: 10; y: 9; width: parent.width - 20; spacing: 6
+            Row { width: parent.width; spacing: 8
+              Rectangle { visible: !!root.icon; width: 26; height: 26; radius: 8; color: Qt.rgba(root.liveAccent.r, root.liveAccent.g, root.liveAccent.b, 0.16); Label { anchors.centerIn: parent; text: root.icon; color: root.liveAccent } }
+              Column { width: parent.width - (root.icon ? 34 : 0)
+                Label { width: parent.width; text: root.notification ? (root.appName || strings.t("notification")) : root.message; font.pixelSize: 13; font.bold: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                Label { width: parent.width; text: root.detail; visible: !!root.detail; font.pixelSize: 10; color: root.mutedInk; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+              }
             }
-            Label {
-              width: parent.width - (root.icon ? 30 : 0)
-              text: root.appName || strings.t("notification")
-              font.pixelSize: 10; font.bold: true; color: root.mutedInk; elide: Text.ElideRight
+            ProgressBar { visible: root.progress >= 0; width: parent.width; value: root.progress; accentColor: root.liveAccent }
+            Row { visible: root.notification; width: parent.width; spacing: 8
+              Action { width: (parent.width - 8) / 2; height: 28; text: strings.t("openNotification"); primary: true; enabled: !!root.notificationKey; onClicked: root.openNotification() }
+              Action { width: (parent.width - 8) / 2; height: 28; text: strings.t("dismiss"); onClicked: root.opened = false }
             }
-          }
-          Label {
-            id: notificationTitle
-            width: parent.width; text: root.message
-            font.pixelSize: 16; font.bold: true; lineHeight: 1.15
-            wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
-          }
-          Label {
-            id: notificationBody
-            visible: !!root.detail
-            width: parent.width; text: root.detail
-            font.pixelSize: 12; lineHeight: 1.35; color: root.mutedInk
-            wrapMode: Text.Wrap; maximumLineCount: 6; elide: Text.ElideRight
-          }
-          Row {
-            width: parent.width; height: 36; spacing: 8
-            Action { width: (parent.width - parent.spacing) / 2; text: strings.t("openNotification"); primary: true; enabled: !!root.notificationKey; onClicked: root.openNotification() }
-            Action { width: (parent.width - parent.spacing) / 2; text: strings.t("dismiss"); onClicked: root.close() }
           }
         }
+
+        // Music owns a dedicated, capability-aware mini-player.
+        MusicView {
+          id: musicView
+          hub: root
+          visible: root.contentView === "music"
+          width: parent.width
+        }
+
+        AgentView {
+          id: agentsPanel
+          hub: root
+          visible: root.contentView === "agents"
+          width: parent.width
+        }
+
+        NotificationView {
+          hub: root
+          visible: root.contentView === "notifications"
+          width: parent.width
+        }
+
+        TimerView {
+          hub: root
+          visible: root.contentView === "timer"
+          width: parent.width
+        }
+
+        // Configuration
         Column {
-          id: sessionContent
-          visible: !root.opened && !root.displayChooserOpen
-          enabled: visible
-          width: parent.width; spacing: 16
-          Rectangle {
-            width: parent.width; radius: 16
-            height: sessionColumn.y + sessionColumn.implicitHeight + 14
-            color: "#10ffffff"; border.width: 1; border.color: "#12ffffff"
-            visible: root.followingCodex || !root.hasMedia
-            Column {
-              id: sessionColumn
-              x: 14; y: 14; width: parent.width - 28; spacing: 8
-              Row {
-                width: parent.width; spacing: 10
-                Rectangle {
-                  width: 26; height: 26; radius: 9
-                  color: Qt.rgba(root.phaseAccent.r, root.phaseAccent.g, root.phaseAccent.b, 0.16)
-                  StatusMark { anchors.centerIn: parent; width: 16; accentColor: root.phaseAccent }
-                }
-                Column {
-                  width: parent.width - 36; spacing: 2
-                  Label { width: parent.width; text: root.followingCodex ? root.codex.providerLabel + " · " + root.codexLabel : strings.t("island"); font.pixelSize: root.hasMedia ? 13 : 18; font.bold: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-                  Label { width: parent.width; text: root.followingCodex ? root.codex.title || strings.t("agentSession") : root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "dddd, d MMMM"); font.pixelSize: 12; color: root.mutedInk; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-                }
-              }
+          visible: root.contentView === "configuration"
+          width: parent.width; spacing: 10
+          Action { width: parent.width; height: 40; text: strings.t(activityTimer.active ? "timerOpenActive" : "timerSet"); onClicked: root.openTimerSetup() }
+          Label { text: strings.t("layout"); font.pixelSize: 16; font.bold: true }
+          Label { text: strings.t("placement"); color: root.mutedInk }
+          Row { width: parent.width; spacing: 6
+            Repeater { model: ["left", "center", "right"]
+              delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
+                text: strings.t(modelData); selected: root.placement === modelData; onClicked: root.setLayout({placement: modelData}) }
             }
           }
-          Column {
-            visible: root.hasMedia
-            width: parent.width; spacing: 14
-            Row {
-              width: parent.width; spacing: 14
-              Rectangle {
-                width: 60; height: 60; radius: 14; color: "#28303d"; clip: true
-                border.width: 1; border.color: "#16ffffff"
-                Image { id: artwork; anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
-                Rectangle { anchors.fill: parent; color: "#30000000"; visible: artwork.status === Image.Ready }
-                Label { anchors.centerIn: parent; text: "󰝚"; color: root.mutedInk; visible: artwork.status !== Image.Ready; font.pixelSize: 24 }
-              }
-              Column {
-                width: parent.width - 74; spacing: 5
-                Label { width: parent.width; text: root.hasMedia ? root.player.trackTitle : ""; font.pixelSize: 14; font.bold: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-                Label { width: parent.width; text: root.hasMedia ? root.player.trackArtist || root.player.identity : ""; color: root.mutedInk; font.pixelSize: 11; elide: Text.ElideRight }
-                Label { width: parent.width; text: root.playing ? strings.t("nowPlaying") : strings.t("paused"); color: root.playing ? root.accent : root.quietInk; font.pixelSize: 10 }
-              }
-            }
-            Column {
-              width: parent.width; spacing: 6
-              Label { width: parent.width; font.pixelSize: 13; text: root.lyricLine || strings.t(root.lyricStatus === "loading" ? "lyricsLoading" : root.lyricStatus === "ready" ? "lyricsIntro" : "lyricsUnavailable"); maximumLineCount: 2; wrapMode: Text.Wrap; elide: Text.ElideRight; color: root.lyricLine ? root.ink : root.mutedInk }
-              Row {
-                visible: root.lyricStatus === "ready"
-                spacing: 6
-                Rectangle { width: 4; height: 4; radius: 2; color: root.quietInk; anchors.verticalCenter: parent.verticalCenter }
-                Label { text: "LRCLIB"; font.pixelSize: 9; color: root.quietInk }
-              }
-            }
-            Column {
-              visible: root.hasMediaProgress
-              width: parent.width; spacing: 6
-              ProgressBar { width: parent.width; height: 3; value: Math.max(0, Math.min(1, root.mediaPosition / root.mediaLength)); accentColor: root.accent }
-              Item {
-                width: parent.width; height: timeNow.implicitHeight
-                Label { id: timeNow; text: root.formatTime(root.mediaPosition); font.pixelSize: 9; color: root.quietInk }
-                Label { anchors.right: parent.right; text: root.formatTime(root.mediaLength); font.pixelSize: 9; color: root.quietInk }
-              }
-            }
-            Row {
-              anchors.horizontalCenter: parent.horizontalCenter; spacing: 18
-              Control { text: "󰒮"; accessibleName: strings.t("previous"); enabled: !!root.player && root.player.canGoPrevious; onClicked: root.player.previous() }
-              Control { primary: true; text: root.playing ? "󰏤" : "󰐊"; accessibleName: strings.t(root.playing ? "pause" : "play"); enabled: !!root.player && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
-              Control { text: "󰒭"; accessibleName: strings.t("next"); enabled: !!root.player && root.player.canGoNext; onClicked: root.player.next() }
+          Label { text: strings.t("compactWidth"); color: root.mutedInk }
+          Row { width: parent.width; spacing: 6
+            Repeater { model: [360, 500, 700]
+              delegate: Action { required property int modelData; width: (panelContent.width - 12) / 3
+                text: modelData + " px"; selected: root.compactWidthLimit === modelData; onClicked: root.setLayout({compactWidth: modelData}) }
             }
           }
+          Label { text: strings.t("preferredCategory"); color: root.mutedInk }
+          Row { width: parent.width; spacing: 6
+            Repeater { model: ["auto", "music", "agents", "timer"]
+              delegate: Action { required property string modelData; width: (panelContent.width - 18) / 4
+                text: strings.t(modelData); selected: root.preferredCategory === modelData; onClicked: root.setLayout({preferredCategory: modelData}) }
+            }
+          }
+          Label { width: parent.width; wrapMode: Text.Wrap; text: strings.t("reorderHelp"); color: root.mutedInk; font.pixelSize: 11 }
+          Row { spacing: 6; width: parent.width
+            Repeater { model: root.categoryOrder
+              delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
+                text: "↔ " + strings.t(modelData); onClicked: root.moveCategory(modelData, root.categoryOrder.indexOf(modelData) === 0 ? 1 : -1) }
+            }
+          }
+          Action { width: parent.width; text: strings.t("automaticOrder"); selected: !root.userOrdered; onClicked: root.setLayout({userOrdered: false}) }
+          Action { width: parent.width; text: strings.t("reducedMotion"); selected: root.reduceMotion; onClicked: root.setLayout({reduceMotion: !root.reduceMotion}) }
+          Label { text: strings.t("keyboardShortcut"); color: root.mutedInk }
+          Row { width: parent.width; spacing: 6
+            Repeater { model: ["SUPER + ALT + I", "SUPER + CTRL + I", "off"]
+              delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
+                text: modelData === "off" ? strings.t("off") : modelData.replace("SUPER", "Super").replace("ALT", "Alt").replace("CTRL", "Ctrl")
+                selected: root.shortcut === modelData; enabled: !shortcutProcess.running; onClicked: root.setShortcut(modelData) }
+            }
+          }
+          Label { width: parent.width; visible: !!root.shortcutResult; text: root.shortcutResult; wrapMode: Text.Wrap; font.pixelSize: 11; color: root.mutedInk }
           Rectangle { width: parent.width; height: 1; color: root.hairline }
-          Item {
-            width: parent.width; height: 32
-            Row {
-              anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 8
-              Label {
-                color: root.mutedInk; font.pixelSize: 11
-                text: root.battery && root.battery.isPresent ? (UPower.onBattery ? "󰁹" : "󰂄") + "  " + Commons.I18n.formatNumber(Math.round(root.battery.percentage * 100)) + "%" : ""
-                visible: !!text
-              }
-              Label {
-                visible: root.opened && hideTimer.running
-                color: root.quietInk; font.pixelSize: 10
-                text: "·  " + Commons.I18n.formatNumber(Math.max(1, Math.ceil(root.eventRemaining / 1000))) + "s"
-              }
-            }
-            Row {
-              id: footerActions
-              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 8
-              Action { width: 78; height: 32; selected: root.pinned; text: strings.t(root.pinned ? "unpin" : "pin"); onClicked: root.pinned = !root.pinned }
-            }
-          }
-        }
-        Column {
-          id: configurationContent
-          visible: root.displayChooserOpen
-          enabled: visible
-          width: parent.width; spacing: 12
           Label { text: strings.t("appearance"); font.pixelSize: 14; font.bold: true }
-          Row {
-            width: parent.width; spacing: 8
-            Repeater {
-              model: ["island", "notch"]
+          Row { width: parent.width; spacing: 8
+            Repeater { model: ["island", "notch"]
               delegate: Action {
                 required property string modelData
-                width: (configurationContent.width - 8) / 2; height: 40
+                width: (panelContent.width - 8) / 2; height: 34
                 text: strings.t(modelData); selected: root.appearance === modelData
                 enabled: root.preferencesReady
-                Accessible.role: Accessible.RadioButton
-                Accessible.checkable: true
-                Accessible.checked: selected
                 onClicked: root.setStyle(modelData)
               }
             }
           }
           Rectangle { width: parent.width; height: 1; color: root.hairline }
           Label { text: strings.t("display"); font.pixelSize: 14; font.bold: true }
-          Label {
-            width: parent.width; text: root.displayLabel
-            color: root.mutedInk; wrapMode: Text.WrapAnywhere
-          }
+          Label { width: parent.width; text: root.displayLabel; color: root.mutedInk; wrapMode: Text.WrapAnywhere; font.pixelSize: 11 }
           Flickable {
-            id: displayViewport
-            width: parent.width
-            height: Math.min(displayRows.implicitHeight, Math.max(40, window.height - y - configurationContent.y - expandedBody.y - 18))
-            contentHeight: displayRows.implicitHeight
-            clip: true; boundsBehavior: Flickable.StopAtBounds
-            Column {
-              id: displayRows
-              width: parent.width; spacing: 6
-              Repeater {
-                model: root.displayOptions
+            width: parent.width; height: Math.min(150, displayRows.implicitHeight)
+            contentHeight: displayRows.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
+            Column { id: displayRows; width: parent.width; spacing: 6
+              Repeater { model: root.displayOptions
                 delegate: Action {
                   required property var modelData
-                  width: displayRows.width; height: 40
-                  contentInset: 30
-                  text: modelData.label; selected: root.displayChoice === modelData.name
+                  width: displayRows.width; height: 32; text: modelData.label
+                  selected: root.displayChoice === modelData.name
                   enabled: root.preferencesReady
-                  Accessible.role: Accessible.RadioButton
-                  Accessible.checkable: true
-                  Accessible.checked: selected
-                  onActiveFocusChanged: if (activeFocus) displayViewport.contentY = Math.max(0, Math.min(y, displayViewport.contentHeight - displayViewport.height))
                   onClicked: root.setDisplay(modelData.name)
-                  Rectangle { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; radius: 6; color: "transparent"; border.width: 1; border.color: root.mutedInk
-                    Rectangle { anchors.centerIn: parent; width: 6; height: 6; radius: 3; color: root.ink; visible: selected }
-                  }
                 }
               }
             }
           }
         }
+        }
       }
     }
   }
+
+  component CompactPill: Rectangle {
+    id: pill
+    property string kind: ""
+    property string accessibleName: kind
+    property color accentColor: root.accent
+    property real dragOffset: 0
+    property bool participating: true
+    visible: participating || opacity > 0.001
+    enabled: participating
+    opacity: participating ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(160) : 0; easing.type: Easing.OutCubic } }
+    signal clicked()
+    x: root.clusterModel.positions[kind] || 0
+    width: root.clusterModel.widths[kind] || 36
+    height: root.compactPillHeight; radius: height / 2
+    topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius
+    gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
+    border.width: activeFocus ? 2 : 1
+    border.color: activeFocus ? root.ink : pillMouse.containsMouse ? accentColor : "#28d8dfef"
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button; Accessible.name: accessibleName
+    Accessible.description: strings.t("reorderHelp")
+    Accessible.onPressAction: clicked()
+    Keys.onReturnPressed: clicked()
+    Keys.onSpacePressed: clicked()
+    Keys.onLeftPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.moveCategory(kind, -1); else event.accepted = false }
+    Keys.onRightPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.moveCategory(kind, 1); else event.accepted = false }
+    transform: Translate { x: pill.dragOffset }
+    HoverHandler {
+      onHoveredChanged: {
+        if (hovered) {
+          hoverExit.stop(); root.clusterHovered = true
+          root.hoverCategory = pill.kind; hoverEnter.restart()
+        } else {
+          if (root.hoverCategory === pill.kind) hoverEnter.stop()
+        }
+      }
+    }
+    Behavior on x { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
+    Behavior on width { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
+    MouseArea {
+      id: pillMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+      property real pressX: 0
+      property real distance: 0
+      onPressed: function(mouse) { root.keyboardInstant = false; pressX = mapToItem(cluster, mouse.x, mouse.y).x; distance = 0 }
+      onPositionChanged: function(mouse) {
+        if (pressed && (pill.kind === "music" || pill.kind === "agents" || pill.kind === "timer")) {
+          distance = mapToItem(cluster, mouse.x, mouse.y).x - pressX
+          pill.dragOffset = Math.max(-100, Math.min(100, distance))
+        }
+      }
+      onReleased: { if (Math.abs(distance) > 40) root.moveCategory(pill.kind, distance > 0 ? 1 : -1); pill.dragOffset = 0 }
+      onCanceled: pill.dragOffset = 0
+      onClicked: if (Math.abs(distance) <= 40) pill.clicked()
+    }
+  }
+
   component Label: Text {
     textFormat: Text.PlainText
     color: root.ink
     font.family: Style.font.family
     font.pixelSize: 12
   }
+
   component ProgressBar: Rectangle {
     property real value: 0
     property color accentColor: root.accent
     width: parent ? parent.width : 100
-    height: 4
-    radius: height / 2
-    color: "#2acbd5e8"
-    Rectangle {
-      width: parent.width * Math.max(0, Math.min(1, parent.value))
-      height: parent.height
-      radius: parent.radius
-      color: parent.accentColor
-      Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-      Behavior on color { ColorAnimation { duration: Style.duration(140) } }
-    }
+    height: 4; radius: height / 2; color: "#2acbd5e8"
+    Rectangle { width: parent.width * Math.max(0, Math.min(1, parent.value)); height: parent.height; radius: parent.radius; color: parent.accentColor
+      Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } } }
   }
-  component StatusMark: Item {
-    width: 18; height: 14
-    property bool busy: root.followingCodex && root.codex.phase === "working"
-    property color accentColor: root.accent
-    readonly property color markColor: busy || (root.followingCodex && root.codex.phase === "waiting") ? accentColor : root.mutedInk
-    Rectangle { anchors.centerIn: parent; width: 5; height: 5; radius: 3; color: parent.markColor; visible: !parent.busy }
-    Row {
-      anchors.centerIn: parent; spacing: 2; visible: parent.busy
-      Repeater {
-        model: 3
-        Rectangle {
-          id: activityBar
-          required property int index
-          width: 2; height: [5, 11, 7][index]; radius: 1; color: accentColor
-          anchors.verticalCenter: parent.verticalCenter
-          SequentialAnimation on height {
-            running: activityBar.visible && Style.duration(240) > 0
-            loops: Animation.Infinite
-            onRunningChanged: if (!running) activityBar.height = [5, 11, 7][activityBar.index]
-            NumberAnimation { to: 4; duration: Style.duration(480 + activityBar.index * 100); easing.type: Easing.InOutSine }
-            NumberAnimation { to: 12; duration: Style.duration(480 + activityBar.index * 100); easing.type: Easing.InOutSine }
-          }
-        }
-      }
-    }
-  }
+
   component Action: Rectangle {
     property string text: ""
-    property real contentInset: 10
     property bool selected: false
     property bool primary: false
     signal clicked()
-    width: 120; height: 34; radius: 10
+    width: 120; height: 32; radius: 9
     color: !enabled ? "#10ffffff" : actionPointer.containsMouse ? (primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.28) : "#34ffffff") : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18) : selected ? "#24ffffff" : "#12ffffff"
     opacity: enabled ? 1 : 0.45
     border.width: activeFocus || selected || primary ? 1 : 0
     border.color: activeFocus ? root.ink : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32) : "#5ccbd5e8"
-    activeFocusOnTab: root.keyboardMode && root.expanded && enabled && visible
-    Keys.onReturnPressed: if (enabled) clicked()
-    Keys.onSpacePressed: if (enabled) clicked()
-    Accessible.role: Accessible.Button
-    Accessible.name: text
-    Accessible.onPressAction: if (enabled) clicked()
-    Label { anchors.centerIn: parent; width: parent.width - parent.contentInset * 2; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: 11; font.bold: primary || selected; color: root.ink }
-    MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
-    Behavior on color { ColorAnimation { duration: Style.duration(110) } }
+    activeFocusOnTab: true
+    onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
+    Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: if (enabled) clicked()
+    Keys.onReturnPressed: if (enabled) { root.keyboardInstant = true; clicked() }
+    Keys.onSpacePressed: if (enabled) { root.keyboardInstant = true; clicked() }
+    Label { anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: 10; font.bold: primary || selected }
+    MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) { root.keyboardInstant = false; parent.clicked() } }
   }
+
   component Control: Rectangle {
     property string text: ""
     property string accessibleName: ""
     property bool primary: false
     signal clicked()
-    width: 44; height: 36; radius: 13
+    width: 40; height: 32; radius: 11
     color: !enabled ? "#10ffffff" : pointer.containsMouse ? (primary ? "#f0f3f8" : "#34ffffff") : primary ? "#e3e8f0" : "#13ffffff"
     opacity: enabled ? 1 : 0.35
-    activeFocusOnTab: root.keyboardMode && root.expanded && enabled && visible
-    Accessible.role: Accessible.Button
-    Accessible.name: accessibleName
-    Accessible.onPressAction: if (enabled) clicked()
-    Keys.onReturnPressed: if (enabled) clicked()
-    Keys.onSpacePressed: if (enabled) clicked()
-    border.width: activeFocus ? 2 : primary ? 0 : 1
-    border.color: activeFocus ? root.accent : "#14ffffff"
-    Label { anchors.centerIn: parent; text: parent.text; color: parent.primary ? "#151820" : root.ink; font.pixelSize: 20 }
-    MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
-    Behavior on color { ColorAnimation { duration: Style.duration(110) } }
-  }
-  component TabButton: Action {
-    required property string tabName
-    width: (expandedBody.width - 8) / 2
-    selected: root.activeTab === tabName
-    Accessible.role: Accessible.PageTab
-    Accessible.selected: selected
-    onClicked: root.selectTab(tabName)
-    function moveTab() {
-      var target = tabName === "activity" ? configurationTab : activityTab
-      root.selectTab(target.tabName)
-      target.forceActiveFocus()
-    }
-    Keys.onLeftPressed: moveTab()
-    Keys.onRightPressed: moveTab()
+    activeFocusOnTab: true
+    onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
+    Accessible.role: Accessible.Button; Accessible.name: accessibleName; Accessible.onPressAction: if (enabled) clicked()
+    Keys.onReturnPressed: if (enabled) { root.keyboardInstant = true; clicked() }
+    Keys.onSpacePressed: if (enabled) { root.keyboardInstant = true; clicked() }
+    border.width: activeFocus ? 2 : 0; border.color: root.accent
+    Label { anchors.centerIn: parent; text: parent.text; color: parent.primary ? "#151820" : root.ink; font.pixelSize: 18 }
+    MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) { root.keyboardInstant = false; parent.clicked() } }
   }
 }

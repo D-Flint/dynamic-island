@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from AgentStatus import AgentFollower, hook_status, normalize, publish, read_json, record_path
+from AgentStatus import AgentFollower, hook_status, metadata, normalize, publish, read_json, record_path
 from install_harnesses import install
 
 
@@ -142,6 +142,67 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.poll()["provider"], "custom-agent")
         subprocess.run(command + ["auto"], check=True)
         self.assertEqual(self.follower.poll()["provider"], "opencode")
+
+    def test_opt_in_metadata_is_bounded_and_limits_are_attributed_not_inferred(self):
+        clean = metadata({"action": "Running\n tests\x00", "project": "<img src='https://invalid'>",
+                          "context": "x" * 1000, "prompt": "PRIVATE", "output": "PRIVATE",
+                          "command": "echo PRIVATE", "activity": "made-up",
+                          "limits": [{"usedPercent": 10}, {"source": "Provider", "usedPercent": 25},
+                                     {"source": "Provider", "window": "weekly", "usedPercent": -1,
+                                      "remainingPercent": 60, "resetAt": "tomorrow"},
+                                     {"source": "Provider", "window": "5h", "usedPercent": True}]})
+        self.assertEqual(clean["action"], "Running tests")
+        self.assertEqual(len(clean["context"]), 160)
+        self.assertNotIn("PRIVATE", json.dumps(clean))
+        self.assertNotIn("activity", clean)
+        self.assertEqual(clean["limits"][0]["window"], "unknown")
+        self.assertEqual(clean["limits"][1]["window"], "weekly")
+        self.assertIsNone(clean["limits"][1]["usedPercent"])
+        self.assertEqual(clean["limits"][1]["resetAt"], "")
+        self.assertEqual(len(clean["limits"]), 2)
+        self.assertEqual(metadata(["invalid"]), {})
+
+    def test_observed_lifecycle_timeline_and_expiry_clear_private_context_and_usage(self):
+        display = {"action": "Running tests", "tool": "unittest", "model": "Reported model",
+                   "limits": [{"source": "Fixture", "window": "5h", "usedPercent": 31}]}
+        publish(self.directory, "opencode", "a", "working", ttl=30, display=display)
+        first = self.follower.poll(include_snapshots=True)
+        self.assertEqual(first["metadata"]["model"], "Reported model")
+        self.assertEqual(len(first["timeline"]), 1)
+        changed = read_json(record_path(self.directory, "opencode", "a"))["changedAt"]
+        publish(self.directory, "opencode", "a", "working", ttl=30, display=display)
+        self.assertEqual(read_json(record_path(self.directory, "opencode", "a"))["changedAt"], changed)
+        self.assertEqual(len(self.follower.poll()["timeline"]), 1, "heartbeats do not add states")
+        for phase in ("waiting", "working", "error", "interrupted", "ready"):
+            publish(self.directory, "opencode", "a", phase, ttl=30)
+            self.assertEqual(self.follower.poll()["timeline"][-1]["phase"], phase)
+        for i in range(20):
+            publish(self.directory, "opencode", "a", "working" if i % 2 else "waiting", ttl=30)
+            self.follower.poll()
+        self.assertEqual(len(self.follower.poll()["timeline"]), 12)
+        expired = self.follower.poll(now=time.time() + 31)
+        self.assertEqual(expired["phase"], "offline")
+        self.assertEqual(expired["metadata"], {})
+        self.assertEqual(expired["disconnected"], "expired")
+        self.assertEqual(expired["timeline"][-1]["phase"], "offline")
+
+    def test_metadata_cli_and_invalid_inputs_do_not_publish_commands(self):
+        command = [sys.executable, str(ROOT / "AgentStatus.py"), "--directory", str(self.directory),
+                   "report", "--provider", "custom", "--session", "a", "--phase", "working"]
+        subprocess.run(command + ["--metadata-json", '{"action":"Testing","command":"PRIVATE"}'], check=True)
+        self.assertEqual(self.follower.poll()["metadata"], {"action": "Testing"})
+        for invalid in ("[]", "{", "x" * 8193):
+            result = subprocess.run(command + ["--metadata-json", invalid], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+        for bad in (0, float("nan"), True):
+            with self.assertRaises(ValueError):
+                publish(self.directory, "custom", "a", "ready", ttl=bad)
+
+    def test_session_duplicates_empty_binding_and_snapshot_bound(self):
+        self.assertEqual(self.follower.poll(include_snapshots=True)["snapshots"], [])
+        for i in range(132):
+            publish(self.directory, "custom", str(i), "ready")
+        self.assertLessEqual(len(self.follower.snapshots()), 128)
 
 
 if __name__ == "__main__":

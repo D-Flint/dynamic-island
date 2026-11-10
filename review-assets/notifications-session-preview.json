@@ -1,0 +1,10 @@
+{
+  "status": "design-preview-ready; detailed verification deferred",
+  "uiRevision": 20,
+  "testing": "No tests or runtime validation scenarios run; installed, opened and captured only.",
+  "historyItems": 40,
+  "captures": [
+    "notifications-session-compact.png",
+    "notifications-session-history.png"
+  ]
+}

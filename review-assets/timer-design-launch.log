@@ -1,0 +1,5 @@
+  INFO: Launching config: "/tmp/island-timer-design-baw6ix7t/shell.qml"
+  INFO: Shell ID: "e7c504339701c8193aed340acb2998d7" Path ID "e7c504339701c8193aed340acb2998d7"
+  INFO: Saving logs to "/run/user/1000/quickshell/by-id/b4u17de9ot/log.qslog"
+  INFO: Configuration Loaded
+  WARN qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")

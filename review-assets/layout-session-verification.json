@@ -1,0 +1,56 @@
+{
+  "uiRevision": 18,
+  "checks": [
+    "hover emphasis only",
+    "pointer expansion",
+    "hover exit preserves panel",
+    "outside click collapses",
+    "persistent bell utility",
+    "activity selection stable across history",
+    "one rich pill at 360px",
+    "overflow opens its actual category",
+    "pointer drag reorders",
+    "keyboard open is immediate",
+    "Tab/Enter category activation",
+    "Left/Right category navigation",
+    "Escape closes and releases focus",
+    "reduced motion snaps geometry",
+    "rapid reversal settles",
+    "fixed Wayland surface through expansion and category switch",
+    "all connected displays",
+    "left/center/right stay in bounds",
+    "bar remains accessible",
+    "both appearances",
+    "shortcut disables and restores through UI helper; unrelated bindings retained",
+    "DND preserved; no playback or notification delivery commands",
+    "keyboard settings traversal scrolls focused display control into view (screenshot inspected)"
+  ],
+  "displays": [
+    {
+      "name": "eDP-2",
+      "surfaceWidth": 1440,
+      "clusterWidth": 690,
+      "barInset": 32
+    },
+    {
+      "name": "DP-3",
+      "surfaceWidth": 1080,
+      "clusterWidth": 690,
+      "barInset": 32
+    },
+    {
+      "name": "HDMI-A-1",
+      "surfaceWidth": 2560,
+      "clusterWidth": 690,
+      "barInset": 32
+    }
+  ],
+  "final": {
+    "expanded": false,
+    "pinned": false,
+    "style": "island",
+    "display": "HDMI-A-1",
+    "placement": "center",
+    "compactWidthLimit": 700
+  }
+}

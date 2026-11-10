@@ -1,0 +1,22 @@
+{
+  "music": {
+    "width": 450,
+    "height": 391,
+    "musicPanelHeight": 297,
+    "lyricsVisible": true,
+    "lyricsStatus": "unavailable",
+    "canSeek": true,
+    "shuffleSupported": false,
+    "repeatSupported": false,
+    "uiRevision": 18
+  },
+  "checks": [
+    "58px pills",
+    "450px music panel",
+    "380\u2013460px panel height",
+    "fixed compositor surface",
+    "both appearances",
+    "keyboard Escape",
+    "DND preserved"
+  ]
+}

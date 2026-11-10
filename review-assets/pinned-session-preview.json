@@ -1,0 +1,30 @@
+{
+  "status": "design-preview-ready; detailed verification deferred",
+  "uiRevision": 23,
+  "testing": "No tests, runtime test scenarios or verification/review loops. Installed, opened and captured only.",
+  "capture": "pinned-session-panels.png",
+  "data": "Existing live sources only; no synthetic media, agent metadata or quota.",
+  "geometry": {
+    "music": {
+      "shown": true,
+      "display": "eDP-2",
+      "dock": "free",
+      "x": 458,
+      "y": 114,
+      "width": 450,
+      "height": 420
+    },
+    "agents": {
+      "shown": true,
+      "display": "eDP-2",
+      "dock": "free",
+      "x": 924,
+      "y": 114,
+      "width": 500,
+      "height": 460
+    }
+  },
+  "mediaAvailable": false,
+  "agentCount": 1,
+  "finalState": "Both panels remain pinned and visible for design feedback."
+}

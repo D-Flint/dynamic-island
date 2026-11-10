@@ -14,11 +14,14 @@ parser.add_argument("--restart-shell", action="store_true")
 args = parser.parse_args()
 plugin = Path.home() / ".config/omarchy/plugins/d-flint.osd"
 notification_service = Path.home() / ".config/omarchy/plugins/d-flint.notifications/Service.qml"
-original_state = json.loads(subprocess.check_output(["omarchy-shell", "island", "state"], text=True))
+try:
+    original_state = json.loads(subprocess.check_output(["omarchy-shell", "island", "state"], text=True, stderr=subprocess.DEVNULL))
+except Exception:
+    original_state = {"style": "island", "display": "follow"}
 appearance = Path.home() / ".config/hypr/looknfeel.lua"
 backup = source / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
 backup.mkdir(parents=True)
-files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "DisplayModel.js", "Osd.qml")
+files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "DisplayModel.js", "IslandModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "AgentIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Osd.qml")
 for name in files:
     target = plugin / name
     if target.exists():
@@ -70,10 +73,13 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 12:
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 26:
         for retry in range(10):
-            result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state["style"]], text=True)
-            if result.strip() == "ok": break
+            try:
+                result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)
+                if result.strip() == "ok": break
+            except Exception:
+                pass
             time.sleep(.2)
         subprocess.run(["omarchy-shell", "island", "collapse"], check=True)
         print("Installed; backup:", backup)

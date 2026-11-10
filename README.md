@@ -1,4 +1,89 @@
+Revision **26** fixes hover handoff: compact and expanded surfaces share their
+hover state, collapse rechecks pointer occupancy, and expansion keeps the original
+pill footprint under the pointer. Size settings from revision 25 are preserved.
+No tests or runtime scenarios were run; detailed verification remains deferred.
+
+Revision **25** follows the user's design feedback: compact pills are 44px tall
+with narrower activity widths (220px Music / 240px Agents). Hover an activity for
+180ms to expand; leaving the surface collapses the hover preview after 280ms.
+Hover does not take keyboard focus. Click still opens a persistent focused view;
+Pin remains an explicit action. Expanded panels are smaller, with scrollable
+content. The demonstration pins are closed after installation.
+No tests or runtime scenarios were run; detailed verification stays deferred.
+
+Session 6 Timer is installed as a **design preview** at revision **24**.
+Open Settings → Set a timer, or `omarchy-shell island timerSetup`. Choose a
+preset or 1–1440 minutes and an optional label. Running and paused timers join
+the activity tabs, compact cluster and overflow; inactive Timer has no permanent
+tab. The compact pill has a direct pause/resume control. The expanded view adds
+cancel, remaining time and the real scheduled end time. Timer preferences,
+deadline and paused remainder are saved in
+`~/.local/state/omarchy/island-timer.json`. Countdown uses the saved wall-clock
+deadline, including time spent asleep or hidden. Completion uses the existing
+notification daemon; if the shell was stopped, it dispatches when restored.
+Preview: `review-assets/timer-session-desktop.png`; the separate
+`timer-session-sample.png` is explicitly illustrative. No timer was started and
+no completion event was sent for the preview. No tests or runtime scenarios were
+run. **Detailed verification is deferred; awaiting user design feedback.**
+
+Session 5 independent pinned panels is installed as a **design preview** at
+revision **23**, preserving the later hide/show shortcut changes. Music and
+Agents can stay open together; each panel has a draggable header, resize corner,
+keyboard move/resize controls, left/right docking, and a saved display choice.
+Pin an expanded activity, or use `omarchy-shell island pinCategory music` and
+`omarchy-shell island pinCategory agents`. Unpin returns it to the hub; × closes
+that pinned panel. Escape releases its keyboard focus without closing it.
+Preview: `review-assets/pinned-session-panels.png`. No tests, runtime scenarios,
+or verification/review loops were run. Detailed verification is deferred.
+
+Session 4 Notifications was installed as a **design preview** at revision 20.
+The persistent bell opens All / Unread / Attention history with mark-read and
+urgent acknowledgement controls. Notification forwarding uses one daemon-approved
+path, and history reuses daemon-redacted snapshots. The island shows at most 40
+items from 24 hours; only read/acknowledgement IDs are additionally persisted.
+Preview: `review-assets/notifications-session-history.png`. No tests or validation
+scenarios were run; detailed verification waits for user design approval.
+
+Session 3 Agents is installed as a **design preview**. Detailed acceptance is
+deferred until the user reviews the complete design. `AgentView.qml` provides the
+live list and exact selected-session detail, observed-state timeline, and
+source-labelled 5-hour / weekly / unspecified limits. Disconnected snapshots do
+not inflate the live count. No remote execution or approval actions are exposed.
+The bridge accepts optional `--metadata-json` with `name`, `model`, `project`,
+`action`, `tool`, `context`, `activity` (`thinking` or `executing`) and `limits`.
+These are explicitly opted-in display labels: redact paths/secrets before sending.
+Limits need a `source`; an omitted `window` remains unspecified, never 5 hours.
+Built-in adapters still supply lifecycle only; they do not infer model or quota.
+Screenshots: `review-assets/agents-session-*.png`; synthetic previews are labelled.
+
 # Dynamic Island for this desktop
+
+The desktop-first redesign is being implemented **one implementation per Codex
+session**. See [IMPLEMENTATION_SESSIONS.md](IMPLEMENTATION_SESSIONS.md) for the
+completed music increment, verification commands, remaining scope and next-session
+handoff. The shared unpinned hub is now installed at UI revision **24**.
+Hover an activity to expand it; click to keep it open. Click outside or press
+Escape to collapse. The bell always opens history, and the gear opens settings.
+Settings include left/center/right placement, compact width, preferred activity,
+category order, reduced motion and a conflict-checked keyboard shortcut. Drag
+pills to reorder, use Alt+Left/Right on a focused pill, or use the settings reorder
+buttons. At narrow widths, `+N` opens a chooser for hidden activities.
+
+The cluster sits below the reserved top-bar strip, and the normal calendar clock
+label is restored in the bar. Clock text also remains in the expanded hub. Both
+rounded and square-top appearances remain available. Category changes retain a
+single spring-sized surface, with immediate keyboard and reduced-motion paths.
+
+Session 2 verification: `node test_island_model.mjs`, `python -m unittest -v
+test_shortcut.py`, Qt Quick tests in `tests/layout`, and `python verify_layout.py`.
+The live verifier uses a test-only Wayland virtual pointer (built with `cc` and
+`wayland-scanner`) to check real compositor dismissal and dragging. It restores
+preferences, pointer, monitor focus and shortcuts and leaves the island collapsed.
+See `review-assets/layout-session-verification.json` for recorded evidence.
+
+The older capsule behavior described below is being replaced according to the
+[final design specification](../desktop_dynamic_island_design_spec.md). The
+sequential handoff remains authoritative for completed and remaining scope.
 
 Installed as user-owned Omarchy shell plugins, loaded automatically with the desktop:
 
@@ -7,7 +92,7 @@ Installed as user-owned Omarchy shell plugins, loaded automatically with the des
 
 Hover to expand; click the pill to pin/unpin it. Clicking an event dismisses it. Media controls follow MPRIS players. Artwork uses local files only. No network polling is added. Animations respect Omarchy's reduced-motion setting. The pill aligns with the top of the bar and does not reserve desktop space. Its input mask covers only the pill.
 
-Press **Super+Alt+I** to open the island for keyboard use. Tab or Shift+Tab moves between available controls; Enter or Space activates one, and Escape closes the island and returns keyboard focus. The same shortcut also closes it. The compact capsule adjusts its width to the clock, media text, and session status, up to the space reserved in the bar; longer text is clipped or scrolls as before.
+Press **Super+Alt+I** to toggle the entire island off or on. Hiding also removes pinned panels and suppresses island popups. Pressing the shortcut again restores the island and opens it for keyboard use. Tab or Shift+Tab moves between available controls; Enter or Space activates one, and Escape closes the island panel. The compact capsule adjusts its width to the clock, media text, and session status, up to the space reserved in the bar; longer text is clipped or scrolls as before.
 
 The clock stays inside the capsule in compact, expanded, and notification states.
 Notifications include their app, a wrapped title (up to three lines), and body

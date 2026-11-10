@@ -1,0 +1,94 @@
+{
+  "status": "design-preview-ready; detailed acceptance deferred by user",
+  "uiRevision": 19,
+  "liveCount": 1,
+  "liveList": {
+    "total": 1,
+    "activeCount": 0,
+    "attentionCount": 0,
+    "agents": [
+      {
+        "provider": "codex",
+        "providerLabel": "Codex",
+        "sessionId": "01a1bf34-aafe-7601-90ad-1abf88090f90",
+        "threadId": "01a1bf34-aafe-7601-90ad-1abf88090f90",
+        "phase": "ready",
+        "title": "Dynamic Island harness compatibility",
+        "attention": false,
+        "quota": {
+          "status": "unavailable",
+          "window": "5h"
+        },
+        "limits": [],
+        "name": "",
+        "model": "",
+        "project": "",
+        "action": "",
+        "tool": "",
+        "context": "",
+        "activity": "",
+        "source": "Bound Codex lifecycle",
+        "disconnected": "",
+        "timeline": [
+          {
+            "phase": "ready",
+            "action": "",
+            "tool": "",
+            "at": 1794213965.27596
+          }
+        ]
+      }
+    ],
+    "disconnectedCount": 3,
+    "selected": null,
+    "primary": {
+      "provider": "codex",
+      "providerLabel": "Codex",
+      "sessionId": "01a1bf34-aafe-7601-90ad-1abf88090f90",
+      "threadId": "01a1bf34-aafe-7601-90ad-1abf88090f90",
+      "phase": "ready",
+      "title": "Dynamic Island harness compatibility",
+      "attention": false,
+      "quota": {
+        "status": "unavailable",
+        "window": "5h"
+      },
+      "limits": [],
+      "name": "",
+      "model": "",
+      "project": "",
+      "action": "",
+      "tool": "",
+      "context": "",
+      "activity": "",
+      "source": "Bound Codex lifecycle",
+      "disconnected": "",
+      "timeline": [
+        {
+          "phase": "ready",
+          "action": "",
+          "tool": "",
+          "at": 1794213965.27596
+        }
+      ]
+    },
+    "summary": {
+      "providerLabel": "Codex",
+      "phase": "ready",
+      "title": "Dynamic Island harness compatibility",
+      "attentionCount": 0,
+      "total": 1,
+      "quota": {
+        "status": "unavailable",
+        "window": "5h"
+      }
+    }
+  },
+  "captures": [
+    "agents-session-compact.png",
+    "agents-session-list.png",
+    "agents-session-detail.png",
+    "agents-session-synthetic-detail.png",
+    "agents-session-synthetic-compact.png"
+  ]
+}
