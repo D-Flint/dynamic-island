@@ -6,6 +6,7 @@ Rectangle {
   id: surface
   property bool expanded: false
   property bool motion: true
+  property bool hoverExpansion: false
   property bool attached: false
   property real compactX: 0
   property real compactWidth: 280
@@ -17,7 +18,7 @@ Rectangle {
   readonly property real amount: Math.max(0, Math.min(1, morph))
   property real drawnWidth: expandedWidth
   property real drawnHeight: expandedHeight
-  Behavior on morph { enabled: surface.motion; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.005 } }
+  Behavior on morph { enabled: surface.motion; SpringAnimation { spring: surface.hoverExpansion ? 2.5 : 4.5; damping: 0.32; epsilon: 0.005 } }
   Behavior on drawnWidth { enabled: surface.motion && surface.expanded; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
   Behavior on drawnHeight { enabled: surface.motion && surface.expanded; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
   x: compactX + (expandedX - compactX) * amount

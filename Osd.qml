@@ -874,6 +874,7 @@ Item {
       id: panel
       expanded: root.expandedAny
       motion: root.motionEnabled
+      hoverExpansion: root.hoverPreview
       attached: root.notch
       y: cluster.y
       compactX: root.expandedAny ? root.openingX : cluster.x + (root.clusterModel.positions[root.surfaceOrigin] || 0)
