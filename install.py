@@ -11,6 +11,7 @@ import time
 source = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--restart-shell", action="store_true")
+parser.add_argument("--clock-format", help="Set the clock host format")
 args = parser.parse_args()
 plugin = Path.home() / ".config/omarchy/plugins/d-flint.osd"
 notification_service = Path.home() / ".config/omarchy/plugins/d-flint.notifications/Service.qml"
@@ -42,6 +43,8 @@ center = config["bar"]["layout"]["center"]
 for entry in center:
     if entry["id"] == "omarchy.clock":
         entry["id"] = "d-flint.island-clock"
+    if entry["id"] == "d-flint.island-clock" and args.clock_format:
+        entry["format"] = args.clock_format
 shell_config.write_text(json.dumps(config, indent=2) + "\n")
 
 
@@ -73,7 +76,7 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 29:
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 32:
         for retry in range(10):
             try:
                 result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)

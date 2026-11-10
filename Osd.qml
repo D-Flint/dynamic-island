@@ -45,7 +45,7 @@ Item {
   property real eventDeadline: 0
   readonly property bool notification: eventKind === "notification"
   property string barClockLabel: ""
-  readonly property string clockText: barClockLabel || now.toLocaleString(Qt.locale(Commons.I18n.formatLocale), "dddd HH:mm")
+  readonly property string clockText: barClockLabel || now.toLocaleString(Qt.locale(Commons.I18n.formatLocale), "dddd d HH:mm")
   property var shell: null
 
   // ---- Local timer (independent of hub visibility and notification expiry) ----
@@ -73,8 +73,8 @@ Item {
   readonly property color mutedInk: "#a2a2a2"
   readonly property color quietInk: "#a2a2a2"
   readonly property color hairline: "#22dfdfdf"
-  readonly property color surfaceTop: "#dc090909"
-  readonly property color surfaceBottom: "#c9101010"
+  readonly property color surfaceTop: "#b8202228"
+  readonly property color surfaceBottom: "#ad101218"
   readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#b1b1b1")
 
   // ---- Media ----
@@ -355,7 +355,7 @@ Item {
   property string displayChoice: "follow"
   property string activeTab: "activity"
   property string expandedCategory: "agents"
-  readonly property bool expandedAny: opened || panelOpen || hoverPreview || displayChooserOpen || notificationCenterOpen
+  readonly property bool expandedAny: panelOpen || hoverPreview || displayChooserOpen || notificationCenterOpen
   readonly property var battery: UPower.displayDevice
   readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
   readonly property int inset: 12
@@ -395,7 +395,7 @@ Item {
   onPlayingChanged: if (playing) noteActivity("music")
   onAgentActivitySignatureChanged: noteActivity("agents")
   readonly property var clusterModel: Island.compactLayout({
-    notification: { active: transientNotificationActive },
+    event: { active: opened }, notification: { active: transientNotificationActive },
     music: { active: playing }, agents: {total: agentCluster.activeCount + agentCluster.attentionCount, attentionCount: agentCluster.attentionCount},
     timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentLabel.implicitWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
@@ -557,6 +557,7 @@ Item {
       progress = s.hasProgress ? s.value / s.maxValue : -1
       duration = notification ? Math.max(s.duration, Math.min(16000, 6000 + (message + " " + detail).split(/\s+/).length * 240)) : s.duration
       hideTimer.stop(); eventRemaining = duration
+      opened = true
       if (notification) ingestNotification({ key: notificationKey, app: appName, summary: message, detail: detail, urgency: 1, ts: Date.now() / 1000 })
       resumeEvent()
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
@@ -609,7 +610,7 @@ Item {
     onTriggered: {
       if (root.expandedAny || !root.clusterHovered || !root.islandEnabled) return
       var category = root.hoverCategory
-      if (category === "clock") return
+      if (category === "clock" || category === "event") { root.captureOrigin(category); root.chooseDefaultCategory(); root.hoverPreview = true; return }
       if (category === "notification") { root.captureOrigin("notification"); root.hoverPreview = true; root.notificationCenterOpen = true; return }
       if (category !== "music" && category !== "agents" && category !== "timer") return
       // A hover preview never focuses a separately pinned window.
@@ -704,7 +705,7 @@ Item {
         displayChooserOpen: root.displayChooserOpen, activeTab: root.activeTab,
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
-        uiRevision: 29, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 32, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
@@ -735,6 +736,7 @@ Item {
     WlrLayershell.keyboardFocus: root.panelOpen ? (root.focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive) : WlrKeyboardFocus.None
     mask: Region {
       Region { item: !root.expandedAny && clockPill.visible ? clockPill : null }
+      Region { item: !root.expandedAny && eventPill.visible ? eventPill : null }
       Region { item: !root.expandedAny && notificationPill.visible ? notificationPill : null }
       Region { item: !root.expandedAny && musicPill.visible ? musicPill : null }
       Region { item: !root.expandedAny && agentPill.visible ? agentPill : null }
@@ -774,6 +776,19 @@ Item {
           Label { id: clockCompactText; anchors.centerIn: parent; width: parent.width - 24; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
           MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton; cursorShape: Qt.PointingHandCursor; z: 1
             onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
+        }
+
+        CompactPill {
+          id: eventPill
+          kind: "event"; participating: root.clusterKinds.indexOf("event") >= 0
+          accessibleName: root.message
+          onClicked: {}
+          Row {
+            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+            Label { width: 20; anchors.verticalCenter: parent.verticalCenter; text: root.icon; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 14 }
+            ProgressBar { width: Math.max(0, parent.width - 78); anchors.verticalCenter: parent.verticalCenter; visible: root.progress >= 0; value: root.progress; accentColor: root.ink }
+            Label { width: root.progress >= 0 ? 42 : Math.max(0, parent.width - 28); anchors.verticalCenter: parent.verticalCenter; text: root.message; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; font.pixelSize: 11 }
+          }
         }
 
         CompactPill {
@@ -883,7 +898,7 @@ Item {
       expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.requestedView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.requestedView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
       expandedHeight: Math.min(window.height - y - 8,
         Math.min(460, panelContent.implicitHeight + 24))
-      gradient: Gradient { GradientStop { position: 0; color: root.requestedView === "music" ? "#dc090909" : root.surfaceTop } GradientStop { position: 1; color: root.requestedView === "music" ? "#c9101010" : root.surfaceBottom } }
+      gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
       border.width: 1; border.color: "#42e2e2e2"; clip: true
       focus: root.keyboardMode
       Keys.onEscapePressed: function(event) { root.keyboardInstant = true; root.close(); event.accepted = true }
