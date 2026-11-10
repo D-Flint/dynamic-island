@@ -92,7 +92,7 @@ Installed as user-owned Omarchy shell plugins, loaded automatically with the des
 
 Hover to expand; click the pill to pin/unpin it. Clicking an event dismisses it. Media controls follow MPRIS players. Artwork uses local files only. No network polling is added. Animations respect Omarchy's reduced-motion setting. The pill aligns with the top of the bar and does not reserve desktop space. Its input mask covers only the pill.
 
-Press **Super+Alt+I** to toggle the entire island off or on. Hiding also removes pinned panels and suppresses island popups. Pressing the shortcut again restores the island and opens it for keyboard use. Tab or Shift+Tab moves between available controls; Enter or Space activates one, and Escape closes the island panel. The compact capsule adjusts its width to the clock, media text, and session status, up to the space reserved in the bar; longer text is clipped or scrolls as before.
+Press **Super+Alt+I** to toggle the entire island off or on. Hiding also removes pinned panels and suppresses island popups. Pressing the shortcut again restores the compact island without opening a tab. Tab or Shift+Tab moves between available controls when a panel is open; Enter or Space activates one, and Escape closes the island panel. The compact capsule adjusts its width to the clock, media text, and session status, up to the space reserved in the bar; longer text is clipped or scrolls as before.
 
 The clock stays inside the capsule in compact, expanded, and notification states.
 Notifications include their app, a wrapped title (up to three lines), and body
@@ -116,7 +116,7 @@ Under **Display** in the Configuration tab, choose a connected monitor or
 there as focus moves elsewhere. If that monitor is disconnected, the island
 temporarily follows focus and returns when it reconnects. The choice is saved
 alongside the appearance in `~/.local/state/omarchy/island.json`. The selector
-also works with Tab and Enter through **Super+Alt+I**. Left/Right switches tabs
+also works with Tab and Enter when the panel is open. Left/Right switches tabs
 when a tab has keyboard focus. Escape closes the panel; reopening starts on
 Activity. Notification expiry pauses while Configuration is open.
 

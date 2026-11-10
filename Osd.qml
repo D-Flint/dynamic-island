@@ -669,9 +669,6 @@ Item {
       } else {
         root.islandEnabled = true
         root.savePreferences()
-        root.keyboardInstant = true; root.keyboardMode = true
-        root.chooseDefaultCategory(); root.captureOrigin(root.expandedCategory); root.panelOpen = true
-        Qt.callLater(function() { panel.forceActiveFocus() })
       }
       return "ok"
     }
