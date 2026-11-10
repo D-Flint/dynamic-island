@@ -14,6 +14,11 @@ assert.equal(music.lyricAt(lines, 2).text, "First", "backward seeks reset the cu
 assert.equal(music.lyricAt(lines, 20).text, "Third");
 assert.equal(music.lyricAt([], 20).index, -1);
 for (const position of [-1, NaN, Infinity, "3"]) assert.equal(music.lyricAt(lines, position).index, -1);
+assert.equal(music.compactMediaText("Track title", music.lyricAt(lines, 1).text), "First");
+assert.equal(music.compactMediaText("Track title", music.lyricAt(lines, 4).text), "Track title", "instrumental gaps fall back to title");
+assert.equal(music.compactMediaText("Track title", music.lyricAt(lines, 0).text), "Track title", "intro and missing lyrics fall back to title");
+assert.equal(music.compactMediaText("Track title", "   "), "Track title");
+assert.equal(music.compactMediaText("", "Current lyric"), "Current lyric");
 assert.equal(music.seekPosition(0.5, 180), 90);
 assert.equal(music.seekPosition(-0.1, 180), 0);
 assert.equal(music.seekPosition(1.1, 180), 180);

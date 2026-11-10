@@ -825,7 +825,7 @@ Item {
               CompactMediaTitle {
                 id: musicTitle
                 width: Math.max(0, parent.width); height: implicitHeight
-                text: root.hasMedia ? root.player.trackTitle : ""
+                text: root.hasMedia ? Music.compactMediaText(root.player.trackTitle, root.lyricLine) : ""
                 font.family: Style.font.family; font.pixelSize: 12; color: root.ink
                 motionEnabled: root.motionEnabled
                 active: root.playing && musicPill.visible && !root.expandedAny && root.islandEnabled

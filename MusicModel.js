@@ -10,6 +10,10 @@ function lyricAt(lines, position) {
   return { index: index, text: index >= 0 ? lines[index][1] : "" }
 }
 
+function compactMediaText(title, lyric) {
+  return lyric && lyric.trim() ? lyric : (title || "")
+}
+
 function seekPosition(fraction, length) {
   if (typeof fraction !== "number" || !isFinite(fraction) ||
       typeof length !== "number" || !isFinite(length) || length <= 0) return null
