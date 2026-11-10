@@ -10,6 +10,7 @@ Item {
   property bool active: true
   property real offset: 0
   readonly property real overflow: Math.max(0, implicitWidth - width)
+  readonly property real loopDistance: implicitWidth + 32
   readonly property bool scrolling: active && visible && motionEnabled && width > 0 && overflow > 0
   implicitWidth: Math.ceil(Math.max(measure.advanceWidth, measure.boundingRect.width))
   implicitHeight: title.implicitHeight
@@ -32,22 +33,22 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     elide: root.scrolling ? Text.ElideNone : Text.ElideRight
     wrapMode: Text.NoWrap
-    transform: Translate { x: -root.offset }
+    transform: Translate { x: root.offset }
   }
-  SequentialAnimation {
+  Text {
+    visible: root.scrolling
+    text: title.text; font: title.font; color: title.color
+    textFormat: Text.PlainText
+    width: root.implicitWidth
+    anchors.verticalCenter: parent.verticalCenter
+    wrapMode: Text.NoWrap
+    transform: Translate { x: root.offset + root.loopDistance }
+  }
+  NumberAnimation {
     id: travel
     loops: Animation.Infinite
-    PauseAnimation { duration: Style.duration(1400) }
-    NumberAnimation {
-      target: root; property: "offset"; from: 0; to: root.overflow
-      duration: Style.duration(Math.max(300, root.overflow / 24 * 1000))
-      easing.type: Easing.Linear
-    }
-    PauseAnimation { duration: Style.duration(1400) }
-    NumberAnimation {
-      target: root; property: "offset"; from: root.overflow; to: 0
-      duration: Style.duration(Math.max(300, root.overflow / 24 * 1000))
-      easing.type: Easing.Linear
-    }
+    target: root; property: "offset"; from: 0; to: -root.loopDistance
+    duration: Style.duration(Math.max(300, root.loopDistance / 24 * 1000))
+    easing.type: Easing.Linear
   }
 }

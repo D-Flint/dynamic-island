@@ -30,22 +30,41 @@ TestCase {
     verify(label.scrolling)
     compare(label.offset, 0)
     wait(1750)
-    verify(label.offset > 0, "Overflow must reveal the rest of the title")
-    verify(label.offset < label.overflow)
+    verify(label.offset < 0, "Overflow must reveal the rest of the title")
+    verify(label.offset > -label.overflow)
     label.width = label.implicitWidth
     compare(label.scrolling, false)
     compare(label.offset, 0)
   }
   function test_track_change() {
     wait(1750)
-    verify(label.offset > 0)
+    verify(label.offset < 0)
     label.text = "សូរិយា (អេតាសុីវិល)"
     compare(label.offset, 0)
     compare(label.scrolling, false)
   }
+  function test_continuous_leftward_loop() {
+    label.text = "Loop"
+    label.width = 10
+    label.resetScroll()
+    wait(200)
+    var first = label.offset
+    wait(200)
+    verify(label.offset < first, "Title must move to the left")
+    var wrapped = false
+    var previous = label.offset
+    for (var i = 0; i < 40 && !wrapped; i++) {
+      wait(100)
+      wrapped = label.offset > previous
+      previous = label.offset
+    }
+    verify(wrapped, "Title must repeat after one continuous pass")
+    wait(200)
+    verify(label.offset < previous, "Title must continue leftward after wrapping")
+  }
   function test_stop_and_reduced_motion() {
     wait(1750)
-    verify(label.offset > 0)
+    verify(label.offset < 0)
     label.active = false
     compare(label.scrolling, false)
     compare(label.offset, 0)
@@ -72,7 +91,7 @@ TestCase {
   function test_render_fixture() {
     waitForRendering(scene)
     grabImage(scene).save(Qt.resolvedUrl("../../review-assets/media-title-start.png").toString().replace(/^file:\/\//, ""))
-    label.offset = label.overflow
+    label.offset = -label.overflow
     waitForRendering(scene)
     grabImage(scene).save(Qt.resolvedUrl("../../review-assets/media-title-end.png").toString().replace(/^file:\/\//, ""))
   }
