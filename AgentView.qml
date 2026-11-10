@@ -6,120 +6,298 @@ import "IslandModel.js" as Island
 Column {
   id: view
   required property var hub
+  property real availableHeight: 360
+  property bool pinnedPanel: false
   spacing: 12
   readonly property var detail: Island.agentDetail(hub.agentCluster, hub.effectiveAgentKey.split("\0")[0] || "", hub.effectiveAgentKey.split("\0")[1] || "")
   readonly property bool detailing: hub.agentsView === "detail" && !!detail
+  readonly property var capacity: detail ? hub.agentCluster.capacities.find(function(p) { return p.provider === view.detail.provider }) : null
+  property string originKey: ""
+  property real originScroll: 0
+  property bool restoringList: false
+  property string focusedRowKey: ""
+  property bool historyOpen: false
+  readonly property bool interacting: listHover.hovered || !!focusedRowKey || detailing || sessions.moving || restoringList
+
+  // Identity-only ListModel keeps delegates, focus and scroll alive on telemetry.
+  ListModel { id: identities }
+  ListModel { id: providerIdentities }
+  function key(row) { return row.provider + "\0" + row.sessionId }
+  function syncRows() {
+    var providers = hub.agentCluster.capacities.map(function(p) { return p.provider })
+    for (var p = providerIdentities.count - 1; p >= 0; p--)
+      if (providers.indexOf(providerIdentities.get(p).providerId) < 0) providerIdentities.remove(p)
+    for (var q = 0; q < providers.length; q++)
+      if (q >= providerIdentities.count || providerIdentities.get(q).providerId !== providers[q]) providerIdentities.insert(q, {providerId: providers[q]})
+    var target = hub.agentCluster.agents.map(key)
+    if (interacting) {
+      var old = []
+      for (var j = 0; j < identities.count; j++) old.push(identities.get(j).identity)
+      target = old.concat(target.filter(function(k) { return old.indexOf(k) < 0 }))
+    }
+    for (var i = identities.count - 1; i >= 0; i--)
+      if (target.indexOf(identities.get(i).identity) < 0) identities.remove(i)
+    for (var n = 0; n < target.length; n++) {
+      var found = -1
+      for (var k = n; k < identities.count; k++) if (identities.get(k).identity === target[n]) { found = k; break }
+      if (found < 0) identities.insert(n, {identity: target[n]})
+      else if (found !== n) identities.move(found, n, 1)
+    }
+  }
+  Connections { target: view.hub; function onAgentClusterChanged() { view.syncRows() } }
+  Component.onCompleted: syncRows()
+  onInteractingChanged: if (!interacting) syncRows()
+  function reveal(pointer) {
+    var running = entrance.running
+    entrance.stop()
+    if (!pointer || !hub.motionEnabled || !visible) { opacity = 1; return }
+    if (!running) opacity = 0.72
+    entrance.restart()
+  }
+  NumberAnimation { id: entrance; target: view; property: "opacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+  onVisibleChanged: if (!visible) { entrance.stop(); opacity = 1 }
+  Connections { target: view.hub; function onMotionEnabledChanged() { if (!view.hub.motionEnabled) { entrance.stop(); view.opacity = 1 } } }
+  function inspect(row, pointer) {
+    originKey = key(row); originScroll = sessions.contentY; historyOpen = false
+    hub.selectAgent(row.provider, row.sessionId)
+    reveal(pointer)
+  }
+  function navigationTargets() {
+    var targets = []
+    if (detailing) {
+      var back = backButton.mapToItem(view, 0, 0)
+      targets.push({kind: "back", x: back.x, y: back.y, width: backButton.width, height: backButton.height})
+    } else {
+      for (var i = 0; i < agentRows.count; i++) {
+        var row = agentRows.itemAt(i)
+        if (row.y < sessions.contentY || row.y + row.height > sessions.contentY + sessions.height) continue
+        var position = row.mapToItem(view, 0, 0)
+        targets.push({kind: "session", provider: row.modelData.provider, sessionId: row.modelData.sessionId, x: position.x, y: position.y, width: row.width, height: row.height})
+      }
+    }
+    return targets
+  }
   function focusDetail() { if (visible && detailing) backButton.forceActiveFocus() }
+  function returnToList(pointer, provider) {
+    restoringList = true
+    hub.agentsView = "list"
+    reveal(pointer)
+    Qt.callLater(function() {
+      if (provider) {
+        for (var c = 0; c < capacityRows.count; c++) {
+          var section = capacityRows.itemAt(c)
+          if (section.modelData.provider === provider) {
+            capacities.contentY = Math.min(section.y, Math.max(0, capacities.contentHeight - capacities.height))
+            section.forceActiveFocus(); hub.revealFocus(capacities); view.restoringList = false; return
+          }
+        }
+      }
+      for (var i = 0; i < agentRows.count; i++) {
+        var row = agentRows.itemAt(i)
+        if (row.identity === originKey) {
+          sessions.contentY = Math.max(0, Math.min(view.originScroll, sessions.contentHeight - sessions.height))
+          row.forceActiveFocus(); view.restoringList = false; return
+        }
+      }
+      overviewTitle.forceActiveFocus(); view.restoringList = false
+    })
+  }
+  Keys.onEscapePressed: function(event) { if (detailing) returnToList(false, ""); else event.accepted = false }
+  Keys.onBackPressed: if (detailing) returnToList(false, "")
+  Keys.onPressed: function(event) { if (event.key === Qt.Key_Backspace && detailing) { returnToList(false, ""); event.accepted = true } }
   function phaseText(row) { return hub.tr("agent." + (row ? row.phase : "offline")) }
+  function label(row) { return Island.sessionLabel(row, hub.agentCluster.agents) }
   function limitTitle(row) { return row.window === "5h" ? hub.tr("quotaWindow5h") : row.window === "weekly" ? hub.tr("quotaWeekly") : row.window === "unknown" ? hub.tr("quotaUnspecified") : row.window }
   function limitValues(row) {
+    if (row.status === "awaiting") return hub.tr("quotaAwaiting")
     var parts = []
     if (row.usedPercent !== null) parts.push(hub.tr("quotaUsed").arg(Commons.I18n.formatNumber(row.usedPercent)))
     if (row.remainingPercent !== null) parts.push(hub.tr("quotaRemaining").arg(Commons.I18n.formatNumber(row.remainingPercent)))
     if (row.remainingAllowance) parts.push(hub.tr("quotaAllowance").arg(row.remainingAllowance))
     return parts.join(" · ") || hub.tr("quotaValueUnavailable")
   }
-  function timeText(at) { return new Date(at * 1000).toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm:ss") }
+  function localTime(at) { return new Date(at).toLocaleString(Qt.locale(Commons.I18n.formatLocale), "yyyy-MM-dd HH:mm:ss t") }
+  function resetText(row) {
+    if (!row.resetAt) return hub.tr("quotaResetUnknown")
+    var now = hub.capacityNow || Date.now()
+    var minutes = Math.max(0, Math.ceil((Date.parse(row.resetAt) - now) / 60000))
+    return row.status === "awaiting" ? hub.tr("quotaResetPassed") : minutes < 60 ? hub.tr("quotaResetMinutes").arg(minutes) : minutes < 1440 ? hub.tr("quotaResetHours").arg(Math.ceil(minutes / 60)) : hub.tr("quotaResetDays").arg(Math.ceil(minutes / 1440))
+  }
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
     font.pixelSize: 12; color: view.hub.ink
     wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+    Accessible.name: text
   }
-  Row {
-    width: parent.width; spacing: 8
-    Caption { width: parent.width - (view.detailing ? 100 : 0); anchors.verticalCenter: parent.verticalCenter
-      text: view.detailing ? view.hub.tr("agentDetail") : view.hub.tr("agentsLive").arg(Commons.I18n.formatNumber(view.hub.agentCluster.total))
-      font.pixelSize: 17; font.bold: true }
-    IslandButton { id: backButton; objectName: "agentsBack"; hub: view.hub; visible: view.detailing; width: 92; text: hub.tr("allAgents"); onClicked: { hub.agentsView = "list"; Qt.callLater(function() { var row = agentRows.itemAt(0); if (row) row.forceActiveFocus() }) } }
-  }
-
-  Column {
-    visible: !view.detailing; width: parent.width; spacing: 8
-    Caption { width: parent.width; visible: view.hub.agentCluster.total === 0; text: view.hub.tr("noLiveAgents"); color: view.hub.mutedInk }
-    Repeater {
-      id: agentRows
-      model: view.hub.agentCluster.agents
-      delegate: Rectangle {
-        id: agentRow
-        required property var modelData
-        objectName: "agentRow-" + modelData.sessionId
-        width: view.width; height: 62; radius: 10
-        color: pointer.containsMouse ? "#1c1c1c" : "transparent"
-        border.width: activeFocus ? 1 : 0; border.color: view.hub.ink
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: (modelData.name || modelData.providerLabel) + ": " + view.phaseText(modelData) + (modelData.action ? "; " + modelData.action : "")
-        function choose() { view.hub.selectAgent(modelData.provider, modelData.sessionId) }
-        Accessible.onPressAction: choose()
-        Keys.onReturnPressed: choose()
-        Keys.onSpacePressed: choose()
-        onActiveFocusChanged: if (activeFocus) view.hub.revealFocus(this)
-        AgentIcon { x: 4; anchors.verticalCenter: parent.verticalCenter; phase: agentRow.modelData.phase; activity: agentRow.modelData.activity; motion: view.hub.motionEnabled }
-        Column {
-          x: 42; width: parent.width - 50; anchors.verticalCenter: parent.verticalCenter; spacing: 3
-          Caption { width: parent.width; maximumLineCount: 1; text: (agentRow.modelData.name || agentRow.modelData.providerLabel) + " · " + view.phaseText(agentRow.modelData); font.bold: true }
-          Caption { width: parent.width; maximumLineCount: 1; text: agentRow.modelData.action || agentRow.modelData.title || view.hub.tr("contextUnreported"); color: view.hub.mutedInk; font.pixelSize: 11 }
-        }
-        MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: agentRow.choose() }
-      }
-    }
-    Caption { width: parent.width; visible: view.hub.agentCluster.disconnectedCount > 0; text: view.hub.tr("agentsDisconnected").arg(Commons.I18n.formatNumber(view.hub.agentCluster.disconnectedCount)); color: view.hub.mutedInk; font.pixelSize: 11 }
-    IslandButton { objectName: "selectedDisconnected"; hub: view.hub; width: parent.width
-      visible: !!view.detail && view.detail.phase === "offline"
-      text: hub.tr("inspectDisconnected"); onClicked: hub.agentsView = "detail" }
-    IslandButton { objectName: "agentsAutomatic"; hub: view.hub; width: parent.width; visible: !!hub.selectedAgentKey
-      text: hub.tr("followPrimary"); onClicked: hub.selectedAgentKey = "" }
+  component Divider: Rectangle { width: view.width; height: 1; color: "#22dfdfdf" }
+  component NavButton: IslandButton {
+    id: nav
+    hub: view.hub
+    property bool pointerActivation: false
+    PointHandler { acceptedButtons: Qt.LeftButton; onActiveChanged: if (active) nav.pointerActivation = true }
+    Keys.onReturnPressed: { pointerActivation = false; if (enabled) clicked() }
+    Keys.onSpacePressed: { pointerActivation = false; if (enabled) clicked() }
+    Accessible.onPressAction: { pointerActivation = false; clicked() }
   }
 
   Column {
-    visible: view.detailing; width: parent.width; spacing: 12
+    id: overview
+    width: parent.width; spacing: 10; visible: !view.detailing
     Row {
-      width: parent.width; spacing: 12
-      AgentIcon { width: 34; height: 34; phase: view.detail ? view.detail.phase : "offline"; activity: view.detail ? view.detail.activity : ""; motion: view.hub.motionEnabled }
-      Column { width: parent.width - 46; spacing: 3
-        Caption { width: parent.width; text: view.detail ? (view.detail.name || view.detail.providerLabel) : ""; font.pixelSize: 19; font.bold: true }
-        Caption { objectName: "agentPhase"; width: parent.width; text: view.phaseText(view.detail); color: view.detail && view.detail.attention ? "#c1c1c1" : view.hub.mutedInk }
-      }
+      width: parent.width; spacing: 8
+      Caption { id: overviewTitle; width: parent.width * 0.3; text: view.hub.tr("agents"); font.pixelSize: 17; font.bold: true }
+      Caption { width: parent.width * 0.7 - 8; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+        text: view.hub.tr("agentsLive").arg(view.hub.agentCluster.total) + (view.hub.agentCluster.attentionCount ? " · " + view.hub.tr("agentAttention").arg(view.hub.agentCluster.attentionCount) : ""); color: view.hub.mutedInk }
     }
-    Caption { objectName: "agentDisconnected"; width: parent.width; visible: !!view.detail && view.detail.phase === "offline"; text: view.hub.tr(view.detail && view.detail.missing ? "agentMissing" : "agentDisconnected"); color: "#c1c1c1" }
-    Caption { width: parent.width; visible: !!view.detail && !!view.detail.title; text: view.detail ? view.detail.title : ""; color: view.hub.mutedInk }
-    Caption { width: parent.width; visible: !!view.detail && !!view.detail.model; text: view.hub.tr("agentModel").arg(view.detail ? view.detail.model : "") }
-    Caption { width: parent.width; visible: !!view.detail && !!view.detail.project; text: view.hub.tr("agentProject").arg(view.detail ? view.detail.project : "") }
-    Column { width: parent.width; spacing: 4; visible: !!view.detail && view.detail.phase !== "offline"
-      Caption { width: parent.width; text: view.hub.tr("currentStep"); font.bold: true }
-      Caption { objectName: "agentAction"; width: parent.width; text: view.detail && view.detail.action ? view.detail.action : view.hub.tr("actionUnreported"); color: view.hub.mutedInk }
-      Caption { width: parent.width; visible: !!view.detail && !!view.detail.tool; text: view.hub.tr("agentTool").arg(view.detail ? view.detail.tool : ""); color: view.hub.mutedInk }
-      Caption { width: parent.width; visible: !!view.detail && !!view.detail.context; text: view.detail ? view.detail.context : ""; color: view.hub.mutedInk }
-      Caption { width: parent.width; visible: !!view.detail && view.detail.phase === "waiting"; text: view.hub.tr("respondInAgent"); color: "#c1c1c1" }
-    }
-    Rectangle { width: parent.width; height: 1; color: "#22dfdfdf" }
-    Column { width: parent.width; spacing: 7
-      Caption { width: parent.width; text: view.hub.tr("providerLimits"); font.bold: true }
-      Caption { objectName: "fiveHourUnavailable"; width: parent.width; visible: !view.detail || view.detail.quota.status !== "available"; text: view.hub.tr("quotaWindow5h") + ": " + view.hub.tr("quotaUnavailable"); color: view.hub.mutedInk }
-      Repeater {
-        model: view.detail ? view.detail.limits : []
-        delegate: Column {
-          required property var modelData
-          width: view.width; spacing: 3
-          Caption { width: parent.width; text: view.limitTitle(parent.modelData); font.bold: true }
-          Caption { width: parent.width; text: view.limitValues(parent.modelData); font.features: { "tnum": 1 }; color: view.hub.mutedInk }
-          Caption { width: parent.width; visible: !!parent.modelData.resetAt; text: view.hub.tr("quotaReset").arg(new Date(parent.modelData.resetAt).toLocaleString(Qt.locale(Commons.I18n.formatLocale))); font.pixelSize: 11; color: view.hub.mutedInk }
-          Caption { width: parent.width; text: view.hub.tr("quotaSource").arg(parent.modelData.source); font.pixelSize: 11; color: view.hub.mutedInk }
+    Flickable {
+      id: capacities; objectName: "providerCapacity"
+      width: parent.width; height: Math.min(capacityContent.implicitHeight, Math.max(100, (view.availableHeight - 90) * 0.55))
+      contentHeight: capacityContent.implicitHeight; contentWidth: width; clip: true; boundsBehavior: Flickable.StopAtBounds
+      Column {
+        id: capacityContent; width: parent.width; spacing: 14
+        Repeater {
+          id: capacityRows; model: providerIdentities
+          delegate: Column {
+            id: providerSection
+            required property string providerId
+            readonly property var modelData: view.hub.agentCluster.capacities.find(function(p) { return p.provider === providerSection.providerId }) || {provider: providerId, providerLabel: providerId, sessionCount: 0, windows: []}
+            objectName: "capacity-" + modelData.provider
+            width: capacityContent.width; spacing: 6
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Grouping
+            Accessible.name: modelData.providerLabel + "; " + view.hub.tr("providerSessions").arg(modelData.sessionCount)
+            onActiveFocusChanged: if (activeFocus) { capacities.contentY = Math.min(y, Math.max(0, capacities.contentHeight - capacities.height)); view.hub.revealFocus(capacities) }
+            Keys.onDownPressed: capacities.contentY = Math.min(capacities.contentY + 24, Math.max(0, capacities.contentHeight - capacities.height))
+            Keys.onUpPressed: capacities.contentY = Math.max(0, capacities.contentY - 24)
+            Keys.onPressed: function(event) {
+              if (event.key === Qt.Key_PageDown) capacities.contentY = Math.min(capacities.contentY + capacities.height, Math.max(0, capacities.contentHeight - capacities.height))
+              else if (event.key === Qt.Key_PageUp) capacities.contentY = Math.max(0, capacities.contentY - capacities.height)
+              else if (event.key === Qt.Key_Home) capacities.contentY = 0
+              else if (event.key === Qt.Key_End) capacities.contentY = Math.max(0, capacities.contentHeight - capacities.height)
+              else { event.accepted = false; return }
+              event.accepted = true
+            }
+            Rectangle { x: 0; y: 0; width: parent.width; height: 1; color: providerSection.activeFocus ? view.hub.ink : "transparent" }
+            Caption { width: parent.width; text: providerSection.modelData.providerLabel + " · " + view.hub.tr("providerSessions").arg(providerSection.modelData.sessionCount); font.bold: true }
+            Caption { width: parent.width; visible: !providerSection.modelData.windows.length; text: view.hub.tr("quotaUnavailable"); color: view.hub.mutedInk }
+            Repeater {
+              model: providerSection.modelData.windows
+              delegate: Column {
+                id: windowRow
+                required property var modelData
+                width: providerSection.width; spacing: 3
+                Caption { width: parent.width; text: view.limitTitle(windowRow.modelData) + " · " + view.limitValues(windowRow.modelData); font.features: { "tnum": 1 } }
+                Rectangle {
+                  width: parent.width; height: 3; radius: 1; color: "#333333"
+                  visible: windowRow.modelData.status === "available" && (windowRow.modelData.usedPercent !== null || windowRow.modelData.remainingPercent !== null)
+                  Rectangle { height: 3; radius: 1; color: "#cccccc"; width: parent.width * (windowRow.modelData.usedPercent !== null ? windowRow.modelData.usedPercent : windowRow.modelData.remainingPercent || 0) / 100 }
+                }
+                Caption { width: parent.width; text: view.resetText(windowRow.modelData) + (windowRow.modelData.resetAt ? " · " + view.localTime(windowRow.modelData.resetAt) : ""); color: view.hub.mutedInk; font.pixelSize: 10 }
+                Caption { width: parent.width; text: view.hub.tr("quotaSource").arg(windowRow.modelData.source) + " · " + (windowRow.modelData.observedAt ? view.hub.tr("quotaReportedAt").arg(view.localTime(windowRow.modelData.observedAt)) : view.hub.tr("quotaTimeUnavailable")); color: view.hub.mutedInk; font.pixelSize: 10 }
+              }
+            }
+          }
         }
       }
-      Caption { width: parent.width; visible: !view.detail || !view.detail.limits.some(function(q) { return q.window !== "5h" }); text: view.hub.tr("otherLimitsUnavailable"); color: view.hub.mutedInk; font.pixelSize: 11 }
     }
-    Rectangle { width: parent.width; height: 1; color: "#22dfdfdf" }
-    Column { width: parent.width; spacing: 6
-      Caption { width: parent.width; text: view.hub.tr("observedTimeline"); font.bold: true }
+    Rectangle {
+      width: parent.width; height: 2; visible: capacities.contentHeight > capacities.height; color: "#333333"
+      Rectangle { x: (parent.width - width) * capacities.contentY / Math.max(1, capacities.contentHeight - capacities.height); width: parent.width * capacities.height / Math.max(1, capacities.contentHeight); height: 2; color: "#999999" }
+    }
+    Divider { visible: view.hub.agentCluster.total > 0 }
+    Caption { width: parent.width; text: view.hub.tr("agentSessions"); font.bold: true }
+    Caption { width: parent.width; visible: view.hub.agentCluster.total === 0; text: view.hub.tr("noLiveAgents"); color: view.hub.mutedInk }
+    Flickable {
+      id: sessions; objectName: "agentSessions"
+      width: parent.width; height: Math.min(rowsContent.height, Math.max(64, (view.availableHeight - 90) * 0.45))
+      contentHeight: rowsContent.height; contentWidth: width; clip: true; boundsBehavior: Flickable.StopAtBounds
+      HoverHandler { id: listHover }
+      Column {
+        id: rowsContent; width: parent.width
+        Repeater {
+          id: agentRows; model: identities
+          delegate: Rectangle {
+            id: agentRow
+            required property string identity
+            readonly property var modelData: Island.agentDetail(view.hub.agentCluster, identity.split("\0")[0], identity.split("\0")[1])
+            objectName: "agentRow-" + modelData.sessionId
+            width: rowsContent.width; height: 58; radius: 6
+            color: pointer.containsMouse ? "#1c1c1c" : "transparent"
+            border.width: activeFocus ? 1 : 0; border.color: view.hub.ink
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: modelData.providerLabel + "; " + view.label(modelData) + "; " + modelData.sessionId + "; " + view.phaseText(modelData) + (modelData.action ? "; " + modelData.action : "")
+            Accessible.onPressAction: view.inspect(modelData, false)
+            Keys.onReturnPressed: view.inspect(modelData, false)
+            Keys.onSpacePressed: view.inspect(modelData, false)
+            onActiveFocusChanged: {
+              if (activeFocus) {
+                view.focusedRowKey = identity
+                if (!view.restoringList && y < sessions.contentY) sessions.contentY = y
+                else if (!view.restoringList && y + height > sessions.contentY + sessions.height) sessions.contentY = y + height - sessions.height
+                view.hub.revealFocus(sessions)
+              } else if (view.focusedRowKey === identity) view.focusedRowKey = ""
+            }
+            AgentIcon { x: 4; anchors.verticalCenter: parent.verticalCenter; phase: agentRow.modelData.phase; activity: agentRow.modelData.activity; motion: false }
+            Column {
+              x: 40; width: parent.width - 48; anchors.verticalCenter: parent.verticalCenter; spacing: 3
+              Row {
+                width: parent.width; spacing: 8
+                Caption { width: Math.max(0, parent.width - rowPhase.implicitWidth - 8); maximumLineCount: 1; text: (agentRow.modelData.name ? agentRow.modelData.providerLabel + " / " : "") + view.label(agentRow.modelData); font.bold: true }
+                Caption { id: rowPhase; text: view.phaseText(agentRow.modelData); color: view.hub.mutedInk }
+              }
+              Caption { width: parent.width; maximumLineCount: 1; text: agentRow.modelData.action || view.hub.tr("actionUnreportedCompact"); color: view.hub.mutedInk; font.pixelSize: 11 }
+            }
+            MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: view.inspect(agentRow.modelData, true) }
+          }
+        }
+      }
+    }
+    Caption { width: parent.width; visible: view.hub.agentCluster.disconnectedCount > 0; text: view.hub.tr("agentsDisconnected").arg(view.hub.agentCluster.disconnectedCount); color: view.hub.mutedInk; font.pixelSize: 10 }
+    NavButton { objectName: "selectedDisconnected"; width: parent.width; visible: !!view.detail && view.detail.phase === "offline"; text: hub.tr("inspectDisconnected"); onClicked: { hub.agentsView = "detail"; view.focusDetail(); view.reveal(pointerActivation); pointerActivation = false } }
+    NavButton { objectName: "pinAgents"; width: parent.width; visible: !view.pinnedPanel && typeof hub.pinCategory === "function"; text: hub.tr("pinPanel"); onClicked: hub.pinCategory("agents") }
+    NavButton { objectName: "agentsAutomatic"; width: parent.width; visible: !!hub.effectiveFollowedAgentKey; text: hub.tr("followAutomatically"); onClicked: hub.followAutomatically() }
+  }
+
+  Column {
+    id: detailContent
+    visible: view.detailing; width: parent.width; spacing: 10
+    Row {
+      width: parent.width; spacing: 8
+      NavButton { id: backButton; objectName: "agentsBack"; width: Math.min(140, parent.width - 80); text: hub.tr("allAgents"); onClicked: { view.returnToList(pointerActivation, ""); pointerActivation = false } }
+      NavButton { width: parent.width - backButton.width - 8; visible: !view.pinnedPanel && typeof hub.pinCategory === "function"; text: hub.tr("pinPanel"); onClicked: hub.pinCategory("agents") }
+    }
+    Caption { width: parent.width; text: view.detail ? (view.detail.name ? view.detail.providerLabel + " / " : "") + view.label(view.detail) : ""; font.pixelSize: 17; font.bold: true }
+    Row {
+      width: parent.width; spacing: 8
+      AgentIcon { width: 24; height: 24; phase: view.detail ? view.detail.phase : "offline"; activity: view.detail ? view.detail.activity : ""; motion: view.hub.motionEnabled }
+      Caption { objectName: "agentPhase"; width: parent.width - 32; anchors.verticalCenter: parent.verticalCenter; text: view.phaseText(view.detail) }
+    }
+    Caption { objectName: "agentDisconnected"; width: parent.width; visible: !!view.detail && view.detail.phase === "offline"; text: view.hub.tr(view.detail && view.detail.missing ? "agentMissing" : "agentDisconnected"); color: view.hub.mutedInk }
+    Caption { objectName: "agentAction"; width: parent.width; visible: !!view.detail && view.detail.phase !== "offline"; text: view.detail && view.detail.action ? view.detail.action : view.hub.tr("actionUnreported"); color: view.hub.mutedInk }
+    Caption { width: parent.width; visible: !!view.detail && view.detail.phase === "waiting"; text: view.hub.tr("respondInProvider").arg(view.detail ? view.detail.providerLabel : "") }
+    Caption { width: parent.width; visible: !!view.detail && !!view.detail.project; text: view.hub.tr("agentProject").arg(view.detail ? view.detail.project : "") }
+    Caption { width: parent.width; visible: !!view.detail && !!view.detail.model; text: view.hub.tr("agentModel").arg(view.detail ? view.detail.model : "") }
+    Caption { width: parent.width; visible: !!view.detail && !!view.detail.tool; text: view.hub.tr("agentTool").arg(view.detail ? view.detail.tool : "") }
+    Caption { width: parent.width; visible: !!view.detail && !!view.detail.context; text: view.detail ? view.detail.context : ""; color: view.hub.mutedInk }
+    Caption { width: parent.width; visible: !!view.detail && !!view.detail.title; text: view.detail ? view.detail.title : ""; color: view.hub.mutedInk }
+    NavButton { objectName: "followSession"; width: parent.width; text: hub.tr(view.detail && hub.effectiveFollowedAgentKey === view.key(view.detail) ? "followingSession" : "followThisSession"); enabled: !!view.detail && hub.effectiveFollowedAgentKey !== view.key(view.detail); onClicked: hub.followAgent(view.detail.provider, view.detail.sessionId) }
+    NavButton { width: parent.width; visible: !!hub.effectiveFollowedAgentKey; text: hub.tr("followAutomatically"); onClicked: hub.followAutomatically() }
+    Divider {}
+    Caption { width: parent.width; text: view.hub.tr("capacityShared").arg(view.detail ? view.detail.providerLabel : ""); font.bold: true }
+    Caption { objectName: "sharedCapacitySummary"; width: parent.width; color: view.hub.mutedInk; text: view.capacity && view.capacity.windows.length ? view.capacity.windows.map(function(q) { return view.limitTitle(q) + " · " + view.limitValues(q) }).join("; ") : view.hub.tr("quotaUnavailable") }
+    NavButton { objectName: "showProviderCapacity"; width: parent.width; enabled: !!view.capacity; text: hub.tr("showProviderCapacity"); onClicked: { view.returnToList(pointerActivation, view.detail.provider); pointerActivation = false } }
+    Divider {}
+    NavButton { objectName: "historyToggle"; width: parent.width; checkable: true; selected: view.historyOpen; text: hub.tr("observedTimeline") + (view.historyOpen ? " −" : " +"); onClicked: view.historyOpen = !view.historyOpen }
+    Column {
+      visible: view.historyOpen; width: parent.width; spacing: 6
       Caption { width: parent.width; visible: !view.detail || !view.detail.timeline.length; text: view.hub.tr("timelineUnavailable"); color: view.hub.mutedInk }
       Repeater {
         model: view.detail ? view.detail.timeline.slice().reverse() : []
-        delegate: Row {
+        delegate: Caption {
           required property var modelData
-          width: view.width; spacing: 10
-          Caption { width: 65; text: view.timeText(parent.modelData.at); font.pixelSize: 10; color: view.hub.mutedInk; font.features: { "tnum": 1 } }
-          Caption { width: parent.width - 75; font.pixelSize: 11; text: view.phaseText(parent.modelData) + (parent.modelData.action ? " · " + parent.modelData.action : "") + (parent.modelData.tool ? " · " + parent.modelData.tool : ""); color: view.hub.mutedInk }
+          width: detailContent.width; font.pixelSize: 11; color: view.hub.mutedInk
+          text: view.localTime(modelData.at * 1000) + " · " + view.phaseText(modelData) + (modelData.action ? " · " + modelData.action : "") + (modelData.tool ? " · " + modelData.tool : "")
         }
       }
       Caption { width: parent.width; text: view.hub.tr("telemetrySource").arg(view.detail && view.detail.source ? view.detail.source : view.hub.tr("quotaUnknown")); color: view.hub.mutedInk; font.pixelSize: 10 }

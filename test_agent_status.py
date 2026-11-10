@@ -91,7 +91,24 @@ class AgentTests(unittest.TestCase):
         limits = self.follower.codex_snapshot(1999999999)["metadata"]["limits"]
         self.assertEqual((limits[0]["window"], limits[0]["usedPercent"]), ("5h", 42))
         self.assertTrue(limits[0]["source"])
-        self.assertEqual(self.follower.codex_snapshot(2000000001)["metadata"], {})
+        self.assertEqual(self.follower.codex_snapshot(2000000001)["metadata"]["limits"], limits)  # UI marks expired reports as awaiting.
+
+    def test_quota_observation_survives_heartbeat_without_invented_time(self):
+        observed = "2026-11-11T10:00:00Z"
+        display = {"limits": [{"source": "Provider", "window": "5h", "usedPercent": 42,
+                               "observedAt": observed},
+                              {"source": "Legacy", "window": "weekly", "remainingPercent": 20},
+                              {"source": "Malformed", "window": "daily", "usedPercent": 10,
+                               "observedAt": "2026-11-11T10:00:00"}]}
+        publish(self.directory, "opencode", "observed", "working", display=display)
+        first = self.follower.poll(include_snapshots=True)["snapshots"]
+        row = next(r for r in first if r["sessionId"] == "observed")
+        self.assertEqual(row["metadata"]["limits"][0]["observedAt"], "2026-11-11T10:00:00+00:00")
+        self.assertNotIn("observedAt", row["metadata"]["limits"][1])
+        self.assertNotIn("observedAt", row["metadata"]["limits"][2])
+        publish(self.directory, "opencode", "observed", "working", display=display)
+        second = self.follower.poll(include_snapshots=True)["snapshots"]
+        self.assertEqual(next(r for r in second if r["sessionId"] == "observed")["metadata"], row["metadata"])
 
     def test_antigravity_background_and_error_are_not_success(self):
         def phase(event, **payload):
@@ -104,6 +121,16 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(phase("Stop", fullyIdle=True, terminationReason="model_stop"), "ready")
         self.assertEqual(phase("Stop", error="failure"), "error")
         self.assertEqual(phase("Stop", terminationReason="max_steps_exceeded"), "interrupted")
+
+    def test_antigravity_terminal_hooks_expire_without_a_heartbeat(self):
+        for phase in ("ready", "interrupted", "error", "inactive"):
+            publish(self.directory, "antigravity", phase, phase, ttl=3600)
+            record = read_json(record_path(self.directory, "antigravity", phase))
+            self.assertEqual(normalize(record, record["updatedAt"] + 119)["phase"], phase)
+            self.assertEqual(normalize(record, record["updatedAt"] + 121)["phase"], "offline")
+        publish(self.directory, "antigravity", "working", "working", ttl=3600)
+        record = read_json(record_path(self.directory, "antigravity", "working"))
+        self.assertEqual(normalize(record, record["updatedAt"] + 121)["phase"], "working")
 
     def test_installed_antigravity_hook_contract_and_private_metadata(self):
         home = self.directory / "home"

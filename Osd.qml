@@ -28,7 +28,14 @@ Item {
     if (preferencesReady) savePreferences()
     return true
   }
-  function pinCategory(kind) { return false }
+  function pinCategory(kind) {
+    if (kind !== "agents") return false
+    var focusPinned = keyboardMode
+    updatePinnedPanel(kind, {enabled: true, display: window.screen ? window.screen.name : ""})
+    close()
+    if (focusPinned) agentsPin.focusPanel()
+    return true
+  }
   function unpinCategory(kind) {
     if (!updatePinnedPanel(kind, {enabled: false})) return false
     return openCategory(kind)
@@ -169,19 +176,33 @@ Item {
   property var agentSnapshots: []
   property string selectedAgentKey: ""
   property string agentsView: "list"
-  readonly property string effectiveAgentKey: selectedAgentKey || (codex.selectionMode === "manual" ? (codex.provider + "\0" + codex.sessionId) : "")
-  readonly property var agentCluster: Island.consolidateAgents(agentSnapshots.length ? agentSnapshots : [codex], effectiveAgentKey)
+  // Inspection never changes the compact follower. Explicit identities survive loss.
+  property string followedAgentKey: ""
+  property string agentFollowMode: "inherit"
+  property double capacityNow: Date.now()
+  readonly property string effectiveFollowedAgentKey: agentFollowMode === "manual" ? followedAgentKey : agentFollowMode === "auto" ? "" : (codex.selectionMode === "manual" ? codex.provider + "\0" + codex.sessionId : "")
+  readonly property string effectiveAgentKey: selectedAgentKey
+  readonly property var agentCluster: Island.consolidateAgents(agentSnapshots.length ? agentSnapshots : [codex], effectiveFollowedAgentKey, capacityNow)
+  Timer { interval: 1000; running: true; repeat: true; onTriggered: root.capacityNow = Date.now() }
+  function followAgent(provider, session) {
+    if (typeof provider !== "string" || typeof session !== "string" || !provider || !session || provider.length > 40 || session.length > 256) return false
+    followedAgentKey = provider + "\0" + session; agentFollowMode = "manual"; return true
+  }
+  function followAutomatically() { followedAgentKey = ""; agentFollowMode = "auto" }
   readonly property var agentProviders: Island.agentProviders(agentCluster.agents)
-  readonly property int agentIndicatorWidth: agentProviders.length ? Math.min(agentProviders.length, 3) * 18 + Math.max(0, Math.min(agentProviders.length, 3) - 1) * 6 + (agentProviders.length > 3 ? 24 : 0) + 16 : 0
-  readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveAgentKey
+  readonly property int agentIndicatorWidth: agentProviders.length ? Math.min(agentProviders.length, 3) * 38 + Math.max(0, Math.min(agentProviders.length, 3) - 1) * 8 + (agentProviders.length > 3 ? 26 : 0) + 16 : 0
+  readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveFollowedAgentKey || !!selectedAgentKey
   readonly property var primaryAgent: agentCluster.primary || Island.agentSnapshot(codex)
   readonly property bool followingCodex: !!primaryAgent.sessionId || !!primaryAgent.threadId
   readonly property string codexLabel: strings.t("agent." + ((primaryAgent.phase) || "offline"))
-  readonly property string compactSessionLabel: agentCluster.total > 1
-    ? strings.t("agentsCompactLive").arg(Commons.I18n.formatNumber(agentCluster.total)).arg(codexLabel)
-    : strings.t("agentCompact").arg(primaryAgent.name || primaryAgent.providerLabel || strings.t("agents")).arg(codexLabel)
-  readonly property string compactAgentText: compactSessionLabel + (primaryAgent.quota.status === "available" && primaryAgent.quota.usedPercent !== null
-    ? " · " + strings.t("quotaWindow5h") + " " + strings.t("quotaUsed").arg(Commons.I18n.formatNumber(primaryAgent.quota.usedPercent)) : "")
+  readonly property string compactAgentIdentity: agentCluster.total > 1
+    ? strings.t("agentsCompactCount").arg(Commons.I18n.formatNumber(agentCluster.total))
+    : (primaryAgent.providerLabel || strings.t("agents")) + (primaryAgent.name ? " / " + primaryAgent.name : "")
+  readonly property string compactSessionLabel: compactAgentIdentity + " · " + codexLabel
+  readonly property var compactQuota: Island.compactCapacity(agentCluster.capacities, primaryAgent.provider)
+  readonly property string compactUsageText: compactQuota && (compactQuota.usedPercent !== null || compactQuota.remainingPercent !== null)
+    ? primaryAgent.providerLabel + " · " + (compactQuota.window === "weekly" ? strings.t("quotaWeekly") : compactQuota.window) + " " + strings.t(compactQuota.usedPercent !== null ? "quotaUsed" : "quotaRemaining").arg(Commons.I18n.formatNumber(compactQuota.usedPercent !== null ? compactQuota.usedPercent : compactQuota.remainingPercent)) : ""
+  readonly property string compactAgentText: compactSessionLabel + (compactUsageText ? " · " + compactUsageText : "") + (agentCluster.attentionCount ? " · " + strings.t("agentAttention").arg(agentCluster.attentionCount) : "")
   readonly property color phaseAccent: {
     if (!followingCodex) return mutedInk
     var phase = primaryAgent.phase || "offline"
@@ -400,8 +421,8 @@ Item {
   onAgentActivitySignatureChanged: noteActivity("agents")
   readonly property var clusterModel: Island.compactLayout({
     event: { active: opened }, notification: { active: transientNotificationActive },
-    music: { active: playing }, agents: {total: agentCluster.total, attentionCount: agentCluster.attentionCount}, agentIndicatorWidth: agentIndicatorWidth,
-    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentLabel.implicitWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
+    music: { active: playing }, agents: {total: agentCluster.total, attentionCount: agentCluster.attentionCount, hasSelection: !!effectiveFollowedAgentKey}, agentIndicatorWidth: agentIndicatorWidth,
+    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentMeasure.advanceWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
   })
@@ -579,6 +600,7 @@ Item {
     if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
     if (name !== "music" && name !== "agents" && name !== "timer") return false
     if (name === "timer" && !activityTimer.active) return false
+    if (name === "agents" && agentsPin.shown) { if (preview !== true) agentsPin.focusPanel(); return true }
     if (!expandedAny) captureOrigin(name)
     hoverPreview = preview === true
     expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false; panelOpen = !hoverPreview; noteActivity(name); return true
@@ -684,7 +706,9 @@ Item {
     function unpinCategory(name: string): string { return root.unpinCategory(name) ? "ok" : "invalid category" }
     function selectAgent(provider: string, session: string): string { return root.selectAgent(provider, session) ? "ok" : "invalid identity" }
     function agentList(): string { root.agentsView = "list"; return "ok" }
-    function followAgent(): string { root.selectedAgentKey = ""; root.agentsView = "list"; return "ok" }
+    function clearAgentInspection(): string { root.selectedAgentKey = ""; root.agentsView = "list"; return "ok" }
+    function followAgent(): string { root.followAutomatically(); return "ok" }
+    function followSession(provider: string, session: string): string { return root.followAgent(provider, session) ? "ok" : "invalid identity" }
     function ingestNotification(payloadJson: string): string { root.ingestNotification(payloadJson); return "ok" }
     function bell(): string { root.bell(); return "ok" }
     function overflow(): string { root.openOverflow(); return "ok" }
@@ -711,12 +735,12 @@ Item {
         displayChooserOpen: root.displayChooserOpen, activeTab: root.activeTab,
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
-        uiRevision: 32, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 34, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
-        agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
+        agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
         agentCount: root.agentCluster.total, agentAttentionCount: root.agentCluster.attentionCount,
-        compactSessionVisible: agentPill.visible, compactSessionText: root.compactSessionLabel,
+        compactSessionVisible: agentPill.visible, compactSessionText: root.compactSessionLabel, compactAgentText: root.compactAgentText, compactUsageText: root.compactUsageText,
         notification: root.notification, titleLines: 0, bodyLines: 0, eventTimerRunning: hideTimer.running,
         unreadCount: root.unreadCount, notificationCenterOpen: root.notificationCenterOpen, panelOpen: root.panelOpen,
         notificationItems: root.notificationQueue, urgentCount: root.urgentCount, notificationQuiet: root.notificationQuiet, transientKey: root.transientNotificationKey, transientTimerRunning: transientTimer.running, transientNotification: root.transientNotificationActive, overflowCount: root.clusterModel.overflow.length, agentsView: root.agentsView})
@@ -849,22 +873,19 @@ Item {
           kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactAgentText
           accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
           onClicked: {}
-          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
             AgentIcon { id: compactAgentIcon; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
-            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 26 - (attentionBadge.visible ? attentionBadge.width + 8 : 0)
-              Label { id: agentLabel; width: parent.width; text: root.compactAgentText; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
-              Label { visible: false; width: parent.width; text: root.primaryAgent.action || strings.t("actionUnreportedCompact"); color: root.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
-              Row { width: parent.width; spacing: 5
-                visible: false
-                Rectangle { width: 32; height: 3; radius: 1; color: "#2d2d2d"; anchors.verticalCenter: parent.verticalCenter
-                  visible: root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null
-                  Rectangle { width: parent.width * (root.primaryAgent.quota.usedPercent || 0) / 100; height: 3; color: root.accent; radius: 1 }
-                }
-                Label { width: parent.width - (parent.children[0].visible ? 37 : 0); font.pixelSize: 9; color: root.mutedInk; elide: Text.ElideRight; font.features: { "tnum": 1 }
-                  text: strings.t("quotaWindow5h") + ": " + (root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null ? strings.t("quotaUsed").arg(Commons.I18n.formatNumber(root.primaryAgent.quota.usedPercent)) : strings.t("quotaUnknown")) }
-              }
+            Row {
+              anchors.verticalCenter: parent.verticalCenter; spacing: 8
+              width: Math.max(0, parent.width - 26 - (attentionBadge.visible ? attentionBadge.width + 8 : 0))
+              TextMetrics { id: agentMeasure; font: agentLabel.font; text: root.compactSessionLabel + (root.compactUsageText ? " · " + root.compactUsageText : "") }
+              Label { id: agentLabel; width: Math.max(0, parent.width - agentState.width - (agentUsage.visible ? agentUsage.width + 8 : 0) - 8); text: root.compactAgentIdentity; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+              Label { id: agentState; text: root.codexLabel; font.pixelSize: 11; font.bold: true }
+              Label { id: agentUsage; visible: !!root.compactUsageText && parent.width > agentState.width + 110; width: Math.min(implicitWidth, Math.max(0, parent.width - agentState.width - 50)); text: root.compactUsageText; font.pixelSize: 11; elide: Text.ElideRight }
             }
             Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: "#c1c1c1"
+              opacity: visible ? 1 : 0
+              Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(160) : 0; easing.type: Easing.OutCubic } }
               Label { anchors.centerIn: parent; text: Commons.I18n.formatNumber(root.agentCluster.attentionCount); font.pixelSize: 11; font.bold: true; color: "#090909" }
             }
           }
@@ -1028,8 +1049,9 @@ Item {
 
         AgentView {
           id: agentsPanel
+          availableHeight: Math.max(220, Math.min(340, window.height - 150))
           hub: root
-          visible: root.contentView === "agents"
+          visible: root.contentView === "agents" && !agentsPin.shown
           width: parent.width
         }
 
@@ -1152,14 +1174,14 @@ Item {
     Accessible.onPressAction: clicked()
     Row {
       anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-      spacing: 6; visible: root.agentProviders.length > 0
+      spacing: 8; visible: pill.kind !== "agents" && root.agentProviders.length > 0
       Repeater {
         model: root.agentProviders.slice(0, 3)
-        delegate: Image {
+        delegate: AgentProviderIcon {
           required property string modelData
-          width: 18; height: 18; fillMode: Image.PreserveAspectFit
-          source: modelData === "codex" ? "agent-logos/codex.svg" : modelData === "antigravity" ? "agent-logos/agy.svg" : modelData === "opencode" ? "agent-logos/opencode.svg" : modelData === "claude" ? "agent-logos/claude.svg" : "agent-logos/agent.svg"
-          Accessible.role: Accessible.Graphic; Accessible.name: modelData
+          provider: modelData
+          agents: root.agentCluster.agents
+          motion: pill.kind !== "agents" && root.motionEnabled
         }
       }
       Label { visible: root.agentProviders.length > 3; width: 18; anchors.verticalCenter: parent.verticalCenter; text: "+" + (root.agentProviders.length - 3); font.pixelSize: 10 }

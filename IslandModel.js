@@ -9,8 +9,9 @@ function numberOrNull(value) {
 
 function phaseRank(phase) {
   if (phase === "waiting") return 5
-  if (phase === "working") return 4
-  if (phase === "error" || phase === "interrupted") return 3
+  if (phase === "error") return 4
+  if (phase === "working") return 3
+  if (phase === "interrupted") return 2.5
   if (phase === "ready") return 2
   if (phase === "inactive") return 1
   return 0
@@ -34,7 +35,7 @@ function agentSnapshot(input) {
   var phase = ["working", "waiting", "ready", "error", "interrupted", "inactive", "offline"].indexOf(row.phase) >= 0 ? row.phase : "offline"
   var sessionId = typeof row.sessionId === "string" ? row.sessionId : (typeof row.threadId === "string" ? row.threadId : "")
   var meta = row.metadata && typeof row.metadata === "object" && phase !== "offline" ? row.metadata : {}
-  var limits = Array.isArray(meta.limits) ? meta.limits.slice(0, 4).map(quotaInfo) : []
+  var limits = Array.isArray(meta.limits) ? meta.limits.slice(0, 16).map(quotaInfo) : []
   // Legacy telemetry keeps its explicit window too. Unspecified never means 5h.
   if (row.quota && phase !== "offline") limits.push(quotaInfo(row.quota))
   var fiveHour = limits.find(function(q) { return q.window === "5h" && q.status === "available" }) || { status: "unavailable", window: "5h" }
@@ -63,6 +64,10 @@ function displayText(value, limit) {
   return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, limit || 180) : ""
 }
 
+function observationTime(value) {
+  return typeof value === "string" && /T.*(Z|[+-]\d\d:\d\d)$/.test(value) && isFinite(Date.parse(value)) ? value.slice(0, 40) : ""
+}
+
 function quotaInfo(value) {
   // Hard requirement: never fabricate quota/rate-limit data.
   if (!value || typeof value !== "object") return { status: "unavailable" }
@@ -82,11 +87,54 @@ function quotaInfo(value) {
     remainingPercent: remaining === null ? null : clamp(Math.round(remaining), 0, 100),
     resetAt: resetAt,
     window: window, remainingAllowance: allowance,
-    source: source
+    source: source, observedAt: observationTime(value.observedAt)
   }
 }
 
-function consolidateAgents(snapshots, selectedKey) {
+// Capacity is shared by provider (one account per desktop). Select whole reports,
+// never merge values or use lifecycle/heartbeat timestamps as quota observations.
+function providerCapacity(rows, now) {
+  var groups = Object.create(null)
+  ;(rows || []).filter(function(r) { return r.phase !== "offline" }).forEach(function(row) {
+    var group = groups[row.provider] || (groups[row.provider] = {provider: row.provider, providerLabel: row.providerLabel, sessionCount: 0, reports: Object.create(null)})
+    group.sessionCount++
+    row.limits.forEach(function(q) {
+      var old = group.reports[q.window]
+      var time = q.observedAt ? Date.parse(q.observedAt) : -1
+      var oldTime = old && old.observedAt ? Date.parse(old.observedAt) : -1
+      var key = row.sessionId + "\0" + q.source + "\0" + JSON.stringify(q)
+      if (!old || time > oldTime || time === oldTime && key < old.selectionKey)
+        group.reports[q.window] = Object.assign({}, q, {selectionKey: key})
+    })
+  })
+  return Object.keys(groups).sort().map(function(provider) {
+    var group = groups[provider]
+    var windows = Object.keys(group.reports).sort(function(a, b) {
+      var rank = function(w) { return w === "5h" ? 0 : w === "weekly" ? 1 : w === "unknown" ? 3 : 2 }
+      return rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)
+    }).map(function(w) {
+      var q = Object.assign({}, group.reports[w])
+      delete q.selectionKey
+      q.status = q.resetAt && Date.parse(q.resetAt) <= now ? "awaiting" : "available"
+      return q
+    })
+    return {provider: provider, providerLabel: group.providerLabel, sessionCount: group.sessionCount, windows: windows}
+  })
+}
+
+function compactCapacity(capacities, provider) {
+  var group = (capacities || []).find(function(p) { return p.provider === provider })
+  return group ? group.windows.find(function(q) { return q.status === "available" && q.window !== "unknown" }) || null : null
+}
+
+function sessionLabel(row, rows) {
+  if (!row) return ""
+  var duplicate = row.name && (rows || []).filter(function(r) { return r.name === row.name }).length > 1
+  return (row.name || row.providerLabel) + (!row.name || duplicate ? " · " + displayText(row.sessionId.slice(-8), 8) : "")
+}
+
+function consolidateAgents(snapshots, selectedKey, now) {
+  now = typeof now === "number" ? now : Date.now()
   var all = [], keys = []
   for (var i = 0; i < Math.min((snapshots || []).length, 129); i++) {
     var clean = agentSnapshot(snapshots[i]), key = clean.provider + "\0" + clean.sessionId
@@ -113,6 +161,8 @@ function consolidateAgents(snapshots, selectedKey) {
     activeCount: active.length,
     attentionCount: attention.length,
     agents: rows,
+    allAgents: all,
+    capacities: providerCapacity(rows, now),
     disconnectedCount: all.length - rows.length,
     selected: selectedKey ? primary : null,
     primary: primary,
@@ -223,7 +273,7 @@ function clusterActivities(input) {
   var kinds = []
   if (state.notification && state.notification.active) kinds.push("notification")
   if (state.music && state.music.active) kinds.push("music")
-  if (state.agents && state.agents.total > 0) kinds.push("agents")
+  if (state.agents && (state.agents.total > 0 || state.agents.hasSelection)) kinds.push("agents")
   if (state.timer && state.timer.active) kinds.push("timer")
   kinds.sort(function(a, b) {
     function urgency(k) {
@@ -250,7 +300,7 @@ function compactLayout(input) {
   var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false}))
   var kind = state.event && state.event.active ? "event" : cluster.visible[0] || "clock"
   var desired = state.contentWidths || {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
-  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)) + (Number(state.agentIndicatorWidth) || 0))
+  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)) + (kind === "agents" ? 0 : (Number(state.agentIndicatorWidth) || 0)))
   var widths = {}, positions = {}
   widths[kind] = width; positions[kind] = 0
   return {visible: [kind], overflow: cluster.overflow, available: cluster.available,
@@ -265,7 +315,7 @@ function placedX(placement, surfaceWidth, contentWidth) {
 }
 
 function agentDetail(cluster, provider, sessionId) {
-  var rows = cluster && cluster.agents ? cluster.agents : []
+  var rows = cluster ? (cluster.allAgents || cluster.agents || []) : []
   for (var i = 0; i < rows.length; i++) {
     if (rows[i].provider === provider && rows[i].sessionId === sessionId) return rows[i]
   }
@@ -304,6 +354,9 @@ if (typeof module !== "undefined") {
     consolidateAgents: consolidateAgents,
     agentProviders: agentProviders,
     quotaInfo: quotaInfo,
+    providerCapacity: providerCapacity,
+    compactCapacity: compactCapacity,
+    sessionLabel: sessionLabel,
     notificationEvent: notificationEvent,
     groupNotifications: groupNotifications,
     clusterActivities: clusterActivities,

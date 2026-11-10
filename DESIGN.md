@@ -139,3 +139,31 @@ motion settings. This is implemented in revision 28 as a design preview; detaile
 - Don't show a music placeholder when no track exists.
 - Don't execute notification sender actions from the capsule preview.
 - Don't animate compositor surface geometry or reserve desktop space.
+
+
+## Agents — revision 34
+
+Keep activity and shared capacity on one grayscale glass surface. The compact
+reading order is state icon, session summary and state, provider/window capacity,
+then attention count. Reserve state and attention width before eliding names.
+Provider badges are omitted from this pill so only its primary activity animates.
+
+The overview has a header, provider capacity, then flat session rows. Capacity and
+sessions scroll independently within bounded regions; capacity has a quiet scroll
+track when windows exceed its viewport. Provider headings accept keyboard focus;
+arrow keys, Page Up/Down and Home/End scroll capacity. Exact local timestamps use
+a short date/time and timezone. Meters update immediately and indicate only their
+explicitly labelled reported percentage (used or remaining).
+
+Selecting a session inspects it. Following and panel pinning remain separate
+explicit actions. Detail shows identity, state/action, available metadata, a
+shared-capacity summary and an expandable observed timeline. Back restores the
+originating row. Session delegates retain identity across telemetry updates;
+ordering waits until pointer, scrolling and keyboard interaction leave the list.
+
+Pointer overview/detail navigation uses a 160ms OutCubic opacity entrance from an
+already visible value; rapid reversals retarget from the current opacity. Keyboard
+and accessible activation are immediate. Overview icons stay static. Working can
+animate only in the compact primary icon and inspected detail; waiting/error
+settle after one brief reveal. Hidden/reduced-motion surfaces stop their loops.
+The compositor window geometry and shaped input masks remain unchanged.

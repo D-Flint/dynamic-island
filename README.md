@@ -1,3 +1,23 @@
+Revision **34** implements the Agents live-work and shared-capacity redesign.
+The compact pill shows state, session summary, provider-labelled capacity and an
+independent attention count. Hover opens an overview with provider capacity above
+a bounded session list. Select a row to inspect it; **Follow this session** changes
+the compact follower, **Follow automatically** restores automatic selection, and
+**Pin panel** keeps the Agents panel open independently.
+
+Capacity appears once per provider, assuming one account per provider on this
+desktop. Reports use optional ISO-8601 `observedAt` timestamps from the actual quota
+observation; heartbeats do not refresh them. Each window selects one whole report.
+Expired readings say **Awaiting updated usage**, and legacy readings say **Report
+time unavailable**. No quotas are added, averaged, or reset to zero.
+
+Verification and the three implementation increments are documented in
+[AGENTS_REDESIGN.md](AGENTS_REDESIGN.md). Both appearances were reviewed with live
+telemetry and temporary, clearly labelled synthetic cases. See the
+[desktop evidence](review-assets/agents-redesign-verification.json) and
+[pointer navigation recording](review-assets/agents-redesign-navigation.mp4).
+The following older revision notes describe historical previews.
+
 Revision **26** fixes hover handoff: compact and expanded surfaces share their
 hover state, collapse rechecks pointer occupancy, and expansion keeps the original
 pill footprint under the pointer. Size settings from revision 25 are preserved.
@@ -160,8 +180,9 @@ does not notice the new integration. Existing pet plugins are preserved.
 
 Antigravity has no permission observer in this integration: it installs no
 PreToolUse hook and cannot separately indicate permission/question waits. Its
-hook-only snapshots expire after an hour without an event, so a crashed agent
-cannot remain Working indefinitely. OpenCode and Command Code send heartbeats
+hook-only working snapshots expire after an hour without an event. Finished,
+interrupted, error, and inactive snapshots expire after two minutes because the
+hooks cannot confirm that a conversation remains open. OpenCode and Command Code send heartbeats
 and include their owning process; stale or dead reporters show Unavailable,
 never a false Ready. Error/interruption survives a later OpenCode idle event.
 

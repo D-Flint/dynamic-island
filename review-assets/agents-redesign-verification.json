@@ -1,0 +1,60 @@
+{
+  "uiRevision": 34,
+  "live": {
+    "count": 1,
+    "capacities": [
+      {
+        "provider": "codex",
+        "providerLabel": "Codex",
+        "sessionCount": 1,
+        "windows": [
+          {
+            "status": "available",
+            "usedPercent": 25,
+            "remainingPercent": null,
+            "resetAt": "2026-11-10T20:54:15+00:00",
+            "window": "5h",
+            "remainingAllowance": "",
+            "source": "Codex session rate limits",
+            "observedAt": "2026-11-10T17:34:17.800000+00:00"
+          },
+          {
+            "status": "available",
+            "usedPercent": 69,
+            "remainingPercent": null,
+            "resetAt": "2026-11-13T00:57:23+00:00",
+            "window": "weekly",
+            "remainingAllowance": "",
+            "source": "Codex session rate limits",
+            "observedAt": "2026-11-10T17:34:17.800000+00:00"
+          }
+        ]
+      }
+    ]
+  },
+  "checks": [
+    "island: fixed compositor geometry across overview/detail",
+    "island: actual click-through to a lower-layer probe; pill input remains contained",
+    "notch: fixed compositor geometry across overview/detail",
+    "notch: actual click-through to a lower-layer probe; pill input remains contained",
+    "Synthetic: newest provider/window report selected intact, remaining-only legacy report and expired report remain honest",
+    "Inspection does not change explicit following",
+    "Missing inspected and followed identities are preserved independently",
+    "Reduced motion and 320px compact layout",
+    "Explicit panel pin/unpin is independent of following"
+  ],
+  "captures": [
+    "agents-redesign-live-island-overview.png",
+    "agents-redesign-live-island-detail.png",
+    "agents-redesign-live-island-compact.png",
+    "agents-redesign-live-notch-overview.png",
+    "agents-redesign-live-notch-detail.png",
+    "agents-redesign-live-notch-compact.png",
+    "agents-redesign-SYNTHETIC-overview.png",
+    "agents-redesign-SYNTHETIC-detail.png"
+  ],
+  "limitations": [
+    "Recording uses real compositor frames at 20fps with actual pointer navigation; rapid interruption, focus restoration and hidden loops are additionally covered by Qt tests."
+  ],
+  "recording": "agents-redesign-navigation.mp4"
+}

@@ -8,7 +8,7 @@ PanelWindow {
   required property var hub
   required property string category
   readonly property var settings: hub.panelSettings(category)
-  readonly property bool shown: false
+  readonly property bool shown: category === "agents" && hub.islandEnabled && settings.enabled === true
   readonly property color activityAccent: category === "music" ? "#909090" : "#cacaca"
   readonly property var targetScreen: {
     var screens = hub.connectedScreens
@@ -162,7 +162,7 @@ PanelWindow {
         id: body
         width: content.width; spacing: 12
         MusicView { hub: floating.hub; width: parent.width; visible: floating.category === "music" && !floating.displayMenu }
-        AgentView { id: agentView; hub: floating.hub; width: parent.width; visible: floating.category === "agents" && !floating.displayMenu }
+        AgentView { id: agentView; hub: floating.hub; pinnedPanel: true; availableHeight: Math.max(220, content.height); width: parent.width; visible: floating.category === "agents" && !floating.displayMenu }
         Column {
           width: parent.width; spacing: 8; visible: floating.displayMenu
           Caption { width: parent.width; text: floating.hub.tr("panelDisplay"); font.pixelSize: 15; font.bold: true }

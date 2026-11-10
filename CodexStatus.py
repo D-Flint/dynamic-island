@@ -37,6 +37,12 @@ class SessionFollower:
                         continue
                     window = {300: "5h", 10080: "weekly"}.get(minutes, "unknown") if type(minutes) in (int, float) else "unknown"
                     limit = {"window": window, "source": "Codex session rate limits", "usedPercent": used}
+                    try:
+                        observed = datetime.fromisoformat(event.get("timestamp", "").replace("Z", "+00:00"))
+                        if observed.tzinfo is not None:
+                            limit["observedAt"] = observed.astimezone(timezone.utc).isoformat()
+                    except (ValueError, TypeError, AttributeError, OverflowError):
+                        pass
                     reset = row.get("resets_at")
                     if type(reset) in (int, float) and math.isfinite(reset):
                         try:

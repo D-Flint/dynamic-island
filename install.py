@@ -22,7 +22,7 @@ except Exception:
 appearance = Path.home() / ".config/hypr/looknfeel.lua"
 backup = source / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
 backup.mkdir(parents=True)
-files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "agent-logos/codex.svg", "agent-logos/agy.svg", "agent-logos/opencode.svg", "agent-logos/claude.svg", "agent-logos/agent.svg", "DisplayModel.js", "IslandModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "CompactMediaTitle.qml", "AgentIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Osd.qml")
+files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "agent-logos/codex.svg", "agent-logos/agy.svg", "agent-logos/opencode.svg", "agent-logos/claude.svg", "agent-logos/agent.svg", "DisplayModel.js", "IslandModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "CompactMediaTitle.qml", "AgentIcon.qml", "AgentProviderIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Osd.qml")
 for name in files:
     target = plugin / name
     if target.exists():
@@ -77,7 +77,7 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 32:
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 34:
         for retry in range(10):
             try:
                 result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)

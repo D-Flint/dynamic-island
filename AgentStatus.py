@@ -17,6 +17,9 @@ PHASES = {"working", "waiting", "ready", "interrupted", "error", "inactive", "of
 LABELS = {"codex": "Codex", "opencode": "OpenCode", "commandcode": "Command Code",
           "antigravity": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI"}
 MAX_SESSIONS = 128
+# Antigravity hooks do not provide a heartbeat or reliable session-end event.
+# A finished turn alone cannot establish that its conversation is still open.
+ANTIGRAVITY_TERMINAL_TTL = 120
 
 
 def plain(value, limit=180):
@@ -45,7 +48,7 @@ def metadata(value):
         result["activity"] = value["activity"]
     limits = []
     rows = value.get("limits", [])
-    for row in rows[:4] if isinstance(rows, list) else []:
+    for row in rows[:16] if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
         source = plain(row.get("source"), 80)
@@ -60,6 +63,13 @@ def metadata(value):
             reset = datetime.fromisoformat(row.get("resetAt", "").replace("Z", "+00:00"))
             if reset.tzinfo is not None:
                 limit["resetAt"] = reset.astimezone(timezone.utc).isoformat()
+        except (ValueError, TypeError, AttributeError, OverflowError):
+            pass
+        # Optional ISO timestamp belongs to the quota observation, never publish().
+        try:
+            observed = datetime.fromisoformat(row.get("observedAt", "").replace("Z", "+00:00"))
+            if observed.tzinfo is not None:
+                limit["observedAt"] = observed.astimezone(timezone.utc).isoformat()
         except (ValueError, TypeError, AttributeError, OverflowError):
             pass
         if (limit["usedPercent"] is not None or limit["remainingPercent"] is not None
@@ -152,6 +162,8 @@ def normalize(record, now):
             dead = True
         except PermissionError:
             pass
+    if provider == "antigravity" and pid is None and phase in ("ready", "interrupted", "error", "inactive"):
+        ttl = min(ttl, ANTIGRAVITY_TERMINAL_TTL)
     disconnected = "process-exited" if dead else "expired" if now - updated > ttl else "reported" if phase == "offline" else ""
     if disconnected:
         phase = "offline"
@@ -189,8 +201,7 @@ class AgentFollower:
             self.codex = None
             phase = "offline"
         limits = metadata({"limits": self.codex.limits}).get("limits", []) if self.codex else []
-        limits = [row for row in limits if not row["resetAt"] or
-                  datetime.fromisoformat(row["resetAt"]).timestamp() > now]
+        # Keep reset evidence; the UI marks expired readings as awaiting update.
         return dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
                     phase=phase, title=title, changedAt=self.codex_changed,
                     metadata={"limits": limits} if limits else {},

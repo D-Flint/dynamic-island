@@ -72,6 +72,16 @@ class FollowerTests(unittest.TestCase):
         self.event("task_started")
         self.assertEqual(self.follower.poll(), "working")
 
+    def test_quota_time_is_the_log_event_time(self):
+        self.follower.apply({"timestamp": "2026-11-11T10:00:00Z", "type": "event_msg", "payload": {
+            "type": "token_count", "rate_limits": {"primary": {"used_percent": 42, "window_minutes": 300}}}})
+        self.assertEqual(self.follower.limits[0]["observedAt"], "2026-11-11T10:00:00+00:00")
+        self.follower.apply({"timestamp": "2026-11-11T11:00:00Z", "type": "event_msg", "payload": {"type": "task_started"}})
+        self.assertEqual(self.follower.limits[0]["observedAt"], "2026-11-11T10:00:00+00:00")
+        self.follower.apply({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
+            "primary": {"used_percent": 43, "window_minutes": 300}}}})
+        self.assertNotIn("observedAt", self.follower.limits[0])
+
     def test_rate_limits_update_and_reset_with_log_replacement(self):
         self.event("token_count", rate_limits={"primary": {"used_percent": 23, "window_minutes": 300, "resets_at": 2000000000},
                                                "secondary": {"used_percent": 75, "window_minutes": 10080}})
