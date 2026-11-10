@@ -171,6 +171,8 @@ Item {
   property string agentsView: "list"
   readonly property string effectiveAgentKey: selectedAgentKey || (codex.selectionMode === "manual" ? (codex.provider + "\0" + codex.sessionId) : "")
   readonly property var agentCluster: Island.consolidateAgents(agentSnapshots.length ? agentSnapshots : [codex], effectiveAgentKey)
+  readonly property var agentProviders: Island.agentProviders(agentCluster.agents)
+  readonly property int agentIndicatorWidth: agentProviders.length ? Math.min(agentProviders.length, 3) * 18 + Math.max(0, Math.min(agentProviders.length, 3) - 1) * 6 + (agentProviders.length > 3 ? 24 : 0) + 16 : 0
   readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveAgentKey
   readonly property var primaryAgent: agentCluster.primary || Island.agentSnapshot(codex)
   readonly property bool followingCodex: !!primaryAgent.sessionId || !!primaryAgent.threadId
@@ -396,7 +398,7 @@ Item {
   onAgentActivitySignatureChanged: noteActivity("agents")
   readonly property var clusterModel: Island.compactLayout({
     event: { active: opened }, notification: { active: transientNotificationActive },
-    music: { active: playing }, agents: {total: agentCluster.activeCount + agentCluster.attentionCount, attentionCount: agentCluster.attentionCount},
+    music: { active: playing }, agents: {total: agentCluster.activeCount + agentCluster.attentionCount, attentionCount: agentCluster.attentionCount}, agentIndicatorWidth: agentIndicatorWidth,
     timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentLabel.implicitWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
@@ -775,7 +777,7 @@ Item {
           participating: root.clusterKinds.indexOf("clock") >= 0
           accentColor: root.mutedInk
           onClicked: IpcRegistry.call("omarchy.clock", "toggle", [])
-          Label { id: clockCompactText; anchors.centerIn: parent; width: parent.width - 24; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
+          Label { id: clockCompactText; anchors.left: parent.left; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 24 - root.agentIndicatorWidth); horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
           MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton; cursorShape: Qt.PointingHandCursor; z: 1
             onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
         }
@@ -786,7 +788,7 @@ Item {
           accessibleName: root.message
           onClicked: {}
           Row {
-            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             Label { width: 20; anchors.verticalCenter: parent.verticalCenter; text: root.icon; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 14 }
             ProgressBar { width: Math.max(0, parent.width - 78); anchors.verticalCenter: parent.verticalCenter; visible: root.progress >= 0; value: root.progress; accentColor: root.ink }
             Label { width: root.progress >= 0 ? 42 : Math.max(0, parent.width - 28); anchors.verticalCenter: parent.verticalCenter; text: root.message; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; font.pixelSize: 11 }
@@ -799,7 +801,7 @@ Item {
           kind: "notification"; accessibleName: root.transientNotificationSummary
           accentColor: root.notificationColor(root.transientNotificationPriority)
           onClicked: {}
-          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             Label { id: notificationBell; anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: root.ink
               SequentialAnimation on rotation { running: root.motionEnabled && root.transientNotificationActive; loops: 1; NumberAnimation { to: -12; duration: 80 } NumberAnimation { to: 12; duration: 140 } NumberAnimation { to: 0; duration: 100 } }
             }
@@ -816,7 +818,7 @@ Item {
           kind: "music"; accessibleName: strings.t("music") + ": " + (root.player ? root.player.trackTitle : "")
           accentColor: "#909090"
           onClicked: {}
-          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             Rectangle { width: Math.min(18, parent.height - 4); height: width; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: "#1c1c1c"; clip: true
               Image { anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
               Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
@@ -845,7 +847,7 @@ Item {
           kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactSessionLabel
           accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
           onClicked: {}
-          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             AgentIcon { id: compactAgentIcon; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
             Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 26 - (attentionBadge.visible ? attentionBadge.width + 8 : 0)
               Label { id: agentLabel; width: parent.width; text: root.compactSessionLabel; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
@@ -872,7 +874,7 @@ Item {
           kind: "timer"; accessibleName: strings.t("timerRemaining").arg(activityTimer.displayTime)
           accentColor: "#c1c1c1"
           onClicked: {}
-          TimerCompact { hub: root; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 }
+          TimerCompact { hub: root; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth }
         }
 
         CompactPill {
@@ -1146,6 +1148,20 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: accessibleName
     Accessible.description: strings.t("reorderHelp")
     Accessible.onPressAction: clicked()
+    Row {
+      anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+      spacing: 6; visible: root.agentProviders.length > 0
+      Repeater {
+        model: root.agentProviders.slice(0, 3)
+        delegate: Image {
+          required property string modelData
+          width: 18; height: 18; fillMode: Image.PreserveAspectFit
+          source: modelData === "codex" ? "agent-logos/codex.svg" : modelData === "antigravity" ? "agent-logos/agy.svg" : modelData === "opencode" ? "agent-logos/opencode.svg" : modelData === "claude" ? "agent-logos/claude.svg" : "agent-logos/agent.svg"
+          Accessible.role: Accessible.Graphic; Accessible.name: modelData
+        }
+      }
+      Label { visible: root.agentProviders.length > 3; width: 18; anchors.verticalCenter: parent.verticalCenter; text: "+" + (root.agentProviders.length - 3); font.pixelSize: 10 }
+    }
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
     Keys.onLeftPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.moveCategory(kind, -1); else event.accepted = false }

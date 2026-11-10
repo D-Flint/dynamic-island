@@ -20,6 +20,15 @@ function needsAttention(phase) {
   return phase === "waiting" || phase === "error"
 }
 
+function agentProviders(rows) {
+  var providers = []
+  ;(rows || []).forEach(function(row) {
+    if (row && row.phase !== "offline" && row.provider && providers.indexOf(row.provider) < 0)
+      providers.push(row.provider)
+  })
+  return providers.sort()
+}
+
 function agentSnapshot(input) {
   var row = input && typeof input === "object" ? input : {}
   var phase = ["working", "waiting", "ready", "error", "interrupted", "inactive", "offline"].indexOf(row.phase) >= 0 ? row.phase : "offline"
@@ -241,7 +250,7 @@ function compactLayout(input) {
   var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false}))
   var kind = state.event && state.event.active ? "event" : cluster.visible[0] || "clock"
   var desired = state.contentWidths || {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
-  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)))
+  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)) + (Number(state.agentIndicatorWidth) || 0))
   var widths = {}, positions = {}
   widths[kind] = width; positions[kind] = 0
   return {visible: [kind], overflow: cluster.overflow, available: cluster.available,
@@ -293,6 +302,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     agentSnapshot: agentSnapshot,
     consolidateAgents: consolidateAgents,
+    agentProviders: agentProviders,
     quotaInfo: quotaInfo,
     notificationEvent: notificationEvent,
     groupNotifications: groupNotifications,
