@@ -7,7 +7,7 @@ Column {
   id: view
   required property var hub
   spacing: 6
-  property color accent: "#FB7185"
+  property color accent: "#909090"
   readonly property bool timedLyrics: !!hub.player && hub.player.positionSupported && hub.lyricStatus === "ready" && hub.lyricLines.length > 0
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
@@ -17,7 +17,7 @@ Column {
     width: parent.width; spacing: 18
     Rectangle {
       width: Math.min(120, view.width * 0.34); height: width; radius: 16
-      color: "#1B1C23"; clip: true
+      color: "#1c1c1c"; clip: true
       Image {
         id: art
         anchors.fill: parent
@@ -45,7 +45,7 @@ Column {
       Accessible.onDecreaseAction: if (enabled) view.hub.player.seek(-5)
       Keys.onLeftPressed: view.hub.player.seek(-5)
       Keys.onRightPressed: view.hub.player.seek(5)
-      Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2C2D35"
+      Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2d2d2d"
         Rectangle { width: parent.width * (view.hub.hasMediaProgress ? Math.max(0, Math.min(1, view.hub.mediaPosition / view.hub.mediaLength)) : 0); height: parent.height; radius: 3; color: view.accent }
       }
       Rectangle { anchors.fill: parent; radius: 5; color: "transparent"; border.width: parent.activeFocus ? 1 : 0; border.color: view.accent }

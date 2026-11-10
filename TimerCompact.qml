@@ -5,9 +5,9 @@ Row {
   id: view
   required property var hub
   readonly property var timer: hub.timerState
-  spacing: 6
-  Text { text: "󱎫"; textFormat: Text.PlainText; font.family: Style.font.family; font.pixelSize: 14; color: "#FBBF24"; anchors.verticalCenter: parent.verticalCenter }
-  Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 52; spacing: 1
+  spacing: 8
+  Text { text: "󱎫"; textFormat: Text.PlainText; font.family: Style.font.family; font.pixelSize: 14; color: "#c1c1c1"; anchors.verticalCenter: parent.verticalCenter }
+  Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 50; spacing: 1
     Text { width: parent.width; text: view.timer.displayTime; textFormat: Text.PlainText; color: view.hub.ink; font.family: Style.font.family; font.pixelSize: 11; font.weight: Font.DemiBold; font.features: {"tnum": 1} }
     Text { visible: false; width: parent.width; text: view.timer.paused ? view.hub.tr("timerPaused") : view.timer.label || view.hub.tr("timerEndsAt").arg(view.timer.endTime); textFormat: Text.PlainText; font.family: Style.font.family; color: view.hub.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
   }

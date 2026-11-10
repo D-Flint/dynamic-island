@@ -69,7 +69,11 @@ Graphite glass belongs to the desktop surface; bright text carries the informati
 
 ## Colors
 
-Cool graphite supports pale text. The shell's live theme accent is inherited through Commons.Color.accent and reserved for activity, event icons, progress and transport focus. Muted ink supports readable secondary copy; quiet ink is used only for small attribution. QML stores translucent colors in ARGB notation; frontmatter converts these to CSS rgba without changing their meaning.
+**Current palette direction:** Use only shades of black, white and gray throughout
+the island, including its glass background, text, icons, activity indicators,
+progress and focus states. Do not inherit a colored theme accent. Use contrast,
+opacity and shape to distinguish states while keeping text and controls legible.
+This direction supersedes the colored accent and cool-tinted values above; it is implemented in revision 28 as a design preview; detailed verification is deferred.
 
 ## Typography
 
@@ -77,13 +81,29 @@ Use the shell's configured Style.font.family throughout. Headline, title and bod
 
 ## Layout
 
-Expanded width is capped at 380px and shrinks to screen width minus 32px. The header reserves independent clock space. Body starts at 54px with 20px horizontal insets; height follows visible content. Idle state contains session information and utility actions; media appears only when a real track exists. Notification actions share the available width equally.
+**Current compact-pill direction:** Each compact pill follows the configured bar
+height, staying within its reserved space so it does not overlap windows. Its width
+adapts to the length of its content, with 12px of horizontal padding on each
+side. Leave 8px between adjacent elements, including icons, buttons and text.
+This replaces the fixed Music and Agents widths in the revision 25 preview;
+these design decisions are implemented in revision 28 as a design preview.
 
-Compact height follows the shell bar, including its 24px configuration. The clock remains centered, media uses the left region and the harness name plus session status uses the right, including Ready while music plays. Transparent margins remain click-through.
+**Expansion interaction:** Expand the island only as a hover preview. Clicking
+the island does not expand it, and volume or brightness adjustments do not
+trigger expansion. This supersedes the click-to-open behavior in the earlier
+preview and is implemented in revision 28 as a design preview.
+
+**Current expanded-panel direction:** When opened as a hover preview, the island
+sizes itself to fit its visible content, with 12px of padding on every side
+inside the border. This supersedes the older fixed width and 20px inset guidance;
+it is implemented in revision 28 with screen and usability limits. Media appears only when a real
+track exists, and notification actions share the available width equally.
+
+In the older capsule layout, the clock remains centered, media uses the left region and the harness name plus session status uses the right, including Ready while music plays. Transparent margins remain click-through.
 
 ## Elevation & Depth
 
-A restrained one-pixel rim and compositor-scoped blur define the glass shell. Tonal shading supplies depth without a separate shadow. The Wayland surface retains a fixed maximum geometry during all content transitions.
+Both compact and expanded states use a glassy background. A restrained one-pixel rim and compositor-scoped blur define the glass shell. Tonal shading supplies depth without a separate shadow. The Wayland surface retains a fixed maximum geometry during all content transitions.
 
 ## Shapes
 
@@ -105,6 +125,11 @@ focused options kept visible. Choosing an option collapses the capsule on its
 destination display. Events pause expiry while Configuration is open.
 
 Expansion takes 260ms and collapse 200ms with OutCubic easing. Content fades with shorter exits. The three-line activity mark animates only during actual work or playback, with all timing routed through Style.duration for reduced motion. Lyrics retain the existing bounded scrolling behavior.
+
+Icons should use subtle animation to acknowledge a click or indicate a relevant
+event, such as feedback on the media pause button or a notification bell when a
+notification arrives. Keep the motion brief and restrained, and respect reduced
+motion settings. This is implemented in revision 28 as a design preview; detailed verification is deferred.
 
 ## Do's and Don'ts
 

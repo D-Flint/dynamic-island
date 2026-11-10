@@ -5,7 +5,7 @@ Column {
   id: view
   required property var hub
   readonly property var timer: hub.timerState
-  readonly property color accent: "#FBBF24"
+  readonly property color accent: "#c1c1c1"
   width: 388; spacing: 18
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
@@ -32,7 +32,7 @@ Column {
       color: view.timer.paused ? view.accent : view.hub.mutedInk
     }
     Rectangle {
-      width: parent.width; height: 4; radius: 2; color: "#2C2D35"
+      width: parent.width; height: 4; radius: 2; color: "#2d2d2d"
       Rectangle { width: parent.width * view.timer.fraction; height: 4; radius: 2; color: view.accent }
     }
     Item { width: 1; height: 4 }
@@ -64,7 +64,7 @@ Column {
     Row { width: parent.width; spacing: 8
       IslandButton { hub: view.hub; width: 40; height: 40; text: "−"; accessibleName: view.hub.tr("timerLess"); enabled: view.timer.ready && view.timer.minutes > 1; onClicked: view.timer.setMinutes(view.timer.minutes - 1) }
       Rectangle {
-        width: parent.width - 96; height: 40; radius: 10; color: "#1B1C23"
+        width: parent.width - 96; height: 40; radius: 10; color: "#1c1c1c"
         border.width: minuteInput.activeFocus ? 1 : 0; border.color: view.accent
         TextInput {
           id: minuteInput
@@ -72,7 +72,7 @@ Column {
           text: String(view.timer.minutes); color: view.hub.ink
           font.family: Style.font.family; font.pixelSize: 16; font.features: {"tnum": 1}
           horizontalAlignment: TextInput.AlignHCenter; verticalAlignment: TextInput.AlignVCenter
-          selectionColor: view.accent; selectedTextColor: "#08090B"
+          selectionColor: view.accent; selectedTextColor: "#090909"
           validator: IntValidator { bottom: 1; top: 1440 }
           activeFocusOnTab: true; selectByMouse: true; enabled: view.timer.ready
           Accessible.name: view.hub.tr("timerCustomMinutes")
@@ -85,14 +85,14 @@ Column {
     }
     Caption { text: view.hub.tr("timerLabel"); color: view.hub.mutedInk }
     Rectangle {
-      width: parent.width; height: 40; radius: 10; color: "#1B1C23"
+      width: parent.width; height: 40; radius: 10; color: "#1c1c1c"
       border.width: labelInput.activeFocus ? 1 : 0; border.color: view.accent
       Caption { x: 12; anchors.verticalCenter: parent.verticalCenter; visible: !labelInput.text && !labelInput.activeFocus; text: view.hub.tr("timerLabelPlaceholder"); color: view.hub.mutedInk }
       TextInput {
         id: labelInput
         anchors.fill: parent; anchors.margins: 12; text: view.timer.label
         color: view.hub.ink; font.family: Style.font.family; font.pixelSize: 12
-        selectionColor: view.accent; selectedTextColor: "#08090B"
+        selectionColor: view.accent; selectedTextColor: "#090909"
         maximumLength: 60; clip: true; activeFocusOnTab: true; selectByMouse: true; enabled: view.timer.ready
         Accessible.name: view.hub.tr("timerLabel")
         onActiveFocusChanged: if (activeFocus) view.hub.revealFocus(this)

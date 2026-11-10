@@ -44,7 +44,7 @@ Column {
         required property var modelData
         objectName: "agentRow-" + modelData.sessionId
         width: view.width; height: 62; radius: 10
-        color: pointer.containsMouse ? "#1B1C23" : "transparent"
+        color: pointer.containsMouse ? "#1c1c1c" : "transparent"
         border.width: activeFocus ? 1 : 0; border.color: view.hub.ink
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
@@ -78,10 +78,10 @@ Column {
       AgentIcon { width: 34; height: 34; phase: view.detail ? view.detail.phase : "offline"; activity: view.detail ? view.detail.activity : ""; motion: view.hub.motionEnabled }
       Column { width: parent.width - 46; spacing: 3
         Caption { width: parent.width; text: view.detail ? (view.detail.name || view.detail.providerLabel) : ""; font.pixelSize: 19; font.bold: true }
-        Caption { objectName: "agentPhase"; width: parent.width; text: view.phaseText(view.detail); color: view.detail && view.detail.attention ? "#FBBF24" : view.hub.mutedInk }
+        Caption { objectName: "agentPhase"; width: parent.width; text: view.phaseText(view.detail); color: view.detail && view.detail.attention ? "#c1c1c1" : view.hub.mutedInk }
       }
     }
-    Caption { objectName: "agentDisconnected"; width: parent.width; visible: !!view.detail && view.detail.phase === "offline"; text: view.hub.tr(view.detail && view.detail.missing ? "agentMissing" : "agentDisconnected"); color: "#FBBF24" }
+    Caption { objectName: "agentDisconnected"; width: parent.width; visible: !!view.detail && view.detail.phase === "offline"; text: view.hub.tr(view.detail && view.detail.missing ? "agentMissing" : "agentDisconnected"); color: "#c1c1c1" }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.title; text: view.detail ? view.detail.title : ""; color: view.hub.mutedInk }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.model; text: view.hub.tr("agentModel").arg(view.detail ? view.detail.model : "") }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.project; text: view.hub.tr("agentProject").arg(view.detail ? view.detail.project : "") }
@@ -90,9 +90,9 @@ Column {
       Caption { objectName: "agentAction"; width: parent.width; text: view.detail && view.detail.action ? view.detail.action : view.hub.tr("actionUnreported"); color: view.hub.mutedInk }
       Caption { width: parent.width; visible: !!view.detail && !!view.detail.tool; text: view.hub.tr("agentTool").arg(view.detail ? view.detail.tool : ""); color: view.hub.mutedInk }
       Caption { width: parent.width; visible: !!view.detail && !!view.detail.context; text: view.detail ? view.detail.context : ""; color: view.hub.mutedInk }
-      Caption { width: parent.width; visible: !!view.detail && view.detail.phase === "waiting"; text: view.hub.tr("respondInAgent"); color: "#FBBF24" }
+      Caption { width: parent.width; visible: !!view.detail && view.detail.phase === "waiting"; text: view.hub.tr("respondInAgent"); color: "#c1c1c1" }
     }
-    Rectangle { width: parent.width; height: 1; color: "#22d8dfef" }
+    Rectangle { width: parent.width; height: 1; color: "#22dfdfdf" }
     Column { width: parent.width; spacing: 7
       Caption { width: parent.width; text: view.hub.tr("providerLimits"); font.bold: true }
       Caption { objectName: "fiveHourUnavailable"; width: parent.width; visible: !view.detail || view.detail.quota.status !== "available"; text: view.hub.tr("quotaWindow5h") + ": " + view.hub.tr("quotaUnavailable"); color: view.hub.mutedInk }
@@ -109,7 +109,7 @@ Column {
       }
       Caption { width: parent.width; visible: !view.detail || !view.detail.limits.some(function(q) { return q.window !== "5h" }); text: view.hub.tr("otherLimitsUnavailable"); color: view.hub.mutedInk; font.pixelSize: 11 }
     }
-    Rectangle { width: parent.width; height: 1; color: "#22d8dfef" }
+    Rectangle { width: parent.width; height: 1; color: "#22dfdfdf" }
     Column { width: parent.width; spacing: 6
       Caption { width: parent.width; text: view.hub.tr("observedTimeline"); font.bold: true }
       Caption { width: parent.width; visible: !view.detail || !view.detail.timeline.length; text: view.hub.tr("timelineUnavailable"); color: view.hub.mutedInk }

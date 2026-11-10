@@ -6,7 +6,7 @@ Item {
   property string phase: "offline"
   property string activity: ""
   property bool motion: true
-  readonly property color tint: phase === "waiting" ? "#FBBF24" : phase === "error" || phase === "interrupted" ? "#ff7b72" : phase === "working" || phase === "ready" ? "#6EE7B7" : "#A1A1AA"
+  readonly property color tint: phase === "waiting" ? "#c1c1c1" : phase === "error" || phase === "interrupted" ? "#969696" : phase === "working" || phase === "ready" ? "#cacaca" : "#a2a2a2"
   readonly property bool rotating: visible && motion && phase === "working" && activity === "executing"
   readonly property bool breathing: visible && motion && (phase === "waiting" || phase === "working" && activity === "thinking")
   implicitWidth: 28; implicitHeight: 28

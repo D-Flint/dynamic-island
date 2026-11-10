@@ -14,7 +14,7 @@ Rectangle {
   implicitWidth: Math.max(34, caption.implicitWidth + 22)
   implicitHeight: 32
   radius: 10
-  color: primary ? accent : pointer.containsMouse ? "#1B1C23" : selected ? "#25262E" : "transparent"
+  color: primary ? accent : pointer.containsMouse ? "#1c1c1c" : selected ? "#262626" : "transparent"
   border.width: activeFocus || selected ? 1 : 0
   border.color: activeFocus ? hub.ink : accent
   opacity: enabled ? 1 : 0.35
@@ -36,7 +36,9 @@ Rectangle {
     font.family: Style.font.family
     font.pixelSize: 12
     font.bold: button.primary || button.selected
-    color: button.primary ? "#08090B" : button.hub.ink
+    color: button.primary ? "#090909" : button.hub.ink
+    scale: pointer.pressed && button.hub.motionEnabled ? 0.88 : 1
+    Behavior on scale { NumberAnimation { duration: button.hub.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } }
     elide: Text.ElideRight
   }
   MouseArea {

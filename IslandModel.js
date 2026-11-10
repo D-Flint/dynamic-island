@@ -240,8 +240,8 @@ function compactLayout(input) {
   var budget = clamp(numberOrNull(state.availableWidth) || 700, 140, 700)
   var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false}))
   var kind = cluster.visible[0] || "clock"
-  var desired = {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
-  var width = Math.min(budget, desired[kind])
+  var desired = state.contentWidths || {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
+  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || 44))
   var widths = {}, positions = {}
   widths[kind] = width; positions[kind] = 0
   return {visible: [kind], overflow: cluster.overflow, available: cluster.available,

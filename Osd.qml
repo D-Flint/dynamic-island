@@ -65,17 +65,17 @@ Item {
   }
 
   // ---- Theme ----
-  readonly property color accent: "#6EE7B7"
-  readonly property color success: "#7ee787"
-  readonly property color warning: "#f2cc60"
-  readonly property color danger: "#ff7b72"
-  readonly property color ink: "#f3f6fb"
-  readonly property color mutedInk: "#A1A1AA"
-  readonly property color quietInk: "#A1A1AA"
-  readonly property color hairline: "#22d8dfef"
-  readonly property color surfaceTop: "#f508090B"
-  readonly property color surfaceBottom: "#f5101114"
-  readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#8cb4ff")
+  readonly property color accent: "#cacaca"
+  readonly property color success: "#cacaca"
+  readonly property color warning: "#cccccc"
+  readonly property color danger: "#969696"
+  readonly property color ink: "#f6f6f6"
+  readonly property color mutedInk: "#a2a2a2"
+  readonly property color quietInk: "#a2a2a2"
+  readonly property color hairline: "#22dfdfdf"
+  readonly property color surfaceTop: "#dc090909"
+  readonly property color surfaceBottom: "#c9101010"
+  readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#b1b1b1")
 
   // ---- Media ----
   readonly property var players: Mpris.players.values
@@ -358,7 +358,7 @@ Item {
   readonly property bool expandedAny: opened || panelOpen || hoverPreview || displayChooserOpen || notificationCenterOpen
   readonly property var battery: UPower.displayDevice
   readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
-  readonly property int inset: 16
+  readonly property int inset: 12
 
   property string placement: "center"
   property string preferredCategory: "auto"
@@ -397,10 +397,11 @@ Item {
   readonly property var clusterModel: Island.compactLayout({
     notification: { active: transientNotificationActive },
     music: { active: playing }, agents: {total: agentCluster.activeCount + agentCluster.attentionCount, attentionCount: agentCluster.attentionCount},
-    timer: { active: activityTimer.active }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
+    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentLabel.implicitWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
   })
+  TextMetrics { id: timerMeasure; font.family: Style.font.family; font.pixelSize: 11; font.weight: Font.DemiBold; text: activityTimer.displayTime }
   readonly property var clusterKinds: clusterModel.visible
   readonly property bool showBell: true
   function moveCategory(kind, delta) {
@@ -555,7 +556,7 @@ Item {
       notificationKey = String(p.key || "").slice(0, 120)
       progress = s.hasProgress ? s.value / s.maxValue : -1
       duration = notification ? Math.max(s.duration, Math.min(16000, 6000 + (message + " " + detail).split(/\s+/).length * 240)) : s.duration
-      hideTimer.stop(); eventRemaining = duration; if (!expandedAny) captureOrigin(clusterKinds[0] || "clock"); opened = true
+      hideTimer.stop(); eventRemaining = duration
       if (notification) ingestNotification({ key: notificationKey, app: appName, summary: message, detail: detail, urgency: 1, ts: Date.now() / 1000 })
       resumeEvent()
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
@@ -609,6 +610,7 @@ Item {
       if (root.expandedAny || !root.clusterHovered || !root.islandEnabled) return
       var category = root.hoverCategory
       if (category === "clock") return
+      if (category === "notification") { root.captureOrigin("notification"); root.hoverPreview = true; root.notificationCenterOpen = true; return }
       if (category !== "music" && category !== "agents" && category !== "timer") return
       // A hover preview never focuses a separately pinned window.
       if (root.panelSettings(category).enabled === true) return
@@ -702,7 +704,7 @@ Item {
         displayChooserOpen: root.displayChooserOpen, activeTab: root.activeTab,
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
-        uiRevision: 27, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 29, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
@@ -769,7 +771,7 @@ Item {
           participating: root.clusterKinds.indexOf("clock") >= 0
           accentColor: root.mutedInk
           onClicked: IpcRegistry.call("omarchy.clock", "toggle", [])
-          Label { id: clockCompactText; anchors.centerIn: parent; width: parent.width - 16; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
+          Label { id: clockCompactText; anchors.centerIn: parent; width: parent.width - 24; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
           MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton; cursorShape: Qt.PointingHandCursor; z: 1
             onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
         }
@@ -779,9 +781,11 @@ Item {
           participating: root.clusterKinds.indexOf("notification") >= 0
           kind: "notification"; accessibleName: root.transientNotificationSummary
           accentColor: root.notificationColor(root.transientNotificationPriority)
-          onClicked: root.openCategory("notifications")
-          Row { anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
-            Label { anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: parent.parent.accentColor }
+          onClicked: {}
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+            Label { id: notificationBell; anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: root.ink
+              SequentialAnimation on rotation { running: root.motionEnabled && root.transientNotificationActive; loops: 1; NumberAnimation { to: -12; duration: 80 } NumberAnimation { to: 12; duration: 140 } NumberAnimation { to: 0; duration: 100 } }
+            }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 24
               Label { visible: false; width: parent.width; text: root.transientNotificationApp || strings.t("notification"); font.pixelSize: 10; color: root.quietInk; elide: Text.ElideRight }
               Label { id: notifText; width: parent.width; text: root.transientNotificationSummary; font.pixelSize: 12; elide: Text.ElideRight }
@@ -793,18 +797,18 @@ Item {
           id: musicPill
           participating: root.clusterKinds.indexOf("music") >= 0
           kind: "music"; accessibleName: strings.t("music") + ": " + (root.player ? root.player.trackTitle : "")
-          accentColor: "#FB7185"
-          onClicked: root.openCategory("music")
-          Row { anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
-            Rectangle { width: Math.min(18, parent.height - 4); height: width; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: "#1B1C23"; clip: true
+          accentColor: "#909090"
+          onClicked: {}
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+            Rectangle { width: Math.min(18, parent.height - 4); height: width; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: "#1c1c1c"; clip: true
               Image { anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
               Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
             }
-            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 50; spacing: 2
+            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 54; spacing: 2
               Label { id: musicTitle; width: parent.width; text: root.hasMedia ? root.player.trackTitle : ""; font.pixelSize: 12; elide: Text.ElideRight }
               Label { width: parent.width; visible: false; text: root.hasMedia ? (root.player.trackArtist || "") : ""; font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight }
-              Rectangle { width: parent.width; height: 2; radius: 1; color: "#2C2D35"; visible: false
-                Rectangle { width: parent.width * Math.max(0, Math.min(1, root.mediaPosition / root.mediaLength)); height: 2; radius: 1; color: "#FB7185" }
+              Rectangle { width: parent.width; height: 2; radius: 1; color: "#2d2d2d"; visible: false
+                Rectangle { width: parent.width * Math.max(0, Math.min(1, root.mediaPosition / root.mediaLength)); height: 2; radius: 1; color: "#909090" }
               }
             }
             Control { width: 20; height: 20; radius: 7; anchors.verticalCenter: parent.verticalCenter; text: root.playing ? "󰏤" : "󰐊"; accessibleName: strings.t(root.playing ? "pause" : "play"); enabled: !!root.player && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
@@ -816,15 +820,15 @@ Item {
           participating: root.clusterKinds.indexOf("agents") >= 0
           kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactSessionLabel
           accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
-          onClicked: root.openCategory("agents")
-          Row { anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 7
+          onClicked: {}
+          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
             AgentIcon { id: compactAgentIcon; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
-            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 25 - (attentionBadge.visible ? attentionBadge.width + 7 : 0)
+            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 26 - (attentionBadge.visible ? attentionBadge.width + 8 : 0)
               Label { id: agentLabel; width: parent.width; text: root.compactSessionLabel; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
               Label { visible: false; width: parent.width; text: root.primaryAgent.action || strings.t("actionUnreportedCompact"); color: root.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
               Row { width: parent.width; spacing: 5
                 visible: false
-                Rectangle { width: 32; height: 3; radius: 1; color: "#2C2D35"; anchors.verticalCenter: parent.verticalCenter
+                Rectangle { width: 32; height: 3; radius: 1; color: "#2d2d2d"; anchors.verticalCenter: parent.verticalCenter
                   visible: root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null
                   Rectangle { width: parent.width * (root.primaryAgent.quota.usedPercent || 0) / 100; height: 3; color: root.accent; radius: 1 }
                 }
@@ -832,8 +836,8 @@ Item {
                   text: strings.t("quotaWindow5h") + ": " + (root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null ? strings.t("quotaUsed").arg(Commons.I18n.formatNumber(root.primaryAgent.quota.usedPercent)) : strings.t("quotaUnknown")) }
               }
             }
-            Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: "#FBBF24"
-              Label { anchors.centerIn: parent; text: Commons.I18n.formatNumber(root.agentCluster.attentionCount); font.pixelSize: 11; font.bold: true; color: "#08090B" }
+            Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: "#c1c1c1"
+              Label { anchors.centerIn: parent; text: Commons.I18n.formatNumber(root.agentCluster.attentionCount); font.pixelSize: 11; font.bold: true; color: "#090909" }
             }
           }
         }
@@ -842,9 +846,9 @@ Item {
           id: timerPill
           participating: root.clusterKinds.indexOf("timer") >= 0
           kind: "timer"; accessibleName: strings.t("timerRemaining").arg(activityTimer.displayTime)
-          accentColor: "#FBBF24"
-          onClicked: root.openCategory("timer")
-          TimerCompact { hub: root; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10 }
+          accentColor: "#c1c1c1"
+          onClicked: {}
+          TimerCompact { hub: root; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 }
         }
 
         CompactPill {
@@ -876,12 +880,11 @@ Item {
         Math.max(root.openingX + root.openingWidth - expandedWidth,
           Math.min(root.openingX, Island.placedX(root.placement, window.width, expandedWidth))))) :
         Island.placedX(root.placement, window.width, expandedWidth)
-      expandedWidth: Math.min(window.width - 16, root.requestedView === "music" ? 410 : root.requestedView === "agents" ? 440 : 400)
+      expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.requestedView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.requestedView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
       expandedHeight: Math.min(window.height - y - 8,
-        root.requestedView === "music" ? Math.max(320, Math.min(420, panelContent.implicitHeight + 20)) :
-        root.requestedView === "agents" ? Math.max(300, Math.min(420, panelContent.implicitHeight + 20)) : Math.max(160, Math.min(460, panelContent.implicitHeight + 20)))
-      gradient: Gradient { GradientStop { position: 0; color: root.requestedView === "music" ? "#f508090b" : root.surfaceTop } GradientStop { position: 1; color: root.requestedView === "music" ? "#f5101114" : root.surfaceBottom } }
-      border.width: 1; border.color: "#42dbe3f3"; clip: true
+        Math.min(460, panelContent.implicitHeight + 24))
+      gradient: Gradient { GradientStop { position: 0; color: root.requestedView === "music" ? "#dc090909" : root.surfaceTop } GradientStop { position: 1; color: root.requestedView === "music" ? "#c9101010" : root.surfaceBottom } }
+      border.width: 1; border.color: "#42e2e2e2"; clip: true
       focus: root.keyboardMode
       Keys.onEscapePressed: function(event) { root.keyboardInstant = true; root.close(); event.accepted = true }
       HoverHandler { id: panelHover; onHoveredChanged: root.syncHoverState() }
@@ -895,9 +898,9 @@ Item {
         width: panel.width - x * 2; height: 34 + 86 * panel.amount
         Rectangle {
           width: 34 + 86 * panel.amount; height: width; radius: 9 + 7 * panel.amount
-          color: "#1B1C23"; clip: true
+          color: "#1c1c1c"; clip: true
           Image { id: continuityArt; anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
-          Label { anchors.centerIn: parent; visible: continuityArt.status !== Image.Ready; text: "󰝚"; color: "#FB7185" }
+          Label { anchors.centerIn: parent; visible: continuityArt.status !== Image.Ready; text: "󰝚"; color: "#909090" }
         }
         Label { x: 48 + 90 * panel.amount; width: Math.max(0, parent.width - x); anchors.verticalCenter: parent.verticalCenter
           text: root.player ? root.player.trackTitle : ""; font.pixelSize: 12 + 7 * panel.amount; elide: Text.ElideRight }
@@ -905,7 +908,7 @@ Item {
 
       Flickable {
         id: panelScroll
-        anchors.fill: parent; anchors.margins: 10
+        anchors.fill: parent; anchors.margins: 12
         contentWidth: width; contentHeight: panelContent.implicitHeight
         opacity: root.contentReady && root.expandedAny ? 1 : 0
         scale: root.motionEnabled ? 0.98 + 0.02 * opacity : 1
@@ -914,7 +917,7 @@ Item {
         clip: true; boundsBehavior: Flickable.StopAtBounds
         Column {
         id: panelContent
-        x: root.inset - 10; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
+        x: 0; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
 
         Row { width: parent.width; spacing: 8
           Label { id: panelClock; width: Math.max(30, parent.width - 72); elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
@@ -1114,7 +1117,7 @@ Item {
     topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius
     gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
     border.width: activeFocus ? 2 : 1
-    border.color: activeFocus ? root.ink : pillMouse.containsMouse ? accentColor : "#28d8dfef"
+    border.color: activeFocus ? root.ink : pillMouse.containsMouse ? accentColor : "#28dfdfdf"
     activeFocusOnTab: true
     Accessible.role: Accessible.Button; Accessible.name: accessibleName
     Accessible.description: strings.t("reorderHelp")
@@ -1164,7 +1167,7 @@ Item {
     property real value: 0
     property color accentColor: root.accent
     width: parent ? parent.width : 100
-    height: 4; radius: height / 2; color: "#2acbd5e8"
+    height: 4; radius: height / 2; color: "#2ad4d4d4"
     Rectangle { width: parent.width * Math.max(0, Math.min(1, parent.value)); height: parent.height; radius: parent.radius; color: parent.accentColor
       Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } } }
   }
@@ -1178,7 +1181,7 @@ Item {
     color: !enabled ? "#10ffffff" : actionPointer.containsMouse ? (primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.28) : "#34ffffff") : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18) : selected ? "#24ffffff" : "#12ffffff"
     opacity: enabled ? 1 : 0.45
     border.width: activeFocus || selected || primary ? 1 : 0
-    border.color: activeFocus ? root.ink : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32) : "#5ccbd5e8"
+    border.color: activeFocus ? root.ink : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32) : "#5cd4d4d4"
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
     Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: if (enabled) clicked()
@@ -1194,7 +1197,7 @@ Item {
     property bool primary: false
     signal clicked()
     width: 40; height: 32; radius: 11
-    color: !enabled ? "#10ffffff" : pointer.containsMouse ? (primary ? "#f0f3f8" : "#34ffffff") : primary ? "#e3e8f0" : "#13ffffff"
+    color: !enabled ? "#10ffffff" : pointer.containsMouse ? (primary ? "#f3f3f3" : "#34ffffff") : primary ? "#e8e8e8" : "#13ffffff"
     opacity: enabled ? 1 : 0.35
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
@@ -1202,7 +1205,8 @@ Item {
     Keys.onReturnPressed: if (enabled) { root.keyboardInstant = true; clicked() }
     Keys.onSpacePressed: if (enabled) { root.keyboardInstant = true; clicked() }
     border.width: activeFocus ? 2 : 0; border.color: root.accent
-    Label { anchors.centerIn: parent; text: parent.text; color: parent.primary ? "#151820" : root.ink; font.pixelSize: 18 }
+    Label { anchors.centerIn: parent; text: parent.text; color: parent.primary ? "#181818" : root.ink; font.pixelSize: 18; scale: pointer.pressed && root.motionEnabled ? 0.88 : 1
+      Behavior on scale { NumberAnimation { duration: root.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } } }
     MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) { root.keyboardInstant = false; parent.clicked() } }
   }
 }

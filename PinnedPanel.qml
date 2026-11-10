@@ -9,7 +9,7 @@ PanelWindow {
   required property string category
   readonly property var settings: hub.panelSettings(category)
   readonly property bool shown: false
-  readonly property color activityAccent: category === "music" ? "#FB7185" : "#6EE7B7"
+  readonly property color activityAccent: category === "music" ? "#909090" : "#cacaca"
   readonly property var targetScreen: {
     var screens = hub.connectedScreens
     for (var i = 0; i < screens.length; i++) if (screens[i].name === settings.display) return screens[i]
@@ -99,9 +99,9 @@ PanelWindow {
     y: floating.bounded(floating.editing ? floating.draftY : floating.number(floating.settings.y,
       floating.topInset + (floating.stacked && floating.category === "agents" ? floating.defaultHeight + 16 : 0)), Style.bar.sizeHorizontal + 8, floating.height - height - 8)
     radius: 22
-    color: "#f508090B"
+    color: "#f5090909"
     border.width: 1
-    border.color: "#35d8dfef"
+    border.color: "#35dfdfdf"
     clip: true
     focus: false
     Keys.onEscapePressed: { floating.displayMenu = false; floating.keyboardEngaged = false }
@@ -186,7 +186,7 @@ PanelWindow {
       Accessible.name: floating.hub.tr("resizePinnedPanel")
       Accessible.description: floating.hub.tr("resizePinnedHelp")
       Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 6; color: "transparent"; border.width: parent.activeFocus ? 1 : 0; border.color: floating.activityAccent }
-      Canvas { anchors.centerIn: parent; width: 12; height: 12; onPaint: { var ctx = getContext("2d"); ctx.strokeStyle = "#A1A1AA"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2, 10); ctx.lineTo(10, 2); ctx.moveTo(7, 10); ctx.lineTo(10, 7); ctx.stroke() } }
+      Canvas { anchors.centerIn: parent; width: 12; height: 12; onPaint: { var ctx = getContext("2d"); ctx.strokeStyle = "#a2a2a2"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2, 10); ctx.lineTo(10, 2); ctx.moveTo(7, 10); ctx.lineTo(10, 7); ctx.stroke() } }
       Keys.onLeftPressed: floating.nudge(-16, 0, true)
       Keys.onRightPressed: floating.nudge(16, 0, true)
       Keys.onUpPressed: floating.nudge(0, -16, true)
@@ -206,6 +206,6 @@ PanelWindow {
         onCanceled: floating.commitEdit()
       }
     }
-    Rectangle { anchors.right: content.right; y: content.y + (content.contentHeight > content.height ? (content.height - height) * content.contentY / (content.contentHeight - content.height) : 0); width: 2; height: Math.max(20, content.height * content.height / Math.max(content.height, content.contentHeight)); radius: 1; color: "#60A1A1AA"; visible: content.contentHeight > content.height }
+    Rectangle { anchors.right: content.right; y: content.y + (content.contentHeight > content.height ? (content.height - height) * content.contentY / (content.contentHeight - content.height) : 0); width: 2; height: Math.max(20, content.height * content.height / Math.max(content.height, content.contentHeight)); radius: 1; color: "#60a2a2a2"; visible: content.contentHeight > content.height }
   }
 }
