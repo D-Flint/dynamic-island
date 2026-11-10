@@ -238,24 +238,14 @@ function clusterActivities(input) {
 function compactLayout(input) {
   var state = input || {}
   var budget = clamp(numberOrNull(state.availableWidth) || 700, 140, 700)
-  var policy = Object.assign({}, state, {maxVisible: budget < 530 ? 1 : 2})
-  var cluster = clusterActivities(policy)
-  var kinds = ["clock"].concat(cluster.visible)
-  var overflow = cluster.overflow.slice()
-  var widths = {}, positions = {}, x = 0
-  var utilityWidth = 32
-  var utilityCount = overflow.length ? 1 : 0
-  var slots = Math.max(1, kinds.length)
-  var room = budget - utilityWidth * utilityCount - 6 * (slots + utilityCount - 1)
-  if (!kinds.length) kinds.push("clock")
-  var desired = kinds.map(function(k) { return k === "music" ? 220 : k === "agents" ? 240 : k === "notification" ? 260 : k === "clock" ? 150 : 200 })
-  var total = desired.reduce(function(a, b) { return a + b }, 0)
-  kinds.forEach(function(k, i) {
-    widths[k] = Math.max(1, Math.floor(desired[i] * Math.min(1, room / total)))
-    positions[k] = x; x += widths[k] + 6
-  })
-  if (overflow.length) { positions.overflow = x; widths.overflow = utilityWidth; x += utilityWidth + 6 }
-  return {visible: kinds, overflow: overflow, available: cluster.available, widths: widths, positions: positions, width: x - 6, budget: budget, narrow: budget < 530}
+  var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false}))
+  var kind = cluster.visible[0] || "clock"
+  var desired = {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
+  var width = Math.min(budget, desired[kind])
+  var widths = {}, positions = {}
+  widths[kind] = width; positions[kind] = 0
+  return {visible: [kind], overflow: cluster.overflow, available: cluster.available,
+    widths: widths, positions: positions, width: width, budget: budget, narrow: budget < 530}
 }
 
 function placedX(placement, surfaceWidth, contentWidth) {

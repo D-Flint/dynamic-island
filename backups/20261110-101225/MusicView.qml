@@ -1,0 +1,108 @@
+import QtQuick
+import Quickshell.Services.Mpris
+import qs.Commons
+import "MusicModel.js" as Music
+
+Column {
+  id: view
+  required property var hub
+  spacing: 6
+  property color accent: "#FB7185"
+  readonly property bool timedLyrics: !!hub.player && hub.player.positionSupported && hub.lyricStatus === "ready" && hub.lyricLines.length > 0
+  component Caption: Text {
+    textFormat: Text.PlainText; font.family: Style.font.family
+    font.pixelSize: 12; color: view.hub.ink
+  }
+  Row {
+    width: parent.width; spacing: 18
+    Rectangle {
+      width: Math.min(120, view.width * 0.34); height: width; radius: 16
+      color: "#1B1C23"; clip: true
+      Image {
+        id: art
+        anchors.fill: parent
+        source: view.hub.player && /^file:/.test(view.hub.player.trackArtUrl) ? view.hub.player.trackArtUrl : ""
+        fillMode: Image.PreserveAspectCrop; asynchronous: true
+      }
+      Caption { anchors.centerIn: parent; text: "󰝚"; font.pixelSize: 34; color: view.accent; visible: art.status !== Image.Ready }
+    }
+    Column {
+      width: parent.width - parent.children[0].width - 18; anchors.verticalCenter: parent.verticalCenter; spacing: 7
+      Caption { width: parent.width; text: view.hub.hasMedia && view.hub.player ? view.hub.player.trackTitle : view.hub.tr("noTrack"); font.pixelSize: 19; font.bold: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+      Caption { width: parent.width; text: view.hub.player ? view.hub.player.trackArtist : ""; color: view.hub.mutedInk; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+      Caption { width: parent.width; text: view.hub.tr(view.hub.playing ? "nowPlaying" : "paused"); color: view.accent; font.pixelSize: 11 }
+    }
+  }
+  Column {
+    width: parent.width; spacing: 0
+    Item {
+      objectName: "seek"
+      width: parent.width; height: 24
+      activeFocusOnTab: enabled; enabled: view.hub.hasMediaProgress && !!view.hub.player && view.hub.player.canSeek
+      Accessible.role: Accessible.Slider; Accessible.name: view.hub.tr("seek")
+      Accessible.description: view.hub.hasMediaProgress ? view.hub.tr("playbackPosition").arg(view.hub.formatTime(view.hub.mediaPosition)).arg(view.hub.formatTime(view.hub.mediaLength)) : view.hub.tr("positionUnavailable")
+      Accessible.onIncreaseAction: if (enabled) view.hub.player.seek(5)
+      Accessible.onDecreaseAction: if (enabled) view.hub.player.seek(-5)
+      Keys.onLeftPressed: view.hub.player.seek(-5)
+      Keys.onRightPressed: view.hub.player.seek(5)
+      Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2C2D35"
+        Rectangle { width: parent.width * (view.hub.hasMediaProgress ? Math.max(0, Math.min(1, view.hub.mediaPosition / view.hub.mediaLength)) : 0); height: parent.height; radius: 3; color: view.accent }
+      }
+      Rectangle { anchors.fill: parent; radius: 5; color: "transparent"; border.width: parent.activeFocus ? 1 : 0; border.color: view.accent }
+      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: function(mouse) {
+        var position = Music.seekPosition(mouse.x / width, view.hub.mediaLength)
+        if (position !== null) view.hub.player.position = position
+      } }
+    }
+    Row {
+      width: parent.width
+      Caption { width: parent.width / 2; text: view.hub.hasMediaProgress ? view.hub.formatTime(view.hub.mediaPosition) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
+      Caption { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: view.hub.hasMediaProgress ? view.hub.formatTime(view.hub.mediaLength) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
+    }
+  }
+  Row {
+    anchors.horizontalCenter: parent.horizontalCenter; spacing: 10
+    IslandButton { objectName: "shuffle"; checkable: true; hub: view.hub; text: "󰒟"; accessibleName: hub.tr("shuffle"); visible: !!hub.player && hub.player.shuffleSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.shuffle; accent: view.accent; onClicked: hub.player.shuffle = !hub.player.shuffle }
+    IslandButton { objectName: "previous"; hub: view.hub; text: "󰒮"; accessibleName: hub.tr("previous"); enabled: !!hub.player && hub.player.canGoPrevious; onClicked: hub.player.previous() }
+    IslandButton { objectName: "playPause"; hub: view.hub; width: 58; height: 40; text: hub.playing ? "󰏤" : "󰐊"; accessibleName: hub.tr(hub.playing ? "pause" : "play"); primary: true; accent: view.accent; enabled: !!hub.player && hub.player.canTogglePlaying; onClicked: hub.player.togglePlaying() }
+    IslandButton { objectName: "next"; hub: view.hub; text: "󰒭"; accessibleName: hub.tr("next"); enabled: !!hub.player && hub.player.canGoNext; onClicked: hub.player.next() }
+    IslandButton { objectName: "repeat"; checkable: true; hub: view.hub; text: hub.player && hub.player.loopState === MprisLoopState.Track ? "󰑘" : "󰑖"; accessibleName: hub.tr(!hub.player || hub.player.loopState === MprisLoopState.None ? "repeatOff" : hub.player.loopState === MprisLoopState.Playlist ? "repeatPlaylist" : "repeatTrack"); visible: !!hub.player && hub.player.loopSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.loopState !== MprisLoopState.None; accent: view.accent; onClicked: hub.player.loopState = hub.player.loopState === MprisLoopState.None ? MprisLoopState.Playlist : hub.player.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None }
+  }
+  Row {
+    width: parent.width
+    Caption { width: parent.width - 100; anchors.verticalCenter: parent.verticalCenter; text: view.hub.tr("syncedLyrics"); color: view.hub.mutedInk; font.pixelSize: 11 }
+    IslandButton { objectName: "lyricsToggle"; checkable: true; hub: view.hub; width: 100; height: 28; text: hub.tr(hub.lyricsVisible ? "hideLyrics" : "showLyrics"); selected: hub.lyricsVisible; accent: view.accent; onClicked: { hub.lyricsVisible = !hub.lyricsVisible; if (hub.preferencesReady) hub.savePreferences() } }
+  }
+  Item {
+    visible: view.hub.lyricsVisible; width: parent.width; height: view.timedLyrics ? 72 : 44
+    ListView {
+      id: lyrics
+      objectName: "timedLyrics"
+      anchors.fill: parent; clip: true; interactive: false
+      visible: view.timedLyrics
+      model: view.hub.lyricLines
+      currentIndex: view.hub.lyricIndex
+      highlightRangeMode: ListView.StrictlyEnforceRange
+      preferredHighlightBegin: 24; preferredHighlightEnd: 24
+      highlightMoveDuration: Style.duration(180)
+      highlightMoveVelocity: -1
+      delegate: Caption {
+        required property var modelData
+        required property int index
+        width: lyrics.width; height: 24
+        text: modelData[1] || view.hub.tr("lyricsIntro")
+        color: index === lyrics.currentIndex ? view.hub.ink : view.hub.mutedInk
+        font.pixelSize: index === lyrics.currentIndex ? 14 : 11
+        font.bold: index === lyrics.currentIndex
+        verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+      }
+    }
+    Caption {
+      objectName: "currentLyric"
+      width: parent.width; anchors.verticalCenter: parent.verticalCenter
+      visible: !view.timedLyrics
+      text: view.hub.tr(!view.hub.player || !view.hub.player.positionSupported ? "lyricsTimingUnavailable" : view.hub.lyricStatus === "loading" ? "lyricsLoading" : "lyricsUnavailable")
+      font.pixelSize: 14; font.bold: true; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+    }
+  }
+}

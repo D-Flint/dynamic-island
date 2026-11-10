@@ -8,7 +8,7 @@ PanelWindow {
   required property var hub
   required property string category
   readonly property var settings: hub.panelSettings(category)
-  readonly property bool shown: hub.islandEnabled && settings.enabled === true
+  readonly property bool shown: false
   readonly property color activityAccent: category === "music" ? "#FB7185" : "#6EE7B7"
   readonly property var targetScreen: {
     var screens = hub.connectedScreens

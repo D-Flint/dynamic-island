@@ -73,7 +73,7 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 26:
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 27:
         for retry in range(10):
             try:
                 result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)

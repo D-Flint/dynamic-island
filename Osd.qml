@@ -28,12 +28,7 @@ Item {
     if (preferencesReady) savePreferences()
     return true
   }
-  function pinCategory(kind) {
-    if (kind !== "music" && kind !== "agents") return false
-    updatePinnedPanel(kind, {enabled: true, display: panelSettings(kind).display || (selectedScreen ? selectedScreen.name : "")})
-    close()
-    return true
-  }
+  function pinCategory(kind) { return false }
   function unpinCategory(kind) {
     if (!updatePinnedPanel(kind, {enabled: false})) return false
     return openCategory(kind)
@@ -50,7 +45,7 @@ Item {
   property real eventDeadline: 0
   readonly property bool notification: eventKind === "notification"
   property string barClockLabel: ""
-  readonly property string clockText: barClockLabel || now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm")
+  readonly property string clockText: barClockLabel || now.toLocaleString(Qt.locale(Commons.I18n.formatLocale), "dddd HH:mm")
   property var shell: null
 
   // ---- Local timer (independent of hub visibility and notification expiry) ----
@@ -397,11 +392,11 @@ Item {
   function noteActivity(kind) {
     var next = Object.assign({}, activityRecency); next[kind] = Date.now(); activityRecency = next
   }
-  onHasMediaChanged: if (hasMedia) noteActivity("music")
+  onPlayingChanged: if (playing) noteActivity("music")
   onAgentActivitySignatureChanged: noteActivity("agents")
   readonly property var clusterModel: Island.compactLayout({
     notification: { active: transientNotificationActive },
-    music: { active: hasMedia }, agents: {total: hasAgents ? agentCluster.total : 0, attentionCount: agentCluster.attentionCount},
+    music: { active: playing }, agents: {total: agentCluster.activeCount + agentCluster.attentionCount, attentionCount: agentCluster.attentionCount},
     timer: { active: activityTimer.active }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
@@ -577,11 +572,6 @@ Item {
     if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
     if (name !== "music" && name !== "agents" && name !== "timer") return false
     if (name === "timer" && !activityTimer.active) return false
-    if (panelSettings(name).enabled === true) {
-      close()
-      if (name === "music") musicPin.focusPanel(); else agentsPin.focusPanel()
-      return true
-    }
     if (!expandedAny) captureOrigin(name)
     hoverPreview = preview === true
     expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false; panelOpen = !hoverPreview; noteActivity(name); return true
@@ -712,7 +702,7 @@ Item {
         displayChooserOpen: root.displayChooserOpen, activeTab: root.activeTab,
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
-        uiRevision: 26, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 27, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
@@ -859,7 +849,7 @@ Item {
 
         CompactPill {
           id: overflowPill
-          participating: root.clusterModel.overflow.length > 0
+          participating: false
           kind: "overflow"; accessibleName: strings.t("moreActivities").arg(root.clusterModel.overflow.length); accentColor: root.mutedInk
           onClicked: root.openOverflow()
           Label { anchors.centerIn: parent; text: strings.t("moreActivities").arg(root.clusterModel.overflow.length); font.pixelSize: 10; color: root.mutedInk }
@@ -927,8 +917,8 @@ Item {
         x: root.inset - 10; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
 
         Row { width: parent.width; spacing: 8
-          Label { id: panelClock; width: Math.max(30, parent.width - 144); elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-          Action { width: 64; height: 26; text: strings.t("pin"); enabled: root.requestedView === "music" || root.requestedView === "agents"; onClicked: root.pinCategory(root.expandedCategory) }
+          Label { id: panelClock; width: Math.max(30, parent.width - 72); elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+
           Action { width: 64; height: 26; text: strings.t("dismiss"); onClicked: root.close() }
         }
 
@@ -1113,7 +1103,7 @@ Item {
     property color accentColor: root.accent
     property real dragOffset: 0
     property bool participating: true
-    visible: participating || opacity > 0.001
+    visible: participating
     enabled: participating
     opacity: participating ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(160) : 0; easing.type: Easing.OutCubic } }
