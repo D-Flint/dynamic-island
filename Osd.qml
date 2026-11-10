@@ -362,7 +362,7 @@ Item {
   property string expandedCategory: "agents"
   readonly property bool expandedAny: opened || panelOpen || hoverPreview || displayChooserOpen || notificationCenterOpen
   readonly property var battery: UPower.displayDevice
-  readonly property int compactPillHeight: 44
+  readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
   readonly property int inset: 16
 
   property string placement: "center"
@@ -704,7 +704,7 @@ Item {
         userOrdered: root.userOrdered, compactWidthLimit: root.compactWidthLimit, shortcut: root.shortcut,
         overflowKinds: root.clusterModel.overflow, overflowOpen: root.overflowOpen, contentView: root.contentView,
         focusGrab: focusGrab.active, categoryTabs: categoryTabs.model,
-        compactHeight: root.compactPillHeight + 2, surfaceWidth: window.width, surfaceHeight: window.height, style: root.appearance,
+        compactHeight: root.compactPillHeight, surfaceWidth: window.width, surfaceHeight: window.height, style: root.appearance,
         cardY: panel.y, topRadius: root.notch ? 0 : 18, codex: root.codex, session: root.codex, agents: root.agentCluster,
         screenName: window.screen ? window.screen.name : "",
         display: root.displayChoice, displayMissing: root.displayMissing,
@@ -762,7 +762,7 @@ Item {
       enabled: !root.expandedAny
       opacity: 1 - panel.amount
       implicitWidth: root.clusterModel.width
-      implicitHeight: root.compactPillHeight + 2
+      implicitHeight: root.compactPillHeight
       width: implicitWidth; height: implicitHeight
       Behavior on drawnX { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
       HoverHandler {
@@ -793,7 +793,7 @@ Item {
           Row { anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
             Label { anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: parent.parent.accentColor }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 24
-              Label { width: parent.width; text: root.transientNotificationApp || strings.t("notification"); font.pixelSize: 10; color: root.quietInk; elide: Text.ElideRight }
+              Label { visible: false; width: parent.width; text: root.transientNotificationApp || strings.t("notification"); font.pixelSize: 10; color: root.quietInk; elide: Text.ElideRight }
               Label { id: notifText; width: parent.width; text: root.transientNotificationSummary; font.pixelSize: 12; elide: Text.ElideRight }
             }
           }
@@ -806,18 +806,18 @@ Item {
           accentColor: "#FB7185"
           onClicked: root.openCategory("music")
           Row { anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 6
-            Rectangle { width: 34; height: 34; radius: 8; anchors.verticalCenter: parent.verticalCenter; color: "#1B1C23"; clip: true
+            Rectangle { width: Math.min(18, parent.height - 4); height: width; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: "#1B1C23"; clip: true
               Image { anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
               Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
             }
-            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 78; spacing: 2
+            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 50; spacing: 2
               Label { id: musicTitle; width: parent.width; text: root.hasMedia ? root.player.trackTitle : ""; font.pixelSize: 12; elide: Text.ElideRight }
-              Label { width: parent.width; text: root.hasMedia ? (root.player.trackArtist || "") : ""; font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight }
-              Rectangle { width: parent.width; height: 2; radius: 1; color: "#2C2D35"; visible: root.hasMediaProgress
+              Label { width: parent.width; visible: false; text: root.hasMedia ? (root.player.trackArtist || "") : ""; font.pixelSize: 10; color: root.mutedInk; elide: Text.ElideRight }
+              Rectangle { width: parent.width; height: 2; radius: 1; color: "#2C2D35"; visible: false
                 Rectangle { width: parent.width * Math.max(0, Math.min(1, root.mediaPosition / root.mediaLength)); height: 2; radius: 1; color: "#FB7185" }
               }
             }
-            Control { width: 32; height: 32; radius: 10; anchors.verticalCenter: parent.verticalCenter; text: root.playing ? "󰏤" : "󰐊"; accessibleName: strings.t(root.playing ? "pause" : "play"); enabled: !!root.player && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
+            Control { width: 20; height: 20; radius: 7; anchors.verticalCenter: parent.verticalCenter; text: root.playing ? "󰏤" : "󰐊"; accessibleName: strings.t(root.playing ? "pause" : "play"); enabled: !!root.player && root.player.canTogglePlaying; onClicked: root.player.togglePlaying() }
           }
         }
 
@@ -828,12 +828,12 @@ Item {
           accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
           onClicked: root.openCategory("agents")
           Row { anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 7
-            AgentIcon { id: compactAgentIcon; width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
-            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 35 - (attentionBadge.visible ? attentionBadge.width + 7 : 0)
+            AgentIcon { id: compactAgentIcon; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
+            Column { anchors.verticalCenter: parent.verticalCenter; spacing: 1; width: parent.width - 25 - (attentionBadge.visible ? attentionBadge.width + 7 : 0)
               Label { id: agentLabel; width: parent.width; text: root.compactSessionLabel; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
-              Label { width: parent.width; text: root.primaryAgent.action || strings.t("actionUnreportedCompact"); color: root.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
+              Label { visible: false; width: parent.width; text: root.primaryAgent.action || strings.t("actionUnreportedCompact"); color: root.mutedInk; font.pixelSize: 10; elide: Text.ElideRight }
               Row { width: parent.width; spacing: 5
-                visible: root.primaryAgent.quota.status === "available"
+                visible: false
                 Rectangle { width: 32; height: 3; radius: 1; color: "#2C2D35"; anchors.verticalCenter: parent.verticalCenter
                   visible: root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null
                   Rectangle { width: parent.width * (root.primaryAgent.quota.usedPercent || 0) / 100; height: 3; color: root.accent; radius: 1 }
@@ -842,7 +842,7 @@ Item {
                   text: strings.t("quotaWindow5h") + ": " + (root.primaryAgent.quota.status === "available" && root.primaryAgent.quota.usedPercent !== null ? strings.t("quotaUsed").arg(Commons.I18n.formatNumber(root.primaryAgent.quota.usedPercent)) : strings.t("quotaUnknown")) }
               }
             }
-            Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 23; height: 23; radius: 11; anchors.verticalCenter: parent.verticalCenter; color: "#FBBF24"
+            Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: "#FBBF24"
               Label { anchors.centerIn: parent; text: Commons.I18n.formatNumber(root.agentCluster.attentionCount); font.pixelSize: 11; font.bold: true; color: "#08090B" }
             }
           }
