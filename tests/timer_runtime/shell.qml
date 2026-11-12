@@ -34,6 +34,13 @@ ShellRoot {
       } else if (root.stage === "verify") {
         if (timer.phase !== "completed") throw new Error("Completion not restored")
         console.log("TIMER_RUNTIME_PASS verify"); Qt.quit()
+      } else if (root.stage === "storage_failure") {
+        if (root.step === 0) {
+          if (!timer.setMinutes(1)) throw new Error("Cannot request save")
+          root.step++
+        } else if (timer.storageFailed) {
+          console.log("TIMER_RUNTIME_PASS storage_failure"); Qt.quit()
+        }
       }
     }
   }

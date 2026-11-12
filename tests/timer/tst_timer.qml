@@ -72,4 +72,32 @@ TestCase {
     compare(JSON.parse(file.content).phase, "completed")
     compare(findChild(timer, "testProcess").command[6], "Expired")
   }
+  function test_storage_failure_and_recovery() {
+    let file = findChild(timer, "testFile")
+    verify(!timer.storageFailed)
+    file.saveFailed(); verify(timer.storageFailed)
+    file.saved(); verify(!timer.storageFailed)
+  }
+  function test_invalid_persisted_timer_is_not_started() {
+    let file = findChild(timer, "testFile")
+    let invalid = [
+      {version: 2, phase: "running", totalSeconds: 60, deadline: Date.now() + 1000},
+      {version: 1, phase: "paused", totalSeconds: 60, pausedMilliseconds: 61000},
+      {version: 1, phase: "running", totalSeconds: 60, deadline: Date.now() + 90000000},
+      {version: 1, phase: "running", totalSeconds: -1, deadline: Date.now() + 1000}
+    ]
+    for (let saved of invalid) {
+      timer.ready = false; file.content = JSON.stringify(saved); file.loaded()
+      verify(timer.ready); compare(timer.phase, "idle"); verify(!timer.active)
+      verify(!findChild(timer, "testProcess").running)
+    }
+  }
+  function test_completed_receipt_does_not_repeat_notification() {
+    let file = findChild(timer, "testFile")
+    timer.ready = false
+    file.content = JSON.stringify({version: 1, phase: "completed", totalSeconds: 60, minutes: 1})
+    file.loaded()
+    compare(timer.phase, "completed")
+    verify(!findChild(timer, "testProcess").running)
+  }
 }
