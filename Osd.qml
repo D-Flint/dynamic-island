@@ -199,6 +199,7 @@ Item {
   }
   function followAutomatically() { followedAgentKey = ""; agentFollowMode = "auto" }
   readonly property var agentProviders: Island.agentProviders(agentCluster.agents)
+  readonly property var musicAgentProviders: agentProviders
   readonly property int agentIndicatorWidth: agentProviders.length ? Math.min(agentProviders.length, 3) * 38 + Math.max(0, Math.min(agentProviders.length, 3) - 1) * 8 + (agentProviders.length > 3 ? 26 : 0) + 16 : 0
   readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveFollowedAgentKey || !!selectedAgentKey
   readonly property var primaryAgent: agentCluster.primary || Island.agentSnapshot(codex)
@@ -734,7 +735,7 @@ Item {
         morph: panel.morph, motionEnabled: root.motionEnabled, reduceMotion: root.reduceMotion || Style.reduceMotion,
         panelX: panel.x, panelY: panel.y, clusterX: cluster.x, clusterY: cluster.y,
         clusterWidth: cluster.width, clusterBudget: root.clusterModel.budget, narrow: root.clusterModel.narrow,
-        compactPositions: root.clusterModel.positions, compactWidths: root.clusterModel.widths,
+        compactPositions: root.clusterModel.positions, compactWidths: root.clusterModel.widths, musicAgentProviders: root.musicAgentProviders,
         compactMediaTitle: {width: musicTitle.width, overflow: musicTitle.overflow, scrolling: musicTitle.scrolling, offset: musicTitle.offset},
         placement: root.placement, preferredCategory: root.preferredCategory, categoryOrder: root.categoryOrder,
         userOrdered: root.userOrdered, compactWidthLimit: root.compactWidthLimit, shortcut: root.shortcut,
@@ -1196,7 +1197,7 @@ Item {
       anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
       spacing: 8; visible: pill.kind !== "agents" && root.agentProviders.length > 0
       Repeater {
-        model: root.agentProviders.slice(0, 3)
+        model: (pill.kind === "music" ? root.musicAgentProviders : root.agentProviders).slice(0, 3)
         delegate: AgentProviderIcon {
           required property string modelData
           provider: modelData
