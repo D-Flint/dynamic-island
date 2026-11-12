@@ -38,6 +38,13 @@ class Player(dbus.service.Object):
                     "CanSeek": True, "CanControl": True}
         return {}
 
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ssv", out_signature="")
+    def Set(self, interface, property_name, value):
+        if interface != "org.mpris.MediaPlayer2.Player" or property_name not in ("Shuffle", "LoopStatus"):
+            raise dbus.exceptions.DBusException("Unsupported property")
+        self.record(property_name + ":" + str(value))
+        self.PropertiesChanged(interface, {property_name: value}, [])
+
     def record(self, message):
         with Path(os.environ["ISLAND_MPRIS_LOG"]).open("a") as log:
             log.write(message + "\n")
