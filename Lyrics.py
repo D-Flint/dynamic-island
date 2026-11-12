@@ -19,6 +19,10 @@ def normalize(value):
 
 def song_info(title, artist):
     title = re.sub(r'\s*[\[(](?:official|lyric|music video|audio|visualizer)[^\])]*[\])]', '', title, flags=re.I).strip()
+    # Liner can append a video description after a pipe, rather than a track name.
+    parts = re.split(r'\s+\|\s+', title, maxsplit=1)
+    if len(parts) == 2 and re.search(r'\b(?:cover|lyrics?|official|video|audio|visuali[sz]er)\b', parts[1], re.I):
+        title = parts[0].strip()
     # Browser players often put the artist in the title and channel in artist.
     match = re.match(r'^(.+?)\s+[–—-]\s+(.+)$', title)
     if match:

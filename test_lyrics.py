@@ -4,6 +4,10 @@ from Lyrics import song_info, parse_lrc, choose
 class LyricsTests(unittest.TestCase):
     def test_browser_title(self):
         self.assertEqual(song_info('Example Artist - Example Song (Official Music Video)', 'ExampleArtistVEVO'), ('Example Song', 'Example Artist'))
+    def test_liner_descriptive_suffix(self):
+        self.assertEqual(song_info('SIXTEEN TONS | Low Bass Singer Cover', 'Geoff Castellucci'), ('SIXTEEN TONS', 'Geoff Castellucci'))
+        self.assertEqual(song_info('Artist - Song | Official Lyrics', 'Channel'), ('Song', 'Artist'))
+        self.assertEqual(song_info('Song | Part Two', 'Artist'), ('Song | Part Two', 'Artist'))
     def test_timestamp_variants_and_instrumental_gap(self):
         self.assertEqual(parse_lrc('[00:01.20][00:04.500]Example line\n[00:03.00]\n[ar:Artist]'), [[1.2, 'Example line'], [3.0, ''], [4.5, 'Example line']])
     def test_only_matching_recording(self):
