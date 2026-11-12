@@ -25,3 +25,12 @@ class ShortcutTests(unittest.TestCase):
         self.assertNotIn(COMMAND, text)
         self.assertIn(COMMAND, updated_text(text, "SUPER + ALT + I", []))
         self.assertEqual(updated_text(self.original, "SUPER + ALT + I", [{"modmask": 72, "key": "I", "arg": COMMAND}]), self.original)
+
+    def test_own_lua_binding_is_not_a_collision(self):
+        own = {"modmask": 72, "key": "I", "dispatcher": "__lua", "arg": "276",
+               "description": "Dynamic Island keyboard controls"}
+        self.assertEqual(updated_text(self.original, "SUPER + ALT + I", [own]), self.original)
+        with self.assertRaises(ValueError):
+            updated_text(self.original, "SUPER + ALT + I", [own, dict(own)])
+        with self.assertRaises(ValueError):
+            updated_text(self.original.replace('"SUPER + ALT + I"', '"SUPER + CTRL + I"'), "SUPER + ALT + I", [own])

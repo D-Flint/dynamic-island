@@ -15,14 +15,19 @@ CHOICES = {"off": None, "SUPER + ALT + I": (72, "I"), "SUPER + CTRL + I": (68, "
 def updated_text(text, shortcut, bindings):
     if shortcut not in CHOICES:
         raise ValueError("Choose Super+Alt+I, Super+Ctrl+I, or off.")
+    matches = list(BINDING.finditer(text))
     target = CHOICES[shortcut]
     if target:
-        for binding in bindings:
-            if (binding.get("modmask"), str(binding.get("key", "")).upper()) == target:
-                if binding.get("arg") != COMMAND:
-                    raise ValueError("Shortcut is already in use; existing binding was preserved.")
+        candidates = [binding for binding in bindings
+                      if (binding.get("modmask"), str(binding.get("key", "")).upper()) == target]
+        current_line = f'o.bind("{shortcut}", "Dynamic Island keyboard controls", "{COMMAND}")'
+        own_lua_binding = (len(candidates) == 1 and len(matches) == 1
+                           and matches[0].group().strip() == current_line
+                           and candidates[0].get("dispatcher") == "__lua"
+                           and candidates[0].get("description") == "Dynamic Island keyboard controls")
+        if len(candidates) > 1 or (candidates and not own_lua_binding and candidates[0].get("arg") != COMMAND):
+            raise ValueError("Shortcut is already in use; existing binding was preserved.")
     # Refuse to append over an unrecognized manually customized island binding.
-    matches = list(BINDING.finditer(text))
     if COMMAND in BINDING.sub("", text):
         raise ValueError("An island binding was customized manually; edit bindings.lua to change it.")
     line = "" if shortcut == "off" else f'o.bind("{shortcut}", "Dynamic Island keyboard controls", "{COMMAND}")'
