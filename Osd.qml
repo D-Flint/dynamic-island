@@ -422,11 +422,15 @@ Item {
   property string contentView: "agents"
   property bool contentReady: false
   readonly property string agentActivitySignature: agentSnapshots.map(function(a) { return a.provider + a.sessionId + a.phase }).join("|")
+  property string previousAgentActivitySignature: ""
   function noteActivity(kind) {
     var next = Object.assign({}, activityRecency); next[kind] = Date.now(); activityRecency = next
   }
   onPlayingChanged: if (playing) noteActivity("music")
-  onAgentActivitySignatureChanged: noteActivity("agents")
+  onAgentActivitySignatureChanged: {
+    if (previousAgentActivitySignature || !playing) noteActivity("agents")
+    previousAgentActivitySignature = agentActivitySignature
+  }
   readonly property var clusterModel: Island.compactLayout({
     event: { active: opened }, notification: { active: transientNotificationActive },
     music: { active: playing }, agents: {total: agentCluster.total, attentionCount: agentCluster.attentionCount, hasSelection: !!effectiveFollowedAgentKey}, agentIndicatorWidth: agentIndicatorWidth,
