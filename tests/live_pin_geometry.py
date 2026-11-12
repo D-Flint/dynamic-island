@@ -87,8 +87,16 @@ try:
         call("openCategory", "agents")
         time.sleep(.4)
         subprocess.run(["wtype", "-k", "Left"], check=True)
-        wait_for(lambda s: s["pinnedGeometry"]["agents"]["x"] <= floating["x"] - 15)
-        print("PASS: pinned Agents panel drag, resize, left/right docking, float and keyboard movement")
+        moved_again = wait_for(lambda s: s["pinnedGeometry"]["agents"]["x"] <= floating["x"] - 15)["pinnedGeometry"]["agents"]
+        displays = state()["displays"]
+        others = [name for name in displays if name != original["screenName"]]
+        if others:
+            click(moved_again["x"] + 16 + 3 * (button_width + 4) + button_width / 2, moved_again["y"] + 64)
+            time.sleep(.3)
+            click(moved_again["x"] + 80, moved_again["y"] + 169 + displays.index(others[0]) * 40)
+            wait_for(lambda s: s["pinnedGeometry"]["agents"]["display"] == others[0] and s["pinnedPanels"]["agents"]["display"] == others[0])
+        print("PASS: pinned Agents panel drag, resize, docking, float, keyboard movement and display selection" if others else
+              "PASS: pinned Agents panel drag, resize, docking, float and keyboard movement; display selection skipped (one display)")
 finally:
     if pointer:
         try:
