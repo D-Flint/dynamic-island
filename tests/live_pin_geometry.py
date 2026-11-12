@@ -76,8 +76,19 @@ try:
         resized = wait_for(lambda s: s["pinnedGeometry"]["agents"]["width"] < moved["width"] - 30)["pinnedGeometry"]["agents"]
         assert resized["height"] < moved["height"] - 30
         click(resized["x"] + 40, resized["y"] + 64)
-        wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "left" and s["pinnedGeometry"]["agents"]["x"] == 8)
-        print("PASS: pinned Agents panel drag, resize and left docking")
+        left = wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "left" and s["pinnedGeometry"]["agents"]["x"] == 8)["pinnedGeometry"]["agents"]
+        button_width = (left["width"] - 44) / 4
+        click(left["x"] + 16 + 2 * (button_width + 4) + button_width / 2, left["y"] + 64)
+        right = wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "right")["pinnedGeometry"]["agents"]
+        screen_width = (monitor["height"] if monitor["transform"] % 2 else monitor["width"]) / monitor["scale"]
+        assert abs(right["x"] + right["width"] - (screen_width - 8)) < 1
+        click(right["x"] + 16 + (button_width + 4) + button_width / 2, right["y"] + 64)
+        floating = wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "free")["pinnedGeometry"]["agents"]
+        call("openCategory", "agents")
+        time.sleep(.4)
+        subprocess.run(["wtype", "-k", "Left"], check=True)
+        wait_for(lambda s: s["pinnedGeometry"]["agents"]["x"] <= floating["x"] - 15)
+        print("PASS: pinned Agents panel drag, resize, left/right docking, float and keyboard movement")
 finally:
     if pointer:
         try:
