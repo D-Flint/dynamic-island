@@ -24,7 +24,9 @@ assert.equal(model.quotaInfo({}).status, "unavailable", "no fabricated data");
 const info = model.notificationEvent({ key: "1", app: "Build", summary: "Tests passed", urgency: 1 });
 assert.equal(info.priority, "informational");
 assert.equal(info.duration >= 2000 && info.duration <= 4000, true);
-assert.equal(model.notificationEvent({ urgency: 2, actions: [{ id: "approve" }] }).priority, "action");
+assert.equal(model.notificationEvent({ urgency: 2, actions: [{ id: "approve" }] }).priority, "important", "sender actions alone do not imply a required action");
+assert.equal(model.notificationEvent({ urgency: 2, actionRequired: true }).priority, "action");
+assert.equal(model.notificationEvent({ urgency: 2, critical: true }).priority, "critical");
 assert.equal(model.notificationEvent({ urgency: 0 }).silent, true);
 
 const grouped = model.groupNotifications([
