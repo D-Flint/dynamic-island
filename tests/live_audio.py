@@ -36,7 +36,12 @@ try:
     call("openCategory", "music")
     call("collapse")
     wait_for(running)
-    print("PASS: audio monitor stops when compact music is hidden and restarts when shown")
+    assert call("setLayout", json.dumps({"reduceMotion": True})) == "ok"
+    wait_for(lambda: state()["reduceMotion"] and not running())
+    assert call("setLayout", json.dumps({"reduceMotion": False})) == "ok"
+    wait_for(lambda: not state()["reduceMotion"] and running())
+    print("PASS: audio monitoring follows compact visibility and reduced motion")
 finally:
+    call("setLayout", json.dumps({"reduceMotion": False}))
     call("openCategory", "music")
     call("collapse")
