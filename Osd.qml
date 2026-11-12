@@ -199,7 +199,7 @@ Item {
   }
   function followAutomatically() { followedAgentKey = ""; agentFollowMode = "auto" }
   readonly property var agentProviders: Island.agentProviders(agentCluster.agents)
-  readonly property var musicAgentProviders: agentProviders
+  readonly property var musicAgentProviders: Island.agentProviders(agentCluster.agents.filter(function(a) { return a.phase === "working" }))
   readonly property int agentIndicatorWidth: agentProviders.length ? Math.min(agentProviders.length, 3) * 38 + Math.max(0, Math.min(agentProviders.length, 3) - 1) * 8 + (agentProviders.length > 3 ? 26 : 0) + 16 : 0
   readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveFollowedAgentKey || !!selectedAgentKey
   readonly property var primaryAgent: agentCluster.primary || Island.agentSnapshot(codex)
