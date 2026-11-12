@@ -115,8 +115,13 @@ Column {
           accent: entry.noticeAccent
           selected: entry.modelData.persistent && !entry.modelData.acknowledged
           onClicked: {
-            view.hub.updateNotice(entry.modelData.key, true, entry.modelData.persistent)
-            if (entry.modelData.key === view.hub.transientNotificationKey) view.hub.finishNotice(false)
+            // Updating the model can destroy this delegate synchronously.
+            var target = view.hub
+            var key = entry.modelData.key
+            var persistent = entry.modelData.persistent
+            var active = key === target.transientNotificationKey
+            target.updateNotice(key, true, persistent)
+            if (active) target.finishNotice(false)
           }
         }
       }
