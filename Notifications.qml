@@ -51,6 +51,7 @@ Item {
   // ------------------------------------------------------------- quiet
   //
   property bool doNotDisturb: false
+  onDoNotDisturbChanged: IpcRegistry.call("island", "setNotificationQuiet", [doNotDisturb ? "on" : "off"])
   function setDoNotDisturb(value) {
     var on = !!value
     if (on === doNotDisturb) return

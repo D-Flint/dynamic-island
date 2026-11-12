@@ -290,7 +290,8 @@ Item {
       var readState = notificationReadState[ev.key]
       if (readState) { ev.read = readState.read === true; ev.acknowledged = readState.acknowledged === true }
       notificationQueue = Island.mergeNotificationQueue(notificationQueue, ev, 40)
-      if (restored || ev.silent || notificationQuiet) return
+      // The daemon has already applied DND, including its allowed exceptions.
+      if (restored || ev.silent) return
       // Exact integration identity only; never guess from an app name/title.
       if (expandedAny && expandedCategory === "agents" && agentsView === "detail" &&
           ev.provider && ev.provider + "\0" + ev.sessionId === effectiveAgentKey) return
@@ -689,6 +690,7 @@ Item {
     target: "island"
     function clockHostState(): string { return JSON.stringify({enabled: root.islandEnabled, width: cluster.width, screen: window.screen ? window.screen.name : ""}) }
     function clockLabel(label: string): string { root.barClockLabel = label.slice(0, 100); return "ok" }
+    function setNotificationQuiet(value: string): string { root.notificationQuiet = value === "on"; return "ok" }
     function expand(): string {
       if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
       if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")
