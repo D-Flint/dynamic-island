@@ -1,6 +1,7 @@
 """Bounded, cached LRCLIB lookup; stdout is one JSON object for the QML host."""
 import hashlib
 import json
+import math
 import re
 import sys
 import time
@@ -68,7 +69,19 @@ def choose(rows, title, artist, duration):
             continue
         if normalize(row.get('artistName', '')) != normalize(artist):
             continue
-        difference = abs(float(row.get('duration') or 0) - duration) if duration > 0 else 0
+        if duration > 0:
+            raw_duration = row.get('duration')
+            if isinstance(raw_duration, bool):
+                continue
+            try:
+                candidate_duration = float(raw_duration)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not math.isfinite(candidate_duration) or candidate_duration < 0:
+                continue
+            difference = abs(candidate_duration - duration)
+        else:
+            difference = 0
         # Avoid silently showing a different recording/version's timestamps.
         if duration > 0 and difference > 5:
             continue

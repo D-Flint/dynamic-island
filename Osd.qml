@@ -645,6 +645,7 @@ Item {
   onHoveredChanged: { if (hovered) pauseEvent(); else resumeEvent() }
   onClusterHoveredChanged: { if (clusterHovered) pauseTransient(); else resumeTransient() }
   onNotificationCenterOpenChanged: { if (notificationCenterOpen) pauseEvent(); else resumeEvent() }
+  onDisplayChooserOpenChanged: { if (displayChooserOpen) pauseEvent(); else resumeEvent() }
   Timer { id: hideTimer; onTriggered: { root.opened = false } }
   Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
   Timer {
