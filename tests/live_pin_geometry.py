@@ -88,6 +88,10 @@ try:
         time.sleep(.4)
         subprocess.run(["wtype", "-k", "Left"], check=True)
         moved_again = wait_for(lambda s: s["pinnedGeometry"]["agents"]["x"] <= floating["x"] - 15)["pinnedGeometry"]["agents"]
+        subprocess.run(["wtype", "-M", "shift", "-k", "Tab", "-m", "shift", "-k", "Left"], check=True)
+        wait_for(lambda s: s["pinnedGeometry"]["agents"]["width"] <= moved_again["width"] - 15)
+        moved_again = state()["pinnedGeometry"]["agents"]
+        button_width = (moved_again["width"] - 44) / 4
         displays = state()["displays"]
         others = [name for name in displays if name != original["screenName"]]
         if others:
@@ -95,8 +99,8 @@ try:
             time.sleep(.3)
             click(moved_again["x"] + 80, moved_again["y"] + 169 + displays.index(others[0]) * 40)
             wait_for(lambda s: s["pinnedGeometry"]["agents"]["display"] == others[0] and s["pinnedPanels"]["agents"]["display"] == others[0])
-        print("PASS: pinned Agents panel drag, resize, docking, float, keyboard movement and display selection" if others else
-              "PASS: pinned Agents panel drag, resize, docking, float and keyboard movement; display selection skipped (one display)")
+        print("PASS: pinned Agents panel drag, resize, docking, float, keyboard move/resize and display selection" if others else
+              "PASS: pinned Agents panel drag, resize, docking, float and keyboard move/resize; display selection skipped (one display)")
 finally:
     if pointer:
         try:
