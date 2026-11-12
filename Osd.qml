@@ -163,7 +163,7 @@ Item {
     }
   }
   Timer {
-    interval: 200
+    interval: 50
     running: root.hasMedia && root.playing
     repeat: true
     onTriggered: {
