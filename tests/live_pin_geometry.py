@@ -1,0 +1,103 @@
+"""Exercise Agents panel drag, resize and docking, restoring saved geometry."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+BASE = Path(__file__).resolve().parent
+PREFS = Path.home() / ".local/state/omarchy/island.json"
+
+
+def call(*args):
+    return subprocess.check_output(["omarchy-shell", "island", *args], text=True).strip()
+
+
+def state():
+    return json.loads(call("state"))
+
+
+def wait_for(predicate):
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        snapshot = state()
+        if predicate(snapshot):
+            return snapshot
+        time.sleep(.05)
+    raise AssertionError("Pinned panel did not reach expected geometry")
+
+
+original = state()
+saved_pin = original["pinnedPanels"].get("agents")
+if (original["expanded"] or original["pinned"] or not original["islandEnabled"] or not saved_pin
+        or saved_pin.get("enabled") or saved_pin.get("display") != original["screenName"]):
+    raise SystemExit("Cannot safely restore existing pinned-panel state")
+monitors = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"]))
+monitor = next(m for m in monitors if m["name"] == original["screenName"])
+cursor = json.loads(subprocess.check_output(["hyprctl", "cursorpos", "-j"]))
+width = max(m["x"] + round((m["height"] if m["transform"] % 2 else m["width"]) / m["scale"]) for m in monitors)
+height = max(m["y"] + round((m["width"] if m["transform"] % 2 else m["height"]) / m["scale"]) for m in monitors)
+pointer = None
+modified = False
+try:
+    with tempfile.TemporaryDirectory(prefix="island-pointer-") as tmp:
+        directory = Path(tmp)
+        xml = BASE / "layout/virtual-pointer.xml"
+        subprocess.run(["wayland-scanner", "client-header", str(xml), str(directory / "pointer-protocol.h")], check=True)
+        subprocess.run(["wayland-scanner", "private-code", str(xml), str(directory / "pointer-protocol.c")], check=True)
+        subprocess.run(["cc", "-w", "-I" + tmp, str(BASE / "layout/pointer.c"), str(directory / "pointer-protocol.c"), "-lwayland-client", "-o", str(directory / "pointer")], check=True)
+        pointer = subprocess.Popen([str(directory / "pointer"), str(width), str(height)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+        def send(command):
+            pointer.stdin.write(command + "\n"); pointer.stdin.flush()
+            assert pointer.stdout.readline().strip() == "ok"
+            time.sleep(.08)
+
+        def move(x, y):
+            send(f"m {int(monitor['x'] + x)} {int(monitor['y'] + y)}")
+
+        def drag(x, y, dx, dy):
+            move(x, y); send("b 1")
+            for i in range(1, 6):
+                move(x + dx * i / 5, y + dy * i / 5)
+            send("b 0")
+
+        def click(x, y):
+            move(x, y); send("b 1"); send("b 0")
+
+        modified = True
+        assert call("pinCategory", "agents") == "ok"
+        geometry = wait_for(lambda s: s["pinnedGeometry"]["agents"]["shown"])["pinnedGeometry"]["agents"]
+        drag(geometry["x"] + 60, geometry["y"] + 25, -100, 50)
+        moved = wait_for(lambda s: s["pinnedGeometry"]["agents"]["x"] < geometry["x"] - 50)["pinnedGeometry"]["agents"]
+        assert moved["y"] > geometry["y"] + 20
+        drag(moved["x"] + moved["width"] - 15, moved["y"] + moved["height"] - 15, -60, -60)
+        resized = wait_for(lambda s: s["pinnedGeometry"]["agents"]["width"] < moved["width"] - 30)["pinnedGeometry"]["agents"]
+        assert resized["height"] < moved["height"] - 30
+        click(resized["x"] + 40, resized["y"] + 64)
+        wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "left" and s["pinnedGeometry"]["agents"]["x"] == 8)
+        print("PASS: pinned Agents panel drag, resize and left docking")
+finally:
+    if pointer:
+        try:
+            pointer.stdin.write(f"m {cursor['x']} {cursor['y']}\n"); pointer.stdin.flush(); pointer.stdout.readline()
+        finally:
+            pointer.stdin.close(); pointer.wait(timeout=3)
+    if modified:
+        if state()["pinnedPanels"].get("agents", {}).get("enabled"):
+            call("unpinCategory", "agents")
+        call("collapse")
+        time.sleep(.3)
+        current = state()["pinnedPanels"]["agents"]
+        saved = json.loads(PREFS.read_text())
+        if saved.get("pinnedPanels", {}).get("agents") != current:
+            raise RuntimeError("Panel preferences changed concurrently; refusing to overwrite them")
+        saved["pinnedPanels"]["agents"] = saved_pin
+        temporary = PREFS.with_name(PREFS.name + ".geometry-test")
+        temporary.write_text(json.dumps(saved) + "\n")
+        os.replace(temporary, PREFS)
+        wait_for(lambda s: s["pinnedPanels"].get("agents") == saved_pin)
+        kind = original["clusterKinds"][0] if original["clusterKinds"] else ""
+        if kind in ("music", "agents", "timer"):
+            call("openCategory", kind); call("collapse")
