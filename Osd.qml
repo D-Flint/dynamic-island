@@ -92,6 +92,14 @@ Item {
   }
   readonly property bool hasMedia: !!player && !!(player.trackTitle || player.trackArtist)
   readonly property bool playing: !!player && player.isPlaying
+  property var audioLevels: [0, 0, 0, 0, 0]
+  Process {
+    id: audioMonitor
+    command: ["python3", "-u", decodeURIComponent(Qt.resolvedUrl("AudioLevels.py").toString().replace(/^file:\/\//, ""))]
+    running: root.playing && root.motionEnabled && musicPill.visible && !root.expandedAny && root.islandEnabled
+    stdout: SplitParser { onRead: function(line) { try { var values = JSON.parse(line); if (Array.isArray(values) && values.length === 5) root.audioLevels = values } catch (e) {} } }
+    onExited: root.audioLevels = [0, 0, 0, 0, 0]
+  }
   property real mediaPosition: hasMedia && player.positionSupported ? Math.max(0, player.position) : -1
   property real mediaLength: hasMedia && player.lengthSupported ? Math.max(0, player.length) : -1
   readonly property bool hasMediaProgress: mediaLength > 0 && mediaPosition >= 0
@@ -422,7 +430,7 @@ Item {
   readonly property var clusterModel: Island.compactLayout({
     event: { active: opened }, notification: { active: transientNotificationActive },
     music: { active: playing }, agents: {total: agentCluster.total, attentionCount: agentCluster.attentionCount, hasSelection: !!effectiveFollowedAgentKey}, agentIndicatorWidth: agentIndicatorWidth,
-    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 78, agents: agentMeasure.advanceWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
+    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 104, agents: agentMeasure.advanceWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
   })
@@ -845,11 +853,18 @@ Item {
           accentColor: "#909090"
           onClicked: {}
           Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
+            Row {
+              width: 18; height: Math.min(20, parent.height - 4); spacing: 2; anchors.verticalCenter: parent.verticalCenter
+              Repeater { model: 5; delegate: Rectangle {
+                required property int index
+                width: 2; height: 3 + (parent.height - 3) * Math.max(0, Math.min(1, root.audioLevels[index] || 0)); radius: 1; color: root.mutedInk; anchors.verticalCenter: parent.verticalCenter
+              } }
+            }
             Rectangle { width: Math.min(18, parent.height - 4); height: width; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: "#1c1c1c"; clip: true
               Image { anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
               Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
             }
-            Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 54; spacing: 2
+            Column { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 80); spacing: 2
               CompactMediaTitle {
                 id: musicTitle
                 width: Math.max(0, parent.width); height: implicitHeight
