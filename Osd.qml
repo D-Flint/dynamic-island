@@ -107,6 +107,7 @@ Item {
   property string lyricStatus: "unavailable"
   property string lyricLine: ""
   property int lyricIndex: -1
+  readonly property string compactLyric: Music.compactLyric(lyricLines, lyricIndex)
   property bool lyricsVisible: true
   function tr(key) { return strings.t(key) }
   readonly property string lyricKey: hasMedia ? JSON.stringify({title: player.trackTitle, artist: player.trackArtist, duration: player.lengthSupported ? Math.round(player.length) : 0}) : ""
@@ -872,7 +873,7 @@ Item {
               CompactMediaTitle {
                 id: musicTitle
                 width: Math.max(0, parent.width); height: implicitHeight
-                text: root.hasMedia ? Music.compactMediaText(root.player.trackTitle, root.lyricLine) : ""
+                text: root.hasMedia ? Music.compactMediaText(root.player.trackTitle, root.compactLyric) : ""
                 font.family: Style.font.family; font.pixelSize: 12; color: root.ink
                 motionEnabled: root.motionEnabled
                 active: root.playing && musicPill.visible && !root.expandedAny && root.islandEnabled

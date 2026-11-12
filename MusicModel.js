@@ -16,6 +16,13 @@ function compactMediaText(title, lyric) {
   return lyric && lyric.trim() ? lyric : (title || "")
 }
 
+function compactLyric(lines, index) {
+  for (var i = Math.min(index, lines.length - 1); i >= 0; i--) {
+    if (typeof lines[i][1] === "string" && lines[i][1].trim()) return lines[i][1]
+  }
+  return ""
+}
+
 function seekPosition(fraction, length) {
   if (typeof fraction !== "number" || !isFinite(fraction) ||
       typeof length !== "number" || !isFinite(length) || length <= 0) return null
