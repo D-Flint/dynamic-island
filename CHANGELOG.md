@@ -1,3 +1,30 @@
+## 2026-11-13 — Add independent hardware controls to the island
+
+Revision 35 adds a permanent Hardware tab with graphical keyboard RGB controls
+and separate, manually editable fan curves. `HardwareView.qml` provides RGB
+channels, supported effects, brightness/speed, eight temperature/duty points,
+profile/fan selection, a curve graph, custom enable and selected-fan BIOS restore.
+Changes require Apply. Applying either feature preserves the other feature's
+unsaved draft. Sensor refreshes do not disable editing controls.
+
+`Hardware.py` targets this GA403UV's built-in 19b6 keyboard and exactly one
+selected profile/fan through ASUS D-Bus. It validates requests, saves a before
+snapshot and verifies writes by reading them back. Fan response remains managed
+by ASUS firmware. `Osd.qml`, `install.py` and `i18n/en.json` integrate/install the
+tab; `HARDWARE.md` documents use and limits. ROG Control Center 6.5.0 was also
+installed as an optional standalone interface; the island uses D-Bus directly.
+
+Installed with `python install.py --restart-shell`; final backup:
+`backups/20261113-233002/`. All 10 hardware/installer unit checks and island model
+checks passed. Real Wayland pointer/keyboard tests passed RGB and fan draft/apply
+isolation, cross-feature draft retention in both directions, exact curve
+persistence, custom enable/BIOS restore, all three fan editors, and island/notch
+appearances on eDP-2. Original hardware settings were restored and the island
+left collapsed. See `review-assets/hardware-verification.json` and the three
+`hardware-*-live.png` captures. A separate visual review found the draft-retention
+issue above; the fix passed both live regressions. No heat-load test or physical
+fan-response measurement was performed; the bridge targets this laptop's USB ID.
+
 ## 2026-11-13 — Restore compact hover and transparent-area input
 
 `Osd.qml` now expresses each compact pill's input region in window coordinates,

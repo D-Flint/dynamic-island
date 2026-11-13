@@ -1,0 +1,12 @@
+{
+  "rgbApplyPreservesFanDraft": true,
+  "rgbDraftAndApply": true,
+  "rgbDoesNotChangeFans": true,
+  "fanApplyPreservesRgbDraft": true,
+  "fanDraftAndExactPersistence": true,
+  "fanProfileAndKeyboardIsolation": true,
+  "customEnableAndBiosRestore": true,
+  "allThreeFanEditors": true,
+  "bothAppearances": true,
+  "originalHardwareRestored": true
+}

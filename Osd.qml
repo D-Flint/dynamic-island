@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -631,7 +632,7 @@ Item {
   function openCategory(name, preview) {
     if (!keyboardMode) keyboardInstant = false
     if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
-    if (name !== "music" && name !== "agents" && name !== "timer") return false
+    if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware") return false
     if (name === "timer" && !activityTimer.active) return false
     if (name === "agents" && agentsPin.shown) { if (preview !== true) agentsPin.focusPanel(); return true }
     if (!expandedAny) captureOrigin(name)
@@ -771,7 +772,8 @@ Item {
         displayChooserOpen: root.displayChooserOpen, activeTab: root.activeTab,
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
-        uiRevision: 34, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        hardware: hardwarePanel.navigationTargets(),
+        uiRevision: 35, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: compactAgentIcon.breathing,
@@ -976,7 +978,7 @@ Item {
         Math.max(root.openingX + root.openingWidth - expandedWidth,
           Math.min(root.openingX, Island.placedX(root.placement, window.width, expandedWidth))))) :
         Island.placedX(root.placement, window.width, expandedWidth)
-      expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.requestedView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.requestedView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
+      expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.requestedView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.requestedView === "hardware" ? 420 : root.requestedView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
       expandedHeight: Math.min(window.height - y - 8,
         Math.min(460, panelContent.implicitHeight + 24))
       gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
@@ -1011,6 +1013,12 @@ Item {
         transformOrigin: Item.Top
         Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(root.contentReady ? 160 : 80) : 0; easing.type: Easing.OutCubic } }
         clip: true; boundsBehavior: Flickable.StopAtBounds
+        Controls.ScrollBar.vertical: Controls.ScrollBar {
+          policy: root.contentView === "hardware" && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+          width: 3
+          contentItem: Rectangle { implicitWidth: 3; radius: 1; color: "#929292" }
+          background: Item {}
+        }
         Column {
         id: panelContent
         x: 0; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
@@ -1044,6 +1052,7 @@ Item {
               if (root.hasMedia || root.expandedCategory === "music") tabs.push("music")
               if (root.hasAgents || root.expandedCategory === "agents") tabs.push("agents")
               if (activityTimer.active) tabs.push("timer")
+              tabs.push("hardware")
               return tabs
             }
             delegate: Action {
@@ -1126,6 +1135,14 @@ Item {
           hub: root
           visible: root.contentView === "timer"
           width: parent.width
+        }
+
+        HardwareView {
+          id: hardwarePanel
+          hub: root
+          visible: root.expandedAny && root.contentView === "hardware"
+          width: parent.width
+          onErrorChanged: if (error) panelScroll.contentY = 0
         }
 
         // Configuration

@@ -1,3 +1,20 @@
+# Hardware controls — 2026-11-13
+
+Revision 35 is installed with shell restart, backup `backups/20261113-233002/`.
+Hover the island and select Hardware. RGB and fan curves are separate graphical
+sections; fan changes require the user's manual Apply. Applying one feature
+preserves drafts in the other. Three-second sensor refreshes leave fields active.
+See `HARDWARE.md` for operation and bridge details. The standalone ROG Control
+Center package is optional; the island talks directly to asusd 6.5.0.
+
+All 10 hardware/installer unit checks, island models, and the real pointer/keyboard
+hardware verifier passed. The verifier restores exact lighting and fan settings,
+checks all three fan selectors and both appearances on eDP-2, and collapses the
+island. Evidence: `review-assets/hardware-verification.json` and
+`hardware-keyboard-live.png`, `hardware-fans-live.png`, `hardware-notch-live.png`.
+Thermal ramp response was not measured under load; other ASUS USB IDs are not
+supported by this laptop-specific bridge. Preserve unrelated uncommitted work.
+
 # Hover and click-through recovery — 2026-11-13
 
 Compact pill input regions now use explicit window coordinates, including the

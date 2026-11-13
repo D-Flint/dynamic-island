@@ -1,3 +1,10 @@
+## Hardware controls — revision 35
+
+Hover the island and choose **Hardware** for independent graphical keyboard RGB
+controls and manually editable CPU, GPU and middle-fan temperature curves.
+Changes use explicit Apply; Use BIOS curve restores firmware control for the
+selected fan/profile. See [HARDWARE.md](HARDWARE.md) for use, persistence and checks.
+
 Revision **34** implements the Agents live-work and shared-capacity redesign.
 The compact pill shows state, session summary, provider-labelled capacity and an
 independent attention count. Hover opens an overview with provider capacity above
