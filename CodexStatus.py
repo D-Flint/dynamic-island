@@ -12,6 +12,32 @@ from pathlib import Path
 import time
 
 
+def codex_open_logs(proc_root=Path('/proc')):
+    """Find session logs held open by local Codex processes, without scanning history."""
+    sessions = (Path.home() / '.codex' / 'sessions').resolve()
+    found = set()
+    try:
+        processes = list(proc_root.iterdir())
+    except OSError:
+        return found
+    for process in processes:
+        if not process.name.isdecimal():
+            continue
+        try:
+            if Path(os.readlink(process / 'exe')).name != 'codex':
+                continue
+            for descriptor in (process / 'fd').iterdir():
+                try:
+                    path = Path(os.readlink(descriptor))
+                    if path.is_absolute() and path.is_relative_to(sessions) and path.name.startswith('rollout-') and path.suffix == '.jsonl':
+                        found.add(str(path))
+                except OSError:
+                    continue
+        except OSError:
+            continue  # Processes and descriptors can disappear during the scan.
+    return found
+
+
 def session_is_open(path, proc_root=Path('/proc')):
     """A bound log is live only while a Codex process holds that exact inode."""
     try:
@@ -33,7 +59,7 @@ def session_is_open(path, proc_root=Path('/proc')):
                 except OSError:
                     continue
         except OSError:
-            continue  # Processes and descriptors can disappear during the scan.
+            continue
     return False
 
 

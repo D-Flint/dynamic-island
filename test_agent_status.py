@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-from unittest.mock import patch
 import sys
 import tempfile
 import time
@@ -25,6 +24,42 @@ class AgentTests(unittest.TestCase):
         self.binding = self.directory / "binding"
         self.selection = self.directory / "selection"
         self.follower = AgentFollower(self.directory, self.binding, self.selection)
+        discovery = patch('AgentStatus.codex_open_logs', return_value=set())
+        self.open_logs = discovery.start()
+        self.addCleanup(discovery.stop)
+
+    def test_live_codex_is_discovered_then_removed_on_close(self):
+        log = self.directory / 'live-rollout'
+        log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'live-id'}}) + '\n' +
+                       json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
+        self.open_logs.return_value = {str(log)}
+        self.assertEqual((self.follower.poll()['provider'], self.follower.poll()['phase']), ('codex', 'working'))
+        with log.open('a') as stream:
+            stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
+        self.assertEqual(self.follower.poll()['phase'], 'ready')
+        self.open_logs.return_value = set()
+        self.assertEqual(self.follower.poll()['phase'], 'offline')
+        self.assertFalse(self.follower.live_codex)
+
+    def test_discovery_ignores_malformed_session_header(self):
+        log = self.directory / 'bad-rollout'
+        log.write_text('{invalid}\n')
+        self.open_logs.return_value = {str(log)}
+        self.assertEqual(self.follower.poll()['phase'], 'offline')
+
+    def test_completed_and_internal_subagents_do_not_remain_as_ready(self):
+        log = self.directory / 'child'
+        log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'child', 'source': {'subagent': 'thread'}}}) + '\n' +
+                       json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
+        self.open_logs.return_value = {str(log)}
+        self.assertEqual(self.follower.poll()['phase'], 'working')
+        with log.open('a') as stream:
+            stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
+        self.assertEqual(self.follower.poll()['phase'], 'offline')
+        guardian = self.directory / 'guardian'
+        guardian.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'guardian', 'source': {'subagent': {'other': 'guardian'}}}}) + '\n')
+        self.open_logs.return_value = {str(guardian)}
+        self.assertEqual(self.follower.poll()['phase'], 'offline')
 
     def test_each_provider_and_session_is_isolated_and_pinning_survives(self):
         publish(self.directory, "opencode", "same", "working")

@@ -3,11 +3,29 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from CodexStatus import SessionFollower, session_is_open
+from CodexStatus import SessionFollower, codex_open_logs, session_is_open
 
 
 class SessionLivenessTests(unittest.TestCase):
+    def test_discovers_only_codex_session_descriptors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sessions = root / '.codex' / 'sessions'
+            sessions.mkdir(parents=True)
+            log = sessions / 'rollout-1.jsonl'
+            log.write_text('')
+            fd = root / 'proc' / '123' / 'fd'
+            fd.mkdir(parents=True)
+            (fd.parent / 'exe').symlink_to('/usr/bin/codex')
+            (fd / '1').symlink_to(log)
+            (fd / '2').symlink_to(root / 'rollout-outside.jsonl')
+            with patch('CodexStatus.Path.home', return_value=root):
+                self.assertEqual(codex_open_logs(root / 'proc'), {str(log)})
+                (fd / '1').unlink()
+                self.assertEqual(codex_open_logs(root / 'proc'), set())
+
     def test_only_codex_holding_the_exact_log_counts_and_exit_is_detected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

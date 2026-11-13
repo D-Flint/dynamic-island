@@ -199,11 +199,12 @@ The selection is saved locally under `~/.local/state/omarchy/island-agents/selec
 (or `$XDG_STATE_HOME/omarchy/island-agents/selection`). Malformed selection files
 show Unavailable rather than silently following another session.
 
-`codex-session.json` still pins the Codex conversation by ID and rollout path;
-no other Codex log is discovered. `CodexStatus.py` reads its lifecycle records
+`codex-session.json` retains an optional bound Codex conversation by ID and rollout path.
+The agent follower also discovers currently open Codex session logs from local
+Codex process descriptors; it does not scan saved session history. `CodexStatus.py` reads lifecycle records
 twice a second and bootstraps the current turn. Async questions do not stop
-work, and approvals are not inferred from Codex tool calls. To bind a different
-Codex conversation, update the installed binding's ID, rollout path, and title.
+work, and approvals are not inferred from Codex tool calls. The binding may still
+be updated to retain an exact conversation and title when it goes offline.
 The bound session is shown as offline when no live local `codex` process holds
 that exact log open; another Codex session cannot keep it marked Ready. This
 Linux `/proc` check requires the shell to be able to inspect the process and

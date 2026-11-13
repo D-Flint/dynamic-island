@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from CodexStatus import SessionFollower, session_is_open
+from CodexStatus import SessionFollower, session_is_open, codex_open_logs
 
 
 PHASES = {"working", "waiting", "ready", "interrupted", "error", "inactive", "offline"}
@@ -180,6 +180,7 @@ class AgentFollower:
         self.codex = None
         self.codex_status = None
         self.codex_changed = 0
+        self.live_codex = {}
         self.observed = {}
 
     def codex_snapshot(self, now):
@@ -212,6 +213,42 @@ class AgentFollower:
     def snapshots(self, now=None):
         now = time.time() if now is None else now
         snapshots = [self.codex_snapshot(now)]
+        live = {}
+        for path in sorted(codex_open_logs())[:MAX_SESSIONS]:
+            try:
+                entry = self.live_codex.get(path)
+                if entry is None:
+                    with open(path, 'rb') as stream:
+                        first = stream.readline(65537)
+                    if len(first) > 65536 or not first.endswith(b'\n'):
+                        continue
+                    header = json.loads(first)
+                    if header.get('type') != 'session_meta':
+                        continue
+                    source = header['payload'].get('source')
+                    subagent = source.get('subagent') if isinstance(source, dict) else None
+                    if isinstance(subagent, dict) and subagent.get('other') == 'guardian':
+                        continue
+                    session_id = header['payload']['id']
+                    validate_identity('codex', session_id)
+                    entry = {'follower': SessionFollower(session_id, path), 'phase': None, 'changed': 0,
+                             'subagent': subagent is not None}
+                follower = entry['follower']
+                phase = follower.poll()
+                if phase != entry['phase']:
+                    entry['changed'] = now if entry['phase'] is not None else follower.path.stat().st_mtime
+                    entry['phase'] = phase
+                live[path] = entry
+                if entry['subagent'] and phase not in ('working', 'waiting', 'error'):
+                    continue
+                limits = metadata({'limits': follower.limits}).get('limits', [])
+                snapshots.append(dict(provider='codex', providerLabel='Codex', sessionId=follower.thread_id,
+                                      threadId=follower.thread_id, phase=phase, title='', changedAt=entry['changed'],
+                                      metadata={'limits': limits} if limits else {},
+                                      source='Live Codex lifecycle', disconnected=''))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+        self.live_codex = live
         # Bound local scanning and output independently of malformed reporters.
         for path in sorted(self.directory.glob("*.json"))[:MAX_SESSIONS]:
             try:
