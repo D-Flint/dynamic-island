@@ -297,7 +297,11 @@ function clusterActivities(input) {
 function compactLayout(input) {
   var state = input || {}
   var budget = clamp(numberOrNull(state.availableWidth) || 700, 140, 700)
-  var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false}))
+  // Music carries working-agent indicators inline. Session changes, including
+  // completion, must not replace playback just because Agents became recent.
+  var recency = Object.assign({}, state.recency)
+  if (state.music && state.music.active) recency.agents = -1
+  var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false, recency: recency}))
   var kind = state.event && state.event.active ? "event" : cluster.visible[0] || "clock"
   var desired = state.contentWidths || {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
   var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)) + (kind === "agents" ? 0 : (Number(state.agentIndicatorWidth) || 0)))

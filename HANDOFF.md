@@ -1,3 +1,15 @@
+# Music/agent handoff — 2026-11-13
+
+Installed the compact playback priority fix with shell restart; backup
+`backups/20261113-220522/`. Music keeps its existing inline working-agent logo
+and indicator across ordinary agent phase changes; completion retains music.
+Attention states and explicit Agents preference still take priority. Live music
+plus Codex working was visually confirmed in
+`review-assets/media-agent-handoff-live.png`. Completion and priority exceptions
+passed `node test_media_agent_handoff.mjs`; the island, indicator and capacity
+model suites and 41 agent/Codex/lyrics Python tests passed. Live task completion
+was not captured while this conversation remained working. Preserve playback.
+
 # Continue Dynamic Island / notch polish
 
 The user explicitly requested a fresh Codex session because the context was long.
