@@ -111,10 +111,16 @@ Column {
   function limitValues(row) {
     if (row.status === "awaiting") return hub.tr("quotaAwaiting")
     var parts = []
-    if (row.usedPercent !== null) parts.push(hub.tr("quotaUsed").arg(Commons.I18n.formatNumber(row.usedPercent)))
-    if (row.remainingPercent !== null) parts.push(hub.tr("quotaRemaining").arg(Commons.I18n.formatNumber(row.remainingPercent)))
+    var remaining = Island.remainingQuotaPercent(row)
+    if (remaining !== null) parts.push(hub.tr("quotaRemaining").arg(Commons.I18n.formatNumber(remaining)))
     if (row.remainingAllowance) parts.push(hub.tr("quotaAllowance").arg(row.remainingAllowance))
     return parts.join(" · ") || hub.tr("quotaValueUnavailable")
+  }
+  function overviewValue(row) {
+    if (row.status === "awaiting") return hub.tr("quotaAwaiting")
+    var remaining = Island.remainingQuotaPercent(row)
+    if (remaining !== null) return hub.tr("quotaRemaining").arg(Commons.I18n.formatNumber(remaining))
+    return hub.tr("quotaValueUnavailable")
   }
   function localTime(at) { return new Date(at).toLocaleString(Qt.locale(Commons.I18n.formatLocale), "yyyy-MM-dd HH:mm:ss t") }
   function resetText(row) {
@@ -189,8 +195,8 @@ Column {
                 Caption { width: parent.width; text: view.limitTitle(windowRow.modelData) + " · " + view.limitValues(windowRow.modelData); font.features: { "tnum": 1 } }
                 Rectangle {
                   width: parent.width; height: 3; radius: 1; color: "#333333"
-                  visible: windowRow.modelData.status === "available" && (windowRow.modelData.usedPercent !== null || windowRow.modelData.remainingPercent !== null)
-                  Rectangle { height: 3; radius: 1; color: "#cccccc"; width: parent.width * (windowRow.modelData.usedPercent !== null ? windowRow.modelData.usedPercent : windowRow.modelData.remainingPercent || 0) / 100 }
+                  visible: windowRow.modelData.status === "available" && Island.remainingQuotaPercent(windowRow.modelData) !== null
+                  Rectangle { objectName: "remainingQuotaMeter"; height: 3; radius: 1; color: "#cccccc"; width: parent.width * (Island.remainingQuotaPercent(windowRow.modelData) || 0) / 100 }
                 }
                 Caption { width: parent.width; text: view.resetText(windowRow.modelData) + (windowRow.modelData.resetAt ? " · " + view.localTime(windowRow.modelData.resetAt) : ""); color: view.hub.mutedInk; font.pixelSize: 10 }
                 Caption { width: parent.width; text: view.hub.tr("quotaSource").arg(windowRow.modelData.source) + " · " + (windowRow.modelData.observedAt ? view.hub.tr("quotaReportedAt").arg(view.localTime(windowRow.modelData.observedAt)) : view.hub.tr("quotaTimeUnavailable")); color: view.hub.mutedInk; font.pixelSize: 10 }

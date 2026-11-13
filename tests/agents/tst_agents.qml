@@ -48,6 +48,19 @@ TestCase {
     child("agentSessions").contentY = 0
     waitForRendering(view)
   }
+  function test_remaining_quota_labels() {
+    compare(view.limitValues({usedPercent: 4}), "quotaRemaining 96")
+    compare(view.overviewValue({usedPercent: 4}), "quotaRemaining 96")
+    compare(view.overviewValue({remainingPercent: 0}), "quotaRemaining 0")
+    compare(view.limitValues({usedPercent: 0, remainingPercent: 100}), "quotaRemaining 100")
+    compare(view.overviewValue({status: "awaiting", usedPercent: 4}), "quotaAwaiting")
+    compare(view.overviewValue({}), "quotaValueUnavailable")
+    snapshots = [live("ready", {limits: [{window: "5h", source: "Fixture", usedPercent: 4}]})]
+    wait(0)
+    const meter = child("remainingQuotaMeter")
+    verify(!!meter)
+    compare(meter.width, meter.parent.width * 0.96)
+  }
   function test_keyboard_selection_and_stability() {
     const row = child("agentRow-one")
     row.forceActiveFocus(); keyClick(Qt.Key_Return)

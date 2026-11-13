@@ -210,8 +210,8 @@ Item {
     : (primaryAgent.providerLabel || strings.t("agents")) + (primaryAgent.name ? " / " + primaryAgent.name : "")
   readonly property string compactSessionLabel: compactAgentIdentity + " · " + codexLabel
   readonly property var compactQuota: Island.compactCapacity(agentCluster.capacities, primaryAgent.provider)
-  readonly property string compactUsageText: compactQuota && (compactQuota.usedPercent !== null || compactQuota.remainingPercent !== null)
-    ? primaryAgent.providerLabel + " · " + (compactQuota.window === "weekly" ? strings.t("quotaWeekly") : compactQuota.window) + " " + strings.t(compactQuota.usedPercent !== null ? "quotaUsed" : "quotaRemaining").arg(Commons.I18n.formatNumber(compactQuota.usedPercent !== null ? compactQuota.usedPercent : compactQuota.remainingPercent)) : ""
+  readonly property string compactUsageText: Island.remainingQuotaPercent(compactQuota) !== null
+    ? primaryAgent.providerLabel + " · " + (compactQuota.window === "weekly" ? strings.t("quotaWeekly") : compactQuota.window) + " " + strings.t("quotaRemaining").arg(Commons.I18n.formatNumber(Island.remainingQuotaPercent(compactQuota))) : ""
   readonly property string compactAgentText: compactSessionLabel + (compactUsageText ? " · " + compactUsageText : "") + (agentCluster.attentionCount ? " · " + strings.t("agentAttention").arg(agentCluster.attentionCount) : "")
   readonly property color phaseAccent: {
     if (!followingCodex) return mutedInk

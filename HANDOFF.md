@@ -1,3 +1,12 @@
+# Remaining quota display — 2026-11-13
+
+Installed consistent remaining-capacity labels and meters across Agents overview,
+detail and compact status. Provider telemetry stays unchanged; used-only readings
+are converted for display. Backup: `backups/20261113-222816/`, with shell restart.
+Quota conversion/model suites and all 19 Agents QML tests passed, including meter
+fill. Live screenshot `review-assets/quota-remaining-live.png` confirms both
+providers show remaining percentages. Playback preserved; panel left collapsed.
+
 # Music/agent handoff — 2026-11-13
 
 Installed the compact playback priority fix with shell restart; backup

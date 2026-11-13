@@ -64,6 +64,14 @@ function displayText(value, limit) {
   return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, limit || 180) : ""
 }
 
+// Normalize display only; preserve the provider's original quota report.
+function remainingQuotaPercent(row) {
+  if (!row || row.status === "awaiting" || row.status === "unavailable") return null
+  var valid = function(n) { return typeof n === "number" && isFinite(n) && n >= 0 && n <= 100 }
+  if (valid(row.remainingPercent)) return row.remainingPercent
+  return valid(row.usedPercent) ? 100 - row.usedPercent : null
+}
+
 function observationTime(value) {
   return typeof value === "string" && /T.*(Z|[+-]\d\d:\d\d)$/.test(value) && isFinite(Date.parse(value)) ? value.slice(0, 40) : ""
 }
@@ -358,6 +366,7 @@ if (typeof module !== "undefined") {
     consolidateAgents: consolidateAgents,
     agentProviders: agentProviders,
     quotaInfo: quotaInfo,
+    remainingQuotaPercent: remainingQuotaPercent,
     providerCapacity: providerCapacity,
     compactCapacity: compactCapacity,
     sessionLabel: sessionLabel,

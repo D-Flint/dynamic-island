@@ -152,8 +152,9 @@ The overview has a header, provider capacity, then flat session rows. Capacity a
 sessions scroll independently within bounded regions; capacity has a quiet scroll
 track when windows exceed its viewport. Provider headings accept keyboard focus;
 arrow keys, Page Up/Down and Home/End scroll capacity. Exact local timestamps use
-a short date/time and timezone. Meters update immediately and indicate only their
-explicitly labelled reported percentage (used or remaining).
+a short date/time and timezone. Meters and quota labels consistently show remaining capacity. Prefer the
+provider-reported remaining percentage; otherwise display 100 minus its reported
+used percentage. Preserve the original telemetry and unavailable/expired states.
 
 Selecting a session inspects it. Following and panel pinning remain separate
 explicit actions. Detail shows identity, state/action, available metadata, a
