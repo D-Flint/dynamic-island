@@ -4,7 +4,32 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from CodexStatus import SessionFollower
+from CodexStatus import SessionFollower, session_is_open
+
+
+class SessionLivenessTests(unittest.TestCase):
+    def test_only_codex_holding_the_exact_log_counts_and_exit_is_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = root / 'session'
+            other = root / 'other'
+            log.write_text('')
+            other.write_text('')
+            proc = root / 'proc'
+            fd = proc / '123' / 'fd'
+            fd.mkdir(parents=True)
+            (proc / '123' / 'exe').symlink_to('/usr/bin/codex')
+            (fd / '4').symlink_to(other)
+            self.assertFalse(session_is_open(log, proc))
+            (fd / '4').unlink()
+            (fd / '4').symlink_to(log)
+            self.assertTrue(session_is_open(log, proc))
+            (proc / '123' / 'exe').unlink()
+            (proc / '123' / 'exe').symlink_to('/usr/bin/python')
+            self.assertFalse(session_is_open(log, proc))
+            (proc / '123' / 'exe').unlink()
+            self.assertFalse(session_is_open(log, proc))
+            self.assertFalse(session_is_open(log, root / 'missing'))
 
 
 class FollowerTests(unittest.TestCase):

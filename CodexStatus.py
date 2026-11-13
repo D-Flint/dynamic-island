@@ -6,9 +6,35 @@ The binding pins a session ID and rollout path, rather than guessing from mtimes
 import argparse
 import json
 import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 import time
+
+
+def session_is_open(path, proc_root=Path('/proc')):
+    """A bound log is live only while a Codex process holds that exact inode."""
+    try:
+        target = os.stat(path)
+        processes = list(proc_root.iterdir())
+    except OSError:
+        return False
+    for process in processes:
+        if not process.name.isdecimal():
+            continue
+        try:
+            if Path(os.readlink(process / 'exe')).name != 'codex':
+                continue
+            for descriptor in (process / 'fd').iterdir():
+                try:
+                    opened = descriptor.stat()
+                    if (opened.st_dev, opened.st_ino) == (target.st_dev, target.st_ino):
+                        return True
+                except OSError:
+                    continue
+        except OSError:
+            continue  # Processes and descriptors can disappear during the scan.
+    return False
 
 
 class SessionFollower:
@@ -126,6 +152,8 @@ def main():
             if follower is None or (follower.thread_id, str(follower.path)) != (thread_id, path):
                 follower = SessionFollower(thread_id, path)
             phase = follower.poll()
+            if not session_is_open(path):
+                phase = "offline"
         except (OSError, ValueError, KeyError, TypeError):
             follower = None
             phase = "offline"

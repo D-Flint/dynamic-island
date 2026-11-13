@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from CodexStatus import SessionFollower
+from CodexStatus import SessionFollower, session_is_open
 
 
 PHASES = {"working", "waiting", "ready", "interrupted", "error", "inactive", "offline"}
@@ -193,6 +193,8 @@ class AgentFollower:
                 self.codex = SessionFollower(session_id, path)
                 self.codex_status = None
             phase = self.codex.poll()
+            if not session_is_open(path):
+                phase = "offline"
             status = (session_id, phase)
             if status != self.codex_status:
                 self.codex_changed = self.codex.path.stat().st_mtime if self.codex_status is None else now
@@ -200,12 +202,12 @@ class AgentFollower:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.codex = None
             phase = "offline"
-        limits = metadata({"limits": self.codex.limits}).get("limits", []) if self.codex else []
+        limits = metadata({"limits": self.codex.limits}).get("limits", []) if self.codex and phase != "offline" else []
         # Keep reset evidence; the UI marks expired readings as awaiting update.
         return dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
                     phase=phase, title=title, changedAt=self.codex_changed,
                     metadata={"limits": limits} if limits else {},
-                    source="Bound Codex lifecycle", disconnected="source-unavailable" if phase == "offline" else "")
+                    source="Bound Codex lifecycle", disconnected="session-closed" if self.codex and phase == "offline" else "source-unavailable" if phase == "offline" else "")
 
     def snapshots(self, now=None):
         now = time.time() if now is None else now

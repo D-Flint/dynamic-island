@@ -204,6 +204,11 @@ no other Codex log is discovered. `CodexStatus.py` reads its lifecycle records
 twice a second and bootstraps the current turn. Async questions do not stop
 work, and approvals are not inferred from Codex tool calls. To bind a different
 Codex conversation, update the installed binding's ID, rollout path, and title.
+The bound session is shown as offline when no live local `codex` process holds
+that exact log open; another Codex session cannot keep it marked Ready. This
+Linux `/proc` check requires the shell to be able to inspect the process and
+its file descriptors. A manually followed offline session remains visible as
+Unavailable until automatic following is restored.
 
 The follower runs as a child of the shell plugin and exits when it unloads.
 Adapters save only provider, session ID, status, process ID and timestamps in

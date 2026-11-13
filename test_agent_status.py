@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from unittest.mock import patch
 import sys
 import tempfile
 import time
@@ -71,7 +72,8 @@ class AgentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             publish(self.directory, "../outside", "a", "working")
 
-    def test_codex_bootstrap_continues_and_returns_after_other_harness_finishes(self):
+    @patch('AgentStatus.session_is_open', return_value=True)
+    def test_codex_bootstrap_continues_and_returns_after_other_harness_finishes(self, _open):
         log = self.directory / "rollout"
         log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
                        json.dumps({"type": "event_msg", "payload": {"type": "task_started"}}) + "\n")
@@ -82,7 +84,8 @@ class AgentTests(unittest.TestCase):
         publish(self.directory, "opencode", "a", "ready")
         self.assertEqual(self.follower.poll()["provider"], "codex")
 
-    def test_codex_limits_are_attributed_and_expire_at_reset(self):
+    @patch('AgentStatus.session_is_open', return_value=True)
+    def test_codex_limits_are_attributed_and_expire_at_reset(self, _open):
         log = self.directory / "rollout"
         log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
                        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
@@ -92,6 +95,20 @@ class AgentTests(unittest.TestCase):
         self.assertEqual((limits[0]["window"], limits[0]["usedPercent"]), ("5h", 42))
         self.assertTrue(limits[0]["source"])
         self.assertEqual(self.follower.codex_snapshot(2000000001)["metadata"]["limits"], limits)  # UI marks expired reports as awaiting.
+
+    @patch('AgentStatus.session_is_open')
+    def test_codex_closed_and_reopened_session_transitions(self, is_open):
+        log = self.directory / 'rollout'
+        log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'codex-id'}}) + '\n' +
+                       json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
+        self.binding.write_text(json.dumps({'threadId': 'codex-id', 'rolloutPath': str(log)}))
+        is_open.return_value = True
+        self.assertEqual(self.follower.codex_snapshot(1)['phase'], 'ready')
+        is_open.return_value = False
+        closed = self.follower.codex_snapshot(2)
+        self.assertEqual((closed['phase'], closed['disconnected'], closed['metadata']), ('offline', 'session-closed', {}))
+        is_open.return_value = True
+        self.assertEqual(self.follower.codex_snapshot(3)['phase'], 'ready')
 
     def test_quota_observation_survives_heartbeat_without_invented_time(self):
         observed = "2026-11-11T10:00:00Z"
