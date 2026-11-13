@@ -1,0 +1,50 @@
+{
+  "results": [
+    {
+      "style": "island",
+      "target": "omarchy.clock",
+      "click": "passed",
+      "focusReleased": true,
+      "noHoverReopenWhilePanelOpen": true
+    },
+    {
+      "style": "island",
+      "target": "omarchy.elsewhen",
+      "click": "passed",
+      "focusReleased": true,
+      "noHoverReopenWhilePanelOpen": true
+    },
+    {
+      "style": "island",
+      "target": "omarchy.weather",
+      "click": "passed",
+      "focusReleased": true,
+      "noHoverReopenWhilePanelOpen": true
+    },
+    {
+      "style": "notch",
+      "target": "omarchy.clock",
+      "click": "passed",
+      "focusReleased": true,
+      "noHoverReopenWhilePanelOpen": true
+    },
+    {
+      "style": "notch",
+      "target": "omarchy.elsewhen",
+      "click": "passed",
+      "focusReleased": true,
+      "noHoverReopenWhilePanelOpen": true
+    },
+    {
+      "style": "notch",
+      "target": "omarchy.weather",
+      "click": "passed",
+      "focusReleased": true,
+      "noHoverReopenWhilePanelOpen": true
+    }
+  ],
+  "originalStyle": "island",
+  "finalExpanded": false,
+  "playingBefore": true,
+  "playingAfter": true
+}

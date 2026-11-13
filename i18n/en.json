@@ -17,6 +17,8 @@
   "agentCompact": "%1 \u00b7 %2",
   "notification": "Notification",
   "openCalendar": "Open calendar",
+  "openWorldClock": "Open world clock",
+  "openWeather": "Open weather",
   "openNotification": "Open notification",
   "dismiss": "Dismiss",
   "pin": "Pin",

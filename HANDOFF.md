@@ -1,3 +1,15 @@
+# Covered bar controls — 2026-11-13
+
+Hover the island to access the clickable clock, world-clock and weather controls
+in its header. Each opens its existing native panel and closes the island so it
+cannot cover the popup. The clock retains right-click format cycling and
+middle-click timezone selection. Installed with shell restart; final backup
+`backups/20261113-224115/`. All six panel-opening clicks passed across island
+and notch styles, including input/focus release. See the latest changelog and
+`review-assets/bar-controls-verification.json`. Appearance and pointer restored,
+playback preserved, island collapsed. Secondary clock clicks and keyboard
+activation were not separately exercised.
+
 # Remaining quota display — 2026-11-13
 
 Installed consistent remaining-capacity labels and meters across Agents overview,

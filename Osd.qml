@@ -371,6 +371,20 @@ Item {
   property bool clusterHovered: false
   property bool hoverPreview: false
   property string hoverCategory: ""
+  property bool barPanelHandoff: false
+  function openBarPanel(target) {
+    if (["omarchy.clock", "omarchy.elsewhen", "omarchy.weather"].indexOf(target) < 0) return
+    // Release the overlay's input mask and focus before opening a native panel.
+    // Keep a stationary pointer from immediately reopening the hover preview.
+    barPanelHandoff = true
+    keyboardInstant = true
+    close()
+    Qt.callLater(function() {
+      IpcRegistry.call(target, "toggle", [])
+      keyboardInstant = false
+      if (!clusterHover.hovered && !panelHover.hovered) barPanelHandoff = false
+    })
+  }
   function syncHoverState() {
     // Hiding the compact item during expansion is not a pointer departure.
     var inside = clusterHover.hovered || panelHover.hovered
@@ -651,7 +665,7 @@ Item {
   Timer {
     id: hoverEnter; interval: 180
     onTriggered: {
-      if (root.expandedAny || !root.clusterHovered || !root.islandEnabled) return
+      if (root.expandedAny || !root.clusterHovered || !root.islandEnabled || root.barPanelHandoff) return
       var category = root.hoverCategory
       if (category === "clock" || category === "event") { root.captureOrigin(category); root.chooseDefaultCategory(); root.hoverPreview = true; return }
       if (category === "notification") { root.captureOrigin("notification"); root.hoverPreview = true; root.notificationCenterOpen = true; return }
@@ -667,6 +681,7 @@ Item {
       // A late compact-exit event must not close an occupied expanded panel.
       if (clusterHover.hovered || panelHover.hovered) { root.syncHoverState(); return }
       root.hovered = false; root.clusterHovered = false
+      root.barPanelHandoff = false
       if (root.hoverPreview) root.close()
     }
   }
@@ -819,7 +834,7 @@ Item {
           kind: "clock"; accessibleName: root.clockText
           participating: root.clusterKinds.indexOf("clock") >= 0
           accentColor: root.mutedInk
-          onClicked: IpcRegistry.call("omarchy.clock", "toggle", [])
+          onClicked: root.openBarPanel("omarchy.clock")
           Label { id: clockCompactText; anchors.left: parent.left; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 24 - root.agentIndicatorWidth); horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true }
           MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton; cursorShape: Qt.PointingHandCursor; z: 1
             onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
@@ -992,9 +1007,23 @@ Item {
         id: panelContent
         x: 0; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
 
-        Row { width: parent.width; spacing: 8
-          Label { id: panelClock; width: Math.max(30, parent.width - 72); elide: Text.ElideRight; text: root.clockText; font.pixelSize: 11; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-
+        Row { id: desktopControls; width: parent.width; spacing: 8
+          Action {
+            id: panelClock
+            width: Math.max(30, parent.width - 144); height: 26
+            text: root.clockText; Accessible.name: strings.t("openCalendar")
+            onClicked: root.openBarPanel("omarchy.clock")
+            MouseArea {
+              anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton
+              cursorShape: Qt.PointingHandCursor
+              onClicked: function(mouse) {
+                if (mouse.button === Qt.MiddleButton) { root.keyboardInstant = true; root.close(); timezonePicker.running = true }
+                else IpcRegistry.call("omarchy.clock", "cycleFormat", [])
+              }
+            }
+          }
+          Control { id: worldClockControl; width: 28; height: 26; text: "󰇧"; accessibleName: strings.t("openWorldClock"); onClicked: root.openBarPanel("omarchy.elsewhen") }
+          Control { id: weatherControl; width: 28; height: 26; text: "󰖐"; accessibleName: strings.t("openWeather"); onClicked: root.openBarPanel("omarchy.weather") }
           Action { width: 64; height: 26; text: strings.t("dismiss"); onClicked: root.close() }
         }
 
