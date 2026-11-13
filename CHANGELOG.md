@@ -1,3 +1,23 @@
+## 2026-11-13 — Open island bar panels on the clicked display
+
+`Osd.qml` now opens calendar, world-clock and weather through Omarchy's shell
+router instead of each widget's global IPC target. The global target selected
+the first registered output instance, causing clicks on HDMI-A-1 to open panels
+on the laptop. Shell routing selects the live widget on the clicked/focused
+output; the calendar uses its installed `d-flint.island-clock` plugin ID.
+The native shell's focused-output policy also applies to keyboard activation.
+
+Installed with `python install.py --restart-shell`; final backup:
+`backups/20261113-225120/`. QML parsing, display/island model suites and installer
+manifest checks passed. `tests/live_bar_controls.py` opens the island through
+IPC, then clicks each header control with a virtual pointer and asserts the
+actual `omarchy-keyboard-panel` compositor output. All 18 cases passed across
+HDMI-A-1, eDP-2 and DP-3 in island and notch styles. Evidence:
+`review-assets/bar-controls-display-verification.json`. Display preference,
+appearance, pointer and focus were restored; playback preserved and island
+collapsed. The earlier control checks verified opening, but missed output
+identity; the new regression explicitly checks it.
+
 ## 2026-11-13 — Restore covered bar controls inside the island
 
 `Osd.qml` adds calendar, world-clock and weather controls to the expanded header.

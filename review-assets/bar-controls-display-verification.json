@@ -1,0 +1,173 @@
+{
+  "results": [
+    {
+      "islandScreen": "HDMI-A-1",
+      "style": "island",
+      "target": "omarchy.clock",
+      "panelScreens": [
+        "HDMI-A-1"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "HDMI-A-1",
+      "style": "island",
+      "target": "omarchy.elsewhen",
+      "panelScreens": [
+        "HDMI-A-1"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "HDMI-A-1",
+      "style": "island",
+      "target": "omarchy.weather",
+      "panelScreens": [
+        "HDMI-A-1"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "HDMI-A-1",
+      "style": "notch",
+      "target": "omarchy.clock",
+      "panelScreens": [
+        "HDMI-A-1"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "HDMI-A-1",
+      "style": "notch",
+      "target": "omarchy.elsewhen",
+      "panelScreens": [
+        "HDMI-A-1"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "HDMI-A-1",
+      "style": "notch",
+      "target": "omarchy.weather",
+      "panelScreens": [
+        "HDMI-A-1"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "eDP-2",
+      "style": "island",
+      "target": "omarchy.clock",
+      "panelScreens": [
+        "eDP-2"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "eDP-2",
+      "style": "island",
+      "target": "omarchy.elsewhen",
+      "panelScreens": [
+        "eDP-2"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "eDP-2",
+      "style": "island",
+      "target": "omarchy.weather",
+      "panelScreens": [
+        "eDP-2"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "eDP-2",
+      "style": "notch",
+      "target": "omarchy.clock",
+      "panelScreens": [
+        "eDP-2"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "eDP-2",
+      "style": "notch",
+      "target": "omarchy.elsewhen",
+      "panelScreens": [
+        "eDP-2"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "eDP-2",
+      "style": "notch",
+      "target": "omarchy.weather",
+      "panelScreens": [
+        "eDP-2"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "DP-3",
+      "style": "island",
+      "target": "omarchy.clock",
+      "panelScreens": [
+        "DP-3"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "DP-3",
+      "style": "island",
+      "target": "omarchy.elsewhen",
+      "panelScreens": [
+        "DP-3"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "DP-3",
+      "style": "island",
+      "target": "omarchy.weather",
+      "panelScreens": [
+        "DP-3"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "DP-3",
+      "style": "notch",
+      "target": "omarchy.clock",
+      "panelScreens": [
+        "DP-3"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "DP-3",
+      "style": "notch",
+      "target": "omarchy.elsewhen",
+      "panelScreens": [
+        "DP-3"
+      ],
+      "focusReleased": true
+    },
+    {
+      "islandScreen": "DP-3",
+      "style": "notch",
+      "target": "omarchy.weather",
+      "panelScreens": [
+        "DP-3"
+      ],
+      "focusReleased": true
+    }
+  ],
+  "originalDisplay": "HDMI-A-1",
+  "finalDisplay": "HDMI-A-1",
+  "originalStyle": "island",
+  "finalStyle": "island",
+  "finalExpanded": false,
+  "playingBefore": true,
+  "playingAfter": true
+}

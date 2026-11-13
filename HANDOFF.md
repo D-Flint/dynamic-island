@@ -1,3 +1,16 @@
+# Bar panel output routing — 2026-11-13
+
+Fixed world-clock/weather/calendar opening on the laptop after a click on
+HDMI-A-1. Use `shell.toggle` with the plugin ID, so Omarchy chooses the live
+widget on the clicked/focused display; the calendar plugin ID is
+`d-flint.island-clock`. Avoid calling per-widget global IPC for panel opening:
+it selects the first registered monitor instance. Installed with shell restart,
+backup `backups/20261113-225120/`. All 18 real header-click cases passed on
+HDMI-A-1, eDP-2 and DP-3 in both appearances, with compositor output assertions.
+See `tests/live_bar_controls.py` and its recorded verification JSON. Original
+display preference, appearance, pointer and focus restored; playback preserved,
+island collapsed. Keyboard activation follows Omarchy's focused-output policy.
+
 # Covered bar controls — 2026-11-13
 
 Hover the island to access the clickable clock, world-clock and weather controls

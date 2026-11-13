@@ -380,7 +380,9 @@ Item {
     keyboardInstant = true
     close()
     Qt.callLater(function() {
-      IpcRegistry.call(target, "toggle", [])
+      // Shell routing selects the live widget on the clicked/focused output;
+      // calling a widget IPC target directly always picks its first instance.
+      IpcRegistry.call("shell", "toggle", [target === "omarchy.clock" ? "d-flint.island-clock" : target, ""])
       keyboardInstant = false
       if (!clusterHover.hovered && !panelHover.hovered) barPanelHandoff = false
     })
