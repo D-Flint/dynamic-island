@@ -1,3 +1,25 @@
+## 2026-11-13 — Restore compact hover and transparent-area input
+
+`Osd.qml` now expresses each compact pill's input region in window coordinates,
+including the compact container's position. Inactive regions have zero size,
+pill gaps remain outside the mask, and the expanded region follows its actual
+window-relative bounds. This removes dependence on nested `Region.item`
+placement. Panel handoff suppression also expires after 400 ms, so it cannot
+leave future hover previews disabled.
+
+Installed with `python install.py --restart-shell`; backup:
+`backups/20261113-225703/`. The live bar-control regression now uses real pointer
+hover instead of opening the island through IPC. All 18 hover + header-click
+cases passed on HDMI-A-1, eDP-2 and DP-3 in both appearances, including native
+popup output assertions. `tests/live_input.py` also passed actual hover entry,
+exit collapse without focus capture, and six clear-area clicks received by a
+disposable window below the island on HDMI-A-1. The probe was removed and pointer,
+focus, appearance and display preference restored; island left collapsed.
+Evidence: `review-assets/island-input-verification.json` and the updated
+`bar-controls-display-verification.json`. All 11 shared-surface QML checks and
+the island model suite passed. The first offscreen QML attempt hit the GTK
+platform theme; rerunning without that theme passed. No media commands were sent.
+
 ## 2026-11-13 — Open island bar panels on the clicked display
 
 `Osd.qml` now opens calendar, world-clock and weather through Omarchy's shell

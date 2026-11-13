@@ -1,0 +1,24 @@
+{
+  "results": [
+    {
+      "style": "island",
+      "screen": "HDMI-A-1",
+      "hoverExpanded": true,
+      "hoverCollapsed": true,
+      "hoverKeptKeyboardFocus": true,
+      "transparentClicksReceivedBelow": 3
+    },
+    {
+      "style": "notch",
+      "screen": "HDMI-A-1",
+      "hoverExpanded": true,
+      "hoverCollapsed": true,
+      "hoverKeptKeyboardFocus": true,
+      "transparentClicksReceivedBelow": 3
+    }
+  ],
+  "finalExpanded": false,
+  "styleRestored": true,
+  "playingBefore": false,
+  "playingAfter": false
+}

@@ -377,6 +377,7 @@ Item {
     // Release the overlay's input mask and focus before opening a native panel.
     // Keep a stationary pointer from immediately reopening the hover preview.
     barPanelHandoff = true
+    barPanelCooldown.restart()
     keyboardInstant = true
     close()
     Qt.callLater(function() {
@@ -387,6 +388,7 @@ Item {
       if (!clusterHover.hovered && !panelHover.hovered) barPanelHandoff = false
     })
   }
+  Timer { id: barPanelCooldown; interval: 400; onTriggered: root.barPanelHandoff = false }
   function syncHoverState() {
     // Hiding the compact item during expansion is not a pointer departure.
     var inside = clusterHover.hovered || panelHover.hovered
@@ -799,14 +801,18 @@ Item {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: root.panelOpen ? (root.focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive) : WlrKeyboardFocus.None
     mask: Region {
-      Region { item: !root.expandedAny && clockPill.visible ? clockPill : null }
-      Region { item: !root.expandedAny && eventPill.visible ? eventPill : null }
-      Region { item: !root.expandedAny && notificationPill.visible ? notificationPill : null }
-      Region { item: !root.expandedAny && musicPill.visible ? musicPill : null }
-      Region { item: !root.expandedAny && agentPill.visible ? agentPill : null }
-      Region { item: !root.expandedAny && timerPill.visible ? timerPill : null }
-      Region { item: !root.expandedAny && overflowPill.visible ? overflowPill : null }
-      Region { item: panel.visible ? panel : null }
+      PillRegion { pill: clockPill }
+      PillRegion { pill: eventPill }
+      PillRegion { pill: notificationPill }
+      PillRegion { pill: musicPill }
+      PillRegion { pill: agentPill }
+      PillRegion { pill: timerPill }
+      PillRegion { pill: overflowPill }
+      Region {
+        x: Math.floor(panel.x); y: Math.floor(panel.y)
+        width: root.islandEnabled && panel.visible ? Math.ceil(panel.x + panel.width) - x : 0
+        height: root.islandEnabled && panel.visible ? Math.ceil(panel.y + panel.height) - y : 0
+      }
     }
     HyprlandFocusGrab { id: focusGrab; windows: [window]; onCleared: if (root.expandedAny) root.close() }
 
@@ -1202,6 +1208,16 @@ Item {
         }
       }
     }
+  }
+
+  // Region.item does not track an ancestor's animated placement reliably.
+  // Express each input rectangle in window coordinates, including pill gaps.
+  component PillRegion: Region {
+    required property var pill
+    readonly property bool active: root.islandEnabled && !root.expandedAny && pill.participating
+    x: Math.floor(cluster.x + pill.x); y: Math.floor(cluster.y + pill.y)
+    width: active ? Math.ceil(cluster.x + pill.x + pill.width) - x : 0
+    height: active ? Math.ceil(cluster.y + pill.y + pill.height) - y : 0
   }
 
   component CompactPill: Rectangle {

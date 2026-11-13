@@ -74,6 +74,7 @@ def main():
                 focus(name)
                 assert ipc('island', 'setDisplay', name) == 'ok'
                 wait_for(lambda: state()['screenName'] == name, 'Island did not move to ' + name)
+                time.sleep(1.2)  # Let the compact placement spring settle after an output change.
 
                 def move(x, y):
                     send(f'm {round(monitor["x"] + x)} {round(monitor["y"] + y)}')
@@ -84,8 +85,9 @@ def main():
                         move(20, 300)
                         ipc('island', 'collapse')
                         time.sleep(.3)
-                        ipc('island', 'openCategory', 'agents')
-                        wait_for(lambda: state()['expanded'], 'Island did not open')
+                        compact = state()
+                        move(compact['clusterX'] + 10, compact['clusterY'] + compact['compactHeight'] / 2)
+                        wait_for(lambda: state()['expanded'], 'Hover did not open island')
                         time.sleep(1.6)
                         expanded = state()
                         clock_width = expanded['targetWidth'] - 24 - 144
@@ -103,7 +105,7 @@ def main():
                         after = state()
                         assert not after['expanded'] and not after['focusGrab'], 'Island retained input/focus'
                         results.append({'islandScreen': name, 'style': style, 'target': target,
-                                        'panelScreens': actual, 'focusReleased': True})
+                                        'panelScreens': actual, 'hoverExpanded': True, 'focusReleased': True})
                         print('PASS:', name, style, target, flush=True)
                         ipc('shell', 'hide', 'd-flint.island-clock' if target == 'omarchy.clock' else target)
                         wait_for(lambda: not panel_screens(), target + ' did not close')

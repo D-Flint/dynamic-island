@@ -7,6 +7,7 @@
       "panelScreens": [
         "HDMI-A-1"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -16,6 +17,7 @@
       "panelScreens": [
         "HDMI-A-1"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -25,6 +27,7 @@
       "panelScreens": [
         "HDMI-A-1"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -34,6 +37,7 @@
       "panelScreens": [
         "HDMI-A-1"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -43,6 +47,7 @@
       "panelScreens": [
         "HDMI-A-1"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -52,6 +57,7 @@
       "panelScreens": [
         "HDMI-A-1"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -61,6 +67,7 @@
       "panelScreens": [
         "eDP-2"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -70,6 +77,7 @@
       "panelScreens": [
         "eDP-2"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -79,6 +87,7 @@
       "panelScreens": [
         "eDP-2"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -88,6 +97,7 @@
       "panelScreens": [
         "eDP-2"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -97,6 +107,7 @@
       "panelScreens": [
         "eDP-2"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -106,6 +117,7 @@
       "panelScreens": [
         "eDP-2"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -115,6 +127,7 @@
       "panelScreens": [
         "DP-3"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -124,6 +137,7 @@
       "panelScreens": [
         "DP-3"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -133,6 +147,7 @@
       "panelScreens": [
         "DP-3"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -142,6 +157,7 @@
       "panelScreens": [
         "DP-3"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -151,6 +167,7 @@
       "panelScreens": [
         "DP-3"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     },
     {
@@ -160,6 +177,7 @@
       "panelScreens": [
         "DP-3"
       ],
+      "hoverExpanded": true,
       "focusReleased": true
     }
   ],
@@ -168,6 +186,6 @@
   "originalStyle": "island",
   "finalStyle": "island",
   "finalExpanded": false,
-  "playingBefore": true,
-  "playingAfter": true
+  "playingBefore": false,
+  "playingAfter": false
 }

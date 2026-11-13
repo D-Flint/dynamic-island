@@ -1,3 +1,18 @@
+# Hover and click-through recovery — 2026-11-13
+
+Compact pill input regions now use explicit window coordinates, including the
+cluster's animated position; inactive regions are empty and pill gaps pass input
+through. The panel region uses its window-relative bounds. Panel handoff hover
+suppression has a 400 ms timeout. Installed and shell restarted, backup
+`backups/20261113-225703/`. Real hover + header-click tests passed all 18 cases
+across HDMI-A-1, eDP-2 and DP-3 in both appearances. A disposable window beneath
+the island received six transparent-area clicks on HDMI-A-1, with hover expansion,
+exit collapse and keyboard focus also checked. See `tests/live_input.py`, the
+updated `tests/live_bar_controls.py`, and their evidence JSON. The earlier IPC
+opening checks did not establish that hover worked; keep the real hover path.
+All 11 shared-surface QML checks and island models passed. Probe removed,
+preferences/pointer/focus restored, island collapsed, no media commands sent.
+
 # Bar panel output routing — 2026-11-13
 
 Fixed world-clock/weather/calendar opening on the laptop after a click on
