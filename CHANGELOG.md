@@ -1,3 +1,14 @@
+## 2026-11-14 — Use an icon for the Hardware tab
+
+`Osd.qml` replaces the Hardware label with a chip icon in a 36 px tab, matching
+the neighboring icon tabs. The translated accessible name and selected-tab
+semantics remain; hover/focus exposes the Hardware tooltip. QML parsing and
+real pointer activation passed in island and notch appearances. Both tab
+captures were visually checked; the panel was collapsed and appearance, pointer
+and display focus restored. Installed with shell restart and backup
+`backups/20261114-080741/`. Evidence: `review-assets/hardware-icon-*.png` and
+`review-assets/hardware-icon-verification.json`. No hardware settings were changed.
+
 ## 2026-11-14 — Update keyboard lighting live while editing
 
 `HardwareView.qml` applies RGB sliders/number fields, effects, brightness and

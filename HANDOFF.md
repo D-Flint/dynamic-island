@@ -1,3 +1,12 @@
+# Hardware icon tab — 2026-11-14
+
+Hardware now uses a compact chip icon with its translated accessible name and
+hover/focus tooltip. Installed with shell restart; backup
+`backups/20261114-080741/`. QML parsing, visual inspection and real pointer
+activation passed in both appearances; panel collapsed and pointer/focus/style
+restored. See `review-assets/hardware-icon-verification.json` and the two
+`hardware-icon-*.png` captures. Hardware settings were untouched.
+
 # Live keyboard lighting — 2026-11-14
 
 Installed with shell restart; backup `backups/20261114-080132/`. Keyboard RGB

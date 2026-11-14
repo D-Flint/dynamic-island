@@ -1057,8 +1057,12 @@ Item {
             }
             delegate: Action {
               required property string modelData
-              width: Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
-              text: strings.t(modelData) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
+              width: modelData === "hardware" ? 36 : Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
+              text: (modelData === "hardware" ? "󰻠" : strings.t(modelData)) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
+              Accessible.name: strings.t(modelData)
+              HoverHandler { id: categoryHover }
+              Controls.ToolTip.visible: modelData === "hardware" && (categoryHover.hovered || activeFocus)
+              Controls.ToolTip.text: strings.t(modelData)
               selected: root.expandedCategory === modelData && !root.timerSetupOpen && !root.displayChooserOpen && !root.notificationCenterOpen && !root.overflowOpen
               Accessible.role: Accessible.PageTab
               Accessible.selected: selected
