@@ -107,30 +107,69 @@ def main():
             field('hardware.temp.0', temperature)
             fan_draft = hw()['points']
             click('hardware.keyboard')
+            # A real, held drag must apply before release and retain its latest
+            # value after many moves, without disabling the pressed slider.
+            slider_name = 'hardware.slider.0.1'
+            click('hardware.color.0.1.input')  # Reveal the channel row.
+            slider = hw()['targets'][slider_name]
+            left = slider['x'] - slider['width'] / 2 + 13
+            travel = slider['width'] - 26
+            y = monitor['y'] + round(slider['y'])
+            def move_slider(value):
+                send(f'm {monitor["x"] + round(left + value / 255 * travel)} {y}')
+            move_slider(before['rgb'][1])
+            send('b 1')
+            try:
+                observed = set()
+                for value in range(40, 181, 4):
+                    move_slider(value)
+                    time.sleep(.012)
+                    assert hw()['targets'][slider_name]['pressed'], 'RGB write interrupted drag'
+                    assert hw()['targets'][slider_name]['enabled'], 'RGB write disabled slider'
+                    if value in (80, 120, 160):
+                        observed.add(Hardware.status()['rgb'][1])
+                assert len(observed) > 1, 'RGB did not keep updating during continuous movement'
+                held_value = hw()['rgb'][1]
+                wait_for(lambda: Hardware.status()['rgb'][1] == held_value, 'No RGB update before pointer release')
+                assert hw()['targets'][slider_name]['pressed'], 'Slider released before hardware update'
+                results['rgbUpdatesWhileDragging'] = True
+                for value in range(180, 81, -3):
+                    move_slider(value)
+                    time.sleep(.006)
+                final_value = hw()['rgb'][1]
+            finally:
+                send('b 0')
+            wait_for(lambda: ready() and Hardware.status()['rgb'][1] == final_value, 'Final drag value was lost')
+            assert hw()['rgb'][1] == final_value, 'Old acknowledgement overwrote latest RGB value'
+            results['rapidDragKeepsLatestValue'] = True
             green = (before['rgb'][1] + 1) % 256
             field('hardware.color.0.1', green)
             if hw()['rgb'][1] != green:
                 capture('hardware-input-failure.png')
                 print(json.dumps({'hardware': hw(), 'state': {k: state()[k] for k in ('focusGrab', 'keyboardMode', 'panelOpen')}}, indent=2), flush=True)
             assert hw()['rgb'][1] == green, 'RGB input did not edit draft'
-            assert Hardware.status()['rgb'] == before['rgb'], 'RGB draft applied early'
-            click('hardware.applyRgb')
-            wait_for(lambda: ready() and hw()['receipt'], 'RGB apply failed: ' + hw()['error'])
+            wait_for(lambda: ready() and Hardware.status()['rgb'][1] == green, 'Automatic RGB update failed: ' + hw()['error'])
             applied = Hardware.status()
             assert applied['rgb'][1] == green
             assert applied['profiles'] == before['profiles'], 'RGB modified fans'
             assert hw()['curveDirty'] and hw()['points'] == fan_draft, 'RGB apply discarded fan draft'
             results['rgbApplyPreservesFanDraft'] = True
             field('hardware.color.0.1', before['rgb'][1])
-            click('hardware.applyRgb')
-            wait_for(lambda: ready() and hw()['receipt'], 'RGB restore failed')
-            results['rgbDraftAndApply'] = True
+            wait_for(lambda: ready() and Hardware.status()['rgb'] == before['rgb'], 'RGB restore failed')
+            results['rgbFieldsApplyAutomatically'] = True
             results['rgbDoesNotChangeFans'] = True
+            changed_brightness = (before['brightness'] + 1) % 4
+            click('hardware.brightness.' + str(changed_brightness))
+            wait_for(lambda: ready() and Hardware.status()['brightness'] == changed_brightness, 'Brightness did not apply automatically')
+            click('hardware.brightness.' + str(before['brightness']))
+            wait_for(lambda: ready() and Hardware.status()['brightness'] == before['brightness'], 'Brightness restore failed')
+            results['brightnessAppliesAutomatically'] = True
             capture('hardware-keyboard-live.png')
 
-            # Hold an unrelated RGB draft while applying the existing fan draft.
+            # Applying the fan draft must preserve the automatically applied RGB.
             keyboard_draft_green = (before['rgb'][1] + 2) % 256
             field('hardware.color.0.1', keyboard_draft_green)
+            wait_for(lambda: ready() and Hardware.status()['rgb'][1] == keyboard_draft_green, 'Keyboard update failed')
             click('hardware.fans')
             assert hw()['fan'] == 'CPU'
             assert hw()['curveDirty'] and hw()['points'][0]['temp'] == temperature
@@ -144,9 +183,9 @@ def main():
             expected = json.loads(json.dumps(before['profiles']))
             expected[profile]['CPU']['points'][0]['temp'] = temperature
             assert after['profiles'] == expected, 'Fan write affected other curves'
-            assert after['rgb'] == before['rgb'], 'Fan write changed RGB'
+            assert after['rgb'][1] == keyboard_draft_green, 'Fan write changed RGB'
             assert hw()['rgb'][1] == keyboard_draft_green, 'Fan apply discarded RGB draft'
-            results['fanApplyPreservesRgbDraft'] = True
+            results['fanApplyPreservesLiveRgb'] = True
             results['fanDraftAndExactPersistence'] = True
             results['fanProfileAndKeyboardIsolation'] = True
             field('hardware.temp.0', previous['points'][0]['temp'])
@@ -168,6 +207,7 @@ def main():
             # Reveal the top of the fan page for the review capture.
             click('hardware.keyboard')
             field('hardware.color.0.1', before['rgb'][1])
+            wait_for(lambda: ready() and Hardware.status()['rgb'] == before['rgb'], 'Keyboard restore failed')
             click('hardware.fans')
             for _ in range(10): send('s -100')
             time.sleep(.3)

@@ -1,3 +1,20 @@
+# Live keyboard lighting — 2026-11-14
+
+Installed with shell restart; backup `backups/20261114-080132/`. Keyboard RGB
+sliders and number fields now apply automatically, as do effect, brightness and
+speed. Writes are throttled/serialized without disabling the slider, and queued
+edits survive older acknowledgements. Apply appears only for a keyboard error
+retry. Fan curves retain manual Apply and their drafts survive RGB updates.
+
+QML parsing, 10 hardware/installer unit checks and the real desktop hardware
+verifier passed. The verifier checks multiple ASUS updates during continuous
+movement, updates before release, the final drag value, number fields and
+brightness, plus fan isolation/draft preservation and both appearances. Original
+hardware settings, pointer and focus restored; island collapsed. See
+`review-assets/hardware-verification.json` and `HARDWARE.md`. Each applied write
+still saves a before snapshot; actual update latency depends on asusd. Preserve
+unrelated workspace edits when committing future changes.
+
 # Hardware controls — 2026-11-13
 
 Revision 35 is installed with shell restart, backup `backups/20261113-233002/`.

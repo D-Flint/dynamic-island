@@ -4,7 +4,9 @@ Hover the island, then choose **Hardware**. Keyboard RGB and fan curves are
 independent; no temperature-to-color automation is installed.
 
 **Keyboard RGB:** choose an effect, adjust the three RGB channels (0–255) with
-sliders or number fields, choose brightness and click **Apply keyboard lighting**.
+sliders or number fields, and choose brightness. Lighting updates automatically
+as you edit, including while a slider is held and moving. Fast edits are combined
+into the latest value; controls stay active while ASUS applies the change.
 Breathe has a second color; animated effects have a speed selector. Controls
 retain the island's grayscale design; color is applied to the physical keyboard.
 
@@ -17,8 +19,10 @@ curves take effect when ASUS selects it, including AC/battery profile changes.
 **Discard edits** reloads the selected curve. **Use BIOS curve for this fan**
 disables that selected fan's custom curve; it preserves its stored point values.
 
-The graph and number fields share the same draft. RGB and fan edits take effect
-only on Apply. Applying either feature preserves the other feature’s unsaved draft.
+The fan graph and number fields share the same draft, applied only on **Apply
+curve**. Live keyboard updates preserve that fan draft, and applying a fan curve
+preserves keyboard lighting. If a keyboard write fails, the error is shown and
+**Apply keyboard lighting** appears to retry the current values.
 Reload and closing/reopening the panel load the current ASUS
 settings. Apply or discard fan drafts before changing fan/profile. Short displays
 can scroll; keyboard focus brings fields and actions into view.
@@ -51,7 +55,9 @@ node test_island_model.mjs
 python tests/live_hardware.py
 ```
 
-The live check briefly changes one RGB channel and an inactive, disabled fan
+The live check drags an RGB slider, checks ASUS readback during continuous movement
+and before release, checks the final value and automatic number-field/brightness
+updates, then edits an inactive, disabled fan
 curve, exercises custom enable/BIOS restore and all three fan selectors, then
 restores the original hardware settings. It uses real Wayland pointer/keyboard
 input, supports displays with nonzero layout origins, and leaves the island
@@ -61,5 +67,5 @@ does not heat the laptop to each curve point or measure a fan's thermal response
 
 This is an Operate surface extending the existing island: one glass shell,
 flat sections, grayscale controls, existing focus treatment and reduced-motion
-behavior. Its first view prioritizes separate RGB/fan tasks and explicit Apply.
+behavior. Its first view separates live keyboard lighting from fan curves with explicit Apply.
 No visual identity or design-token change is introduced.

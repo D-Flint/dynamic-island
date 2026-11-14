@@ -222,6 +222,7 @@
   "hardwareSpeed.Med": "Medium",
   "hardwareSpeed.High": "Fast",
   "hardwareApplyRgb": "Apply keyboard lighting",
+  "hardwareKeyboardLive": "Keyboard lighting updates automatically.",
   "hardwareActiveProfile": "Active profile: %1",
   "hardwareReadings": "CPU %1\u00b0C  \u00b7  Selected fan %2 RPM",
   "hardwareProfile.Balanced": "Balanced",

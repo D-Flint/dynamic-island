@@ -1,3 +1,25 @@
+## 2026-11-14 — Update keyboard lighting live while editing
+
+`HardwareView.qml` applies RGB sliders/number fields, effects, brightness and
+speed automatically. An 80 ms throttle combines fast edits, serializes ASUS
+writes and retains the newest values across older acknowledgements. Keyboard
+controls remain enabled during writes so dragging keeps pointer capture. The
+normal Apply button is replaced by a live-update note; errors expose Apply as a
+retry. Fan curves still require manual Apply, and live RGB preserves fan drafts.
+`i18n/en.json`, `HARDWARE.md` and `README.md` document the behavior.
+
+Installed with `python -B install.py --restart-shell`; backup:
+`backups/20261114-080132/`. Installed QML/bridge/catalog match the workspace.
+QML parsing and all 10 hardware/installer unit checks passed. Updated
+`tests/live_hardware.py` passed ASUS readback at multiple points during continuous
+pointer movement, updates before release, uninterrupted slider capture, final
+value retention, automatic RGB fields/brightness, fan-draft preservation, fan
+write isolation and both appearances. Original hardware settings, pointer and
+focus were restored and the island collapsed. Evidence:
+`review-assets/hardware-verification.json` and `hardware-*-live.png`.
+The existing bridge still saves a before snapshot for each applied write;
+actual update latency depends on asusd. No thermal load testing was performed.
+
 ## 2026-11-13 — Add independent hardware controls to the island
 
 Revision 35 adds a permanent Hardware tab with graphical keyboard RGB controls

@@ -23,7 +23,8 @@ Column {
   property var rgb2: [0, 0, 0]
   property int brightness: 2
   property string speed: "Med"
-  readonly property bool busy: request.running
+  property bool keyboardQueued: false
+  readonly property bool busy: request.running || keyboardQueued
   readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
 
   function loadCurve() {
@@ -37,18 +38,29 @@ Column {
     if (!profile) profile = value.activeProfile
     // Applying one feature must not overwrite the other feature's draft.
     // Explicit Reload/reopening uses "status" and reloads both features.
-    if (action === "status" || action === "rgb") {
+    if ((action === "status" || action === "rgb") && !keyboardQueued) {
       effect = value.effect; rgb = value.rgb; rgb2 = value.rgb2
       brightness = value.brightness; speed = value.speed
     }
     if (action === "status" || action === "curve" || action === "firmware") loadCurve()
   }
   function send(payload) {
-    if (busy) return
+    if (request.running) return
     if (payload.action !== "telemetry") { error = ""; receipt = "" }
     pendingAction = payload.action
     request.command = ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), JSON.stringify(payload)]
     request.running = true
+  }
+  function queueKeyboard() {
+    if (!ready) return
+    keyboardQueued = true
+    // Throttle, rather than debounce: keep applying during a continuous drag.
+    if (!keyboardUpdate.running) keyboardUpdate.start()
+  }
+  function flushKeyboard() {
+    if (!keyboardQueued || request.running) return
+    keyboardQueued = false
+    send({action: "rgb", effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, speed: speed})
   }
   function editPoint(index, key, value) {
     var next = points.map(function(p) { return {temp: p.temp, pwm: p.pwm} })
@@ -58,6 +70,7 @@ Column {
     var next = (second ? rgb2 : rgb).slice()
     next[index] = value
     if (second) rgb2 = next; else rgb = next
+    queueKeyboard()
   }
   function navigationTargets() {
     var origin = view.mapToItem(null, 0, 0)
@@ -65,7 +78,8 @@ Column {
     function collect(item) {
       if (item.objectName && item.visible) {
         var p = item.mapToItem(null, item.width / 2, item.height / 2)
-        targets[item.objectName] = {x: p.x, y: p.y, enabled: item.enabled}
+        targets[item.objectName] = {x: p.x, y: p.y, width: item.width, height: item.height,
+          enabled: item.enabled, pressed: item.pressed === true}
       }
       if (item.children) for (var i = 0; i < item.children.length; i++) collect(item.children[i])
     }
@@ -77,6 +91,7 @@ Column {
   }
   onVisibleChanged: if (visible && !busy) send({action: "status"})
   Component.onCompleted: if (visible) send({action: "status"})
+  Timer { id: keyboardUpdate; interval: 80; onTriggered: view.flushKeyboard() }
   Process {
     id: request
     stdout: StdioCollector {}
@@ -86,8 +101,12 @@ Column {
         var result = JSON.parse(stdout.text)
         if (!result.ok) { view.error = result.error; return }
         if (result.state) view.loadState(result.state, view.pendingAction)
-        if (result.backup) view.receipt = view.hub.tr("hardwareSaved")
+        if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
       } catch (e) { view.error = view.hub.tr("hardwareFailed") }
+      finally {
+        // Acknowledging an older write must not discard newer slider values.
+        Qt.callLater(function() { if (!keyboardUpdate.running) view.flushKeyboard() })
+      }
     }
   }
   // Sensor reads must not disable fields, interrupt a drag or consume Apply.
@@ -172,13 +191,14 @@ Column {
 
   Column {
     width: parent.width; spacing: 12; visible: view.ready && view.section === "keyboard"
-    enabled: !view.busy
+    // Keep pointer capture and keyboard editing alive during RGB writes.
+    enabled: !request.running || view.pendingAction === "rgb"
     Caption { text: view.hub.tr("hardwareEffect"); color: view.hub.mutedInk }
     Flow { width: parent.width; spacing: 6
       Repeater { model: view.snapshot.effects || []
         delegate: IslandButton { required property string modelData; hub: view.hub
           text: view.hub.tr("hardwareEffect." + modelData); selected: view.effect === modelData; checkable: true
-          onClicked: view.effect = modelData
+          onClicked: { view.effect = modelData; view.queueKeyboard() }
         }
       }
     }
@@ -195,7 +215,8 @@ Column {
             required property string modelData
             width: colorGroup.width; spacing: 8
             Caption { width: 48; text: view.hub.tr(modelData); anchors.verticalCenter: parent.verticalCenter }
-            Slider { width: parent.width - 128; value: (colorGroup.index ? view.rgb2 : view.rgb)[index]
+            Slider { objectName: "hardware.slider." + colorGroup.index + "." + index
+              width: parent.width - 128; value: (colorGroup.index ? view.rgb2 : view.rgb)[index]
               Accessible.name: view.hub.tr(modelData)
               onMoved: view.editChannel(colorGroup.index === 1, index, Math.round(value))
             }
@@ -212,7 +233,8 @@ Column {
       Repeater { model: ["hardwareOff", "hardwareLow", "hardwareMedium", "hardwareHigh"]
         delegate: IslandButton { required property int index; required property string modelData
           hub: view.hub; width: (view.width - 18) / 4; text: view.hub.tr(modelData); selected: view.brightness === index; checkable: true
-          onClicked: view.brightness = index
+          objectName: "hardware.brightness." + index
+          onClicked: { view.brightness = index; view.queueKeyboard() }
         }
       }
     }
@@ -220,12 +242,15 @@ Column {
       Caption { width: 48; text: view.hub.tr("hardwareSpeed"); anchors.verticalCenter: parent.verticalCenter }
       Repeater { model: ["Low", "Med", "High"]
         delegate: IslandButton { required property string modelData; hub: view.hub; width: (view.width - 66) / 3
-          text: view.hub.tr("hardwareSpeed." + modelData); selected: view.speed === modelData; checkable: true; onClicked: view.speed = modelData
+          text: view.hub.tr("hardwareSpeed." + modelData); selected: view.speed === modelData; checkable: true
+          onClicked: { view.speed = modelData; view.queueKeyboard() }
         }
       }
     }
-    IslandButton { objectName: "hardware.applyRgb"; hub: view.hub; width: parent.width; primary: true; text: view.hub.tr("hardwareApplyRgb")
-      onClicked: view.send({action: "rgb", effect: view.effect, rgb: view.rgb, rgb2: view.rgb2, brightness: view.brightness, speed: view.speed})
+    Caption { width: parent.width; text: view.hub.tr("hardwareKeyboardLive"); wrapMode: Text.Wrap; color: view.hub.mutedInk }
+    IslandButton { objectName: "hardware.applyRgb"; hub: view.hub; width: parent.width; primary: true
+      visible: !!view.error; enabled: !view.busy; text: view.hub.tr("hardwareApplyRgb")
+      onClicked: view.queueKeyboard()
     }
   }
 

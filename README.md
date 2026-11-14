@@ -2,7 +2,8 @@
 
 Hover the island and choose **Hardware** for independent graphical keyboard RGB
 controls and manually editable CPU, GPU and middle-fan temperature curves.
-Changes use explicit Apply; Use BIOS curve restores firmware control for the
+Keyboard lighting updates live as you edit; fan curves use explicit Apply.
+Use BIOS curve restores firmware control for the
 selected fan/profile. See [HARDWARE.md](HARDWARE.md) for use, persistence and checks.
 
 Revision **34** implements the Agents live-work and shared-capacity redesign.

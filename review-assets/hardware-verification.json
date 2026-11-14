@@ -1,8 +1,11 @@
 {
+  "rgbUpdatesWhileDragging": true,
+  "rapidDragKeepsLatestValue": true,
   "rgbApplyPreservesFanDraft": true,
-  "rgbDraftAndApply": true,
+  "rgbFieldsApplyAutomatically": true,
   "rgbDoesNotChangeFans": true,
-  "fanApplyPreservesRgbDraft": true,
+  "brightnessAppliesAutomatically": true,
+  "fanApplyPreservesLiveRgb": true,
   "fanDraftAndExactPersistence": true,
   "fanProfileAndKeyboardIsolation": true,
   "customEnableAndBiosRestore": true,
