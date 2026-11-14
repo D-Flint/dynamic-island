@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -62,6 +63,12 @@ def validate_request(request):
     action = request.get("action", "status")
     if action in ("status", "telemetry"):
         return action
+    if action in ("copy", "save", "paste", "load"):
+        if request.get("profile") not in PROFILES or request.get("fan") not in FANS:
+            raise ValueError("Choose an available profile and fan.")
+        if action in ("copy", "save"):
+            validate_request(dict(request, action="curve"))
+        return action
     if action == "rgb":
         if request.get("effect") not in EFFECTS:
             raise ValueError("Choose a supported keyboard effect.")
@@ -83,6 +90,8 @@ def validate_request(request):
                 raise ValueError("Fan curves need exactly eight points.")
             previous = (0, -1)
             for point in points:
+                if not isinstance(point, dict):
+                    raise ValueError("Each fan point needs temperature and duty values.")
                 temp = integer(point.get("temp"), 20, 100, "Temperature")
                 pwm = integer(point.get("pwm"), 0, 255, "Fan duty")
                 if temp < previous[0] or pwm < previous[1]:
@@ -138,9 +147,62 @@ def backup(snapshot):
     return str(path)
 
 
+def curve_document(request):
+    return {"kind": "island-fan-curve", "version": 1,
+            **{key: request[key] for key in ("profile", "fan", "points", "enabled")}}
+
+
+def read_curve(text, request):
+    if len(text) > 16384:
+        raise ValueError("Fan curve configuration is too large. Copy a curve from Hardware.")
+    try:
+        value = json.loads(text)
+    except ValueError:
+        raise ValueError("Invalid fan curve JSON. Copy a curve from Hardware.") from None
+    if not isinstance(value, dict) or value.get("kind") != "island-fan-curve" or type(value.get("version")) is not int or value["version"] != 1:
+        raise ValueError("Unsupported fan curve configuration. Copy a curve from Hardware.")
+    # Source fan/profile are descriptive. Paste always targets the selection.
+    curve = {"points": value.get("points"), "enabled": value.get("enabled")}
+    validate_request(dict(curve, action="curve", profile=request["profile"], fan=request["fan"]))
+    return curve
+
+
+def transfer_curve(request, action):
+    directory = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "omarchy/island-hardware/curves"
+    path = directory / f'{request["profile"]}-{request["fan"]}.json'
+    if action == "paste":
+        return {"ok": True, "curve": read_curve(run("wl-paste", "--no-newline"), request)}
+    if action == "load":
+        if not path.exists():
+            raise ValueError("No saved curve for this fan and profile. Use Save first.")
+        return {"ok": True, "curve": read_curve(path.read_text(), request)}
+    text = json.dumps(curve_document(request), indent=2) + "\n"
+    if action == "copy":
+        # wl-copy's clipboard owner outlives its parent. Do not capture pipes
+        # inherited by that owner or completion waits until clipboard replacement.
+        subprocess.run(["wl-copy", "--type", "text/plain", "--", text],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=8, check=True)
+        return {"ok": True}
+    directory.mkdir(parents=True, exist_ok=True)
+    # Replace atomically so interrupted saves leave the previous preset intact.
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(text)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return {"ok": True, "savedPath": str(path)}
+
+
 def execute(request):
     # Reject invalid inputs before even reading the daemon, let alone mutating it.
     action = validate_request(request)
+    if action in ("copy", "save", "paste", "load"):
+        return transfer_curve(request, action)
     if action == "telemetry":
         return {"ok": True, "telemetry": telemetry()}
     before = status()

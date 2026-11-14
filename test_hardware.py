@@ -1,5 +1,9 @@
 """ASUS command isolation, input rejection and raw fan-curve preservation."""
 from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -96,6 +100,65 @@ class HardwareTests(unittest.TestCase):
         for output in ["/xyz/ljones/aura/193b_6_5", "/xyz/ljones/aura/19b6_1\n/xyz/ljones/aura/19b6_2"]:
             with patch.object(Hardware, "run", return_value=output), self.assertRaises(RuntimeError):
                 Hardware.keyboard()
+
+    def test_copy_and_paste_preserve_raw_duty_without_daemon_access(self):
+        request = self.curve()
+        with patch.object(Hardware, "status") as status, patch.object(Hardware, "subprocess") as process, patch.object(Hardware, "run") as clipboard:
+            Hardware.execute(dict(request, action="copy"))
+            arguments = process.run.call_args.args[0]
+            self.assertEqual(arguments[:4], ["wl-copy", "--type", "text/plain", "--"])
+            self.assertEqual(process.run.call_args.kwargs['stdout'], process.DEVNULL)
+            clipboard.return_value = arguments[-1]
+            result = Hardware.execute({"action": "paste", "profile": "Quiet", "fan": "GPU"})
+            self.assertEqual(result["curve"], {key: request[key] for key in ("points", "enabled")})
+            status.assert_not_called()
+
+    def test_paste_rejects_invalid_documents_without_daemon_access(self):
+        valid = Hardware.curve_document(self.curve())
+        invalid = ["", "not json", "[]", "{}", "x" * 16385,
+                   json.dumps(dict(valid, version=2)), json.dumps(dict(valid, version=True)),
+                   json.dumps(dict(valid, points=[None] * 8)),
+                   json.dumps(dict(valid, enabled="true"))]
+        decreasing = deepcopy(valid)
+        decreasing["points"][2]["pwm"] = 0
+        invalid.append(json.dumps(decreasing))
+        with patch.object(Hardware, "status") as status:
+            for value in invalid:
+                with self.subTest(value=value[:100]), patch.object(Hardware, "run", return_value=value), self.assertRaises(ValueError):
+                    Hardware.execute({"action": "paste", "profile": "Quiet", "fan": "GPU"})
+            status.assert_not_called()
+
+    def test_save_load_are_persistent_and_isolated_by_fan_profile(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, XDG_STATE_HOME=directory), patch.object(Hardware, "status") as status:
+            request = self.curve()
+            result = Hardware.execute(dict(request, action="save"))
+            path = Path(result["savedPath"])
+            self.assertTrue(path.is_file())
+            self.assertEqual(json.loads(path.read_text()), Hardware.curve_document(request))
+            loaded = Hardware.execute(dict(request, action="load"))
+            self.assertEqual(loaded["curve"]["points"], request["points"])
+            for change in ({"profile": "Quiet"}, {"fan": "GPU"}):
+                with self.assertRaisesRegex(ValueError, "No saved curve"):
+                    Hardware.execute(dict(request, action="load", **change))
+            status.assert_not_called()
+
+    def test_failed_save_retains_previous_preset(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, XDG_STATE_HOME=directory):
+            request = dict(self.curve(), action="save")
+            path = Path(Hardware.execute(request)["savedPath"])
+            original = path.read_text()
+            with patch.object(Path, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                Hardware.execute(dict(request, enabled=True))
+            self.assertEqual(path.read_text(), original)
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_transfer_rejects_bad_targets_and_invalid_drafts(self):
+        for request in [dict(self.curve(), action="save", profile="../bad"),
+                        dict(self.curve(), action="copy", enabled=1),
+                        {"action": "load", "profile": "Balanced", "fan": "other"}]:
+            with patch.object(Hardware, "transfer_curve") as transfer, self.assertRaises(ValueError):
+                Hardware.execute(request)
+            transfer.assert_not_called()
 
 
 if __name__ == "__main__":

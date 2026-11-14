@@ -1,3 +1,18 @@
+# Fan curve clipboard and presets — 2026-11-14
+
+Installed with shell restart; backup `backups/20261114-192953/`. Fan curves now
+have Copy, Paste, Save and Load saved. Copy includes raw PWM and custom enable;
+paste targets the selected fan/profile. Save replaces one local preset per
+selection under `island-hardware/curves/`; loading/pasting changes only the draft
+until Apply. See `HARDWARE.md` for format and persistence details.
+
+All 15 hardware/installer checks, QML parsing and real desktop transfer checks
+passed. Both appearance captures were visually reviewed. Clipboard/preset,
+pointer/focus/style restored, panel collapsed and ASUS settings unchanged.
+Evidence: `review-assets/hardware-transfer-verification.json` and
+`hardware-transfer-{island,notch}.png`; rerun `python tests/live_hardware_transfer.py`.
+Preserve unrelated workspace edits when committing future work.
+
 # Hardware icon tab — 2026-11-14
 
 Hardware now uses a compact chip icon with its translated accessible name and

@@ -66,6 +66,9 @@ Column {
     var next = points.map(function(p) { return {temp: p.temp, pwm: p.pwm} })
     next[index][key] = value; points = next; curveDirty = true
   }
+  function transferCurve(action) {
+    send({action: action, profile: profile, fan: fan, points: points, enabled: curveEnabled})
+  }
   function editChannel(second, index, value) {
     var next = (second ? rgb2 : rgb).slice()
     next[index] = value
@@ -101,6 +104,14 @@ Column {
         var result = JSON.parse(stdout.text)
         if (!result.ok) { view.error = result.error; return }
         if (result.state) view.loadState(result.state, view.pendingAction)
+        if (result.curve) {
+          view.points = result.curve.points
+          view.curveEnabled = result.curve.enabled
+          view.curveDirty = true
+        }
+        if (view.pendingAction === "copy") view.receipt = view.hub.tr("hardwareCopied")
+        if (view.pendingAction === "paste" || view.pendingAction === "load") view.receipt = view.hub.tr("hardwareCurveLoaded")
+        if (result.savedPath) view.receipt = view.hub.tr("hardwarePresetSaved").arg(result.savedPath)
         if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
       } catch (e) { view.error = view.hub.tr("hardwareFailed") }
       finally {
@@ -271,6 +282,17 @@ Column {
         delegate: IslandButton { required property string modelData; objectName: "hardware.fan." + modelData; hub: view.hub; width: (view.width - (view.currentFans.length - 1) * 6) / view.currentFans.length
           text: view.hub.tr("hardwareFan." + modelData); selected: view.fan === modelData; checkable: true; enabled: !view.busy && !view.curveDirty
           onClicked: { view.fan = modelData; view.loadCurve() }
+        }
+      }
+    }
+    Row { width: parent.width; spacing: 6
+      Repeater { model: ["copy", "paste", "save", "load"]
+        delegate: IslandButton { required property string modelData
+          objectName: "hardware." + modelData; hub: view.hub; width: (view.width - 18) / 4
+          text: view.hub.tr("hardwareTransfer." + modelData)
+          accessibleName: view.hub.tr("hardwareTransferName." + modelData)
+          enabled: !view.busy && view.points.length === 8
+          onClicked: view.transferCurve(modelData)
         }
       }
     }

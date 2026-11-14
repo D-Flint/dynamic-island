@@ -19,6 +19,22 @@ curves take effect when ASUS selects it, including AC/battery profile changes.
 **Discard edits** reloads the selected curve. **Use BIOS curve for this fan**
 disables that selected fan's custom curve; it preserves its stored point values.
 
+**Copy / Paste / Save / Load saved:** the toolbar below the fan selector works
+with the selected fan curve, including its custom-enabled setting and any draft
+edits. Copy exports readable JSON with exact raw duty values. Select another fan
+or profile, then Paste to reuse it there. Apply or discard any existing draft
+before switching selections. Paste validates all eight points and loads a draft;
+click **Apply curve** to send it to ASUS. Invalid clipboard data leaves the draft
+intact.
+
+Save keeps one local preset per fan/profile, replacing that selection's previous
+preset. Load saved restores it as a draft, also requiring Apply. Presets survive
+shell restarts under `$XDG_STATE_HOME/omarchy/island-hardware/curves/` (normally
+`~/.local/state/omarchy/island-hardware/curves/`). Saving a draft does not apply it
+or clear the draft indicator. Clipboard and preset operations never write to
+ASUS or change the keyboard lighting. Copy the JSON into a file to keep further
+versions or share a curve. Only the island's version 1 curve JSON is accepted.
+
 The fan graph and number fields share the same draft, applied only on **Apply
 curve**. Live keyboard updates preserve that fan draft, and applying a fan curve
 preserves keyboard lighting. If a keyboard write fails, the error is shown and
@@ -53,6 +69,7 @@ Verification:
 python -m unittest -v test_hardware.py test_install_manifest.py
 node test_island_model.mjs
 python tests/live_hardware.py
+python tests/live_hardware_transfer.py
 ```
 
 The live check drags an RGB slider, checks ASUS readback during continuous movement

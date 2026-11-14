@@ -1,3 +1,23 @@
+## 2026-11-14 — Copy, paste and save fan curves
+
+`HardwareView.qml` adds Copy, Paste, Save and Load saved below the fan selector.
+`Hardware.py` exports versioned JSON preserving exact PWM and enabled state,
+validates imports, and atomically saves one preset per fan/profile. Paste/load
+populate only the selected draft and still require Apply curve. Invalid imports
+preserve drafts; these actions never access ASUS. Copy detaches clipboard-owner
+output so its lifetime cannot delay completion. `i18n/en.json` and `HARDWARE.md`
+provide labels and usage/persistence details.
+
+Installed with shell restart; final backup `backups/20261114-192953/`. All 15
+hardware/installer unit checks and QML parsing passed. Real pointer/keyboard
+checks in `tests/live_hardware_transfer.py` passed exact clipboard values,
+save/load, paste into a different fan, invalid-input draft preservation and both
+appearances. Captures were visually inspected. Clipboard, saved preset, style,
+pointer and focus restored; panel collapsed and hardware unchanged. Evidence:
+`review-assets/hardware-transfer-verification.json` and
+`hardware-transfer-{island,notch}.png`. Save replaces one local preset per
+selection; additional versions can be kept by copying JSON into separate files.
+
 ## 2026-11-14 — Use an icon for the Hardware tab
 
 `Osd.qml` replaces the Hardware label with a chip icon in a 36 px tab, matching

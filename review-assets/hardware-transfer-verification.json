@@ -1,0 +1,8 @@
+{
+  "clipboardPreservesExactValues": true,
+  "saveLoadRoundTrip": true,
+  "pasteIntoSelectedFanDraft": true,
+  "invalidPastePreservesDraft": true,
+  "bothAppearances": true,
+  "hardwareUnchanged": true
+}
