@@ -1,3 +1,22 @@
+## 2026-11-14 — Restore the island after monitor disconnection
+
+The compositor could close the island's Wayland surface during output removal,
+even though display selection had already fallen back to the laptop. New
+`DisplayWindow.qml` reapplies the requested visibility after close/screen events
+settle. `Osd.qml` and `PinnedPanel.qml` use it, preserving disabled/hidden state
+and the saved display choice so reconnection returns to the preferred output.
+`install.py` includes the shared window component.
+
+Installed with shell restart; backup `backups/20261114-225940/`. Display model,
+installer regression and QML parsing checks passed. The real Wayland regression
+`python tests/display_runtime/run.py` passed two virtual output removal/recreation
+cycles for both window roles, late-close recovery, and hidden/re-enabled state.
+Test windows/output were removed and monitor focus restored. Production source
+matches the installation; one visible island layer is present on eDP-2 while the
+saved HDMI-A-1 preference remains intact. Evidence: `review-assets/display-recovery-verification.json`
+and `display-recovery-live.png` (visually reviewed). Physical cable reconnection
+was not performed.
+
 ## 2026-11-14 — Copy, paste and save fan curves
 
 `HardwareView.qml` adds Copy, Paste, Save and Load saved below the fan selector.

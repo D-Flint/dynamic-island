@@ -788,9 +788,10 @@ Item {
   PinnedPanel { id: musicPin; hub: root; category: "music" }
   PinnedPanel { id: agentsPin; hub: root; category: "agents" }
 
-  PanelWindow {
+  DisplayWindow {
     id: window
     screen: root.selectedScreen
+    requestedVisible: root.islandEnabled
     onScreenChanged: { hoverExit.stop(); root.hovered = false; root.clusterHovered = false }
     anchors.top: true
     implicitWidth: screen ? screen.width : 1120

@@ -1,3 +1,18 @@
+# Monitor disconnect recovery — 2026-11-14
+
+Installed with shell restart; backup `backups/20261114-225940/`. Display fallback
+was correct but the compositor had closed the island surface. Main and pinned
+windows now share `DisplayWindow.qml`, which restores requested visibility after
+close/screen events settle. Hidden windows remain hidden and saved output choices
+are preserved. The island is visible on eDP-2 with HDMI-A-1 still preferred.
+
+Display model, installer regression, QML parsing, two real virtual-output hotplug
+cycles, late-close and hide/re-enable checks passed. Run
+`python tests/display_runtime/run.py`; evidence is under
+`review-assets/display-recovery-*`. Temporary windows/output were cleaned up and
+focus restored. Physical cable reconnection remains untested. Preserve unrelated
+workspace changes when committing follow-up work.
+
 # Fan curve clipboard and presets — 2026-11-14
 
 Installed with shell restart; backup `backups/20261114-192953/`. Fan curves now

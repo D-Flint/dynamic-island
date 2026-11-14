@@ -1,0 +1,11 @@
+{
+  "checks": [
+    "disconnect/reconnect cycle 1: both surfaces mapped on fallback",
+    "disconnect/reconnect cycle 2: both surfaces mapped on fallback",
+    "late compositor close recovers even after fallback selection",
+    "hidden windows stay hidden after close and can be enabled again"
+  ],
+  "limitations": [
+    "Virtual output removal exercises compositor hotplug; physical cable reconnection was not performed."
+  ]
+}

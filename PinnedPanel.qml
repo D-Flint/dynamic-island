@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 
-PanelWindow {
+DisplayWindow {
   id: floating
   required property var hub
   required property string category
@@ -68,7 +68,7 @@ PanelWindow {
     return true
   }
   screen: targetScreen
-  visible: shown && !!screen
+  requestedVisible: shown
   anchors.top: true
   anchors.left: true
   implicitWidth: screen ? screen.width : 1120
