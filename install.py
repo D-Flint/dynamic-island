@@ -24,6 +24,7 @@ backup = source / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
 backup.mkdir(parents=True)
 files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "agent-logos/codex.svg", "agent-logos/agy.svg", "agent-logos/opencode.svg", "agent-logos/claude.svg", "agent-logos/agent.svg", "DisplayModel.js", "IslandModel.js", "OsdModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "CompactMediaTitle.qml", "AgentIcon.qml", "AgentProviderIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Hardware.py", "HardwareView.qml", "Osd.qml")
 files += ("DisplayWindow.qml",)
+files += ("AgentActivityRing.qml",)
 for name in files:
     target = plugin / name
     if target.exists():

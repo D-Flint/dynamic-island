@@ -1,3 +1,20 @@
+## 2026-11-16 — Replace the pulsing agent robot with the activity ring
+
+`AgentIcon.qml` uses the same rotating ring as provider indicators for every
+Working state, including thinking and unclassified activity. Shared drawing and
+motion live in `AgentActivityRing.qml`; `AgentProviderIcon.qml` reuses it and
+`install.py` installs it. Waiting/error/ready symbols remain. Hidden icons stop
+and reset; reduced motion retains a static ring. `Osd.qml` diagnostics report
+rotation for all working activity and no breathing animation.
+
+Installed with shell restart; backup `backups/20261116-074142/`. All 19 Qt agent
+checks, idle-clock/media-handoff Node checks and the installer manifest check
+passed. Installed components match source. Two visually reviewed desktop frames
+show the ring rotating without a robot: `review-assets/agent-ring-live-{1,2}.png`;
+state evidence is `review-assets/agent-ring-verification.json`. Live captures
+cover the current Working state in island appearance; other states, reduced
+motion and hiding are covered by Qt tests.
+
 ## 2026-11-14 — Restore the island after monitor disconnection
 
 The compositor could close the island's Wayland surface during output removal,

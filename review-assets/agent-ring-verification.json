@@ -1,0 +1,11 @@
+{
+  "rotating": true,
+  "breathing": false,
+  "style": "island",
+  "installedFilesMatch": true,
+  "captures": [
+    "agent-ring-live-1.png",
+    "agent-ring-live-2.png"
+  ],
+  "limitation": "Live capture covers current working phase and island appearance; automated Qt tests cover other lifecycle states, hidden icons and reduced motion."
+}

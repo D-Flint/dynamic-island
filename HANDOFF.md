@@ -1,3 +1,18 @@
+# Agent activity ring — 2026-11-16
+
+Installed with shell restart; backup `backups/20261116-074142/`. The compact and
+expanded session icons now share `AgentActivityRing.qml` with provider indicators.
+All Working activity rotates the ring; the robot pulse and execution hourglass
+are removed. Reduced motion keeps it still and hiding resets rotation. Existing
+attention and completion symbols remain. `install.py` includes the shared ring.
+
+All 19 Qt agent checks, idle-clock/media-handoff Node checks and installer check
+passed. Source matches installed QML; two desktop frames visually confirm the
+rotation. Evidence: `review-assets/agent-ring-live-{1,2}.png` and
+`review-assets/agent-ring-verification.json`. Live visual verification covers
+island appearance/current work; other lifecycle and motion gating use Qt tests.
+Preserve unrelated uncommitted changes when continuing work.
+
 # Monitor disconnect recovery — 2026-11-14
 
 Installed with shell restart; backup `backups/20261114-225940/`. Display fallback

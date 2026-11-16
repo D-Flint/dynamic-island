@@ -96,16 +96,20 @@ TestCase {
   }
   Island.AgentIcon { id: icon; phase: "working"; activity: "executing"; motion: true }
   function test_state_motion_and_reduced_motion() {
-    icon.phase = "working"; icon.activity = "executing"; icon.motion = true
-    compare(icon.rotating, true)
-    icon.motion = false; compare(icon.rotating, false); compare(icon.breathing, false)
-    icon.motion = true; icon.activity = "thinking"; compare(icon.breathing, true)
-    icon.activity = ""; compare(icon.breathing, true); compare(icon.rotating, false)
-    icon.phase = "waiting"; compare(icon.rotating, false); compare(icon.breathing, false)
-    icon.phase = "error"; compare(icon.breathing, false)
-    icon.phase = "ready"; wait(250); compare(icon.breathing, false)
-    icon.visible = false; icon.phase = "waiting"; compare(icon.breathing, false)
-    icon.visible = true
+    icon.visible = true; icon.phase = "working"; icon.activity = "executing"; icon.motion = true
+    const ring = findChild(icon, "activityRing")
+    compare(icon.rotating, true); verify(ring.visible)
+    tryVerify(() => ring.rotation > 15, 1000)
+    icon.motion = false; compare(icon.rotating, false); compare(ring.rotation, 0); verify(ring.visible)
+    icon.motion = true; icon.activity = "thinking"; compare(icon.rotating, true)
+    icon.activity = ""; compare(icon.rotating, true)
+    icon.phase = "waiting"; compare(icon.rotating, false); compare(ring.visible, false); compare(ring.rotation, 0)
+    icon.phase = "error"; compare(icon.rotating, false)
+    icon.phase = "ready"; wait(250); compare(icon.rotating, false)
+    icon.phase = "working"; icon.visible = false
+    compare(icon.rotating, false); compare(ring.rotation, 0)
+    icon.visible = true; compare(icon.rotating, true)
+    icon.phase = "ready"
   }
   function test_long_metadata_and_narrow_layout() {
     snapshots = [live("working", {action: "Long action ".repeat(40), project: "<b>".repeat(100), model: "M".repeat(300), tool: "tool ".repeat(40)})]
