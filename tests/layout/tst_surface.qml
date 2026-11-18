@@ -55,7 +55,7 @@ TestCase {
     // Exercise residual raw spring progress after the compact handoff.
     card.motion = false; card.morph = 0.02
     compare(card.visible, false); compare(card.opacity, 0)
-    card.morph = Qt.binding(() => card.expanded ? 1 : 0)
+    card.morph = 0
   }
   function test_collapseRetainsGeometry() {
     card.expanded = true; card.motion = true
@@ -99,6 +99,18 @@ TestCase {
     wait(30); card.motion = false
     compare(card.amount, 0)
     compare(card.width, 280); compare(card.x, 100)
+  }
+  function test_briefMotionOverrideSettlesAnInFlightResize() {
+    card.expanded = true; card.motion = true
+    card.expandedWidth = 520
+    wait(40)
+    verify(card.width < 520)
+    card.motion = false
+    compare(card.width, 520)
+    card.motion = true
+    compare(card.width, 520)
+    wait(30)
+    compare(card.width, 520)
   }
   function test_categoryRetarget() {
     card.expanded = true; card.motion = true

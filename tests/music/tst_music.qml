@@ -40,6 +40,7 @@ TestCase {
     property var player: test.hasPlayer ? fakePlayer : null
     property bool hasMedia: test.hasPlayer
     property bool playing: true
+    property bool motionEnabled: true
     property bool hasMediaProgress: test.hasPlayer
     property real mediaLength: 180
     property real mediaPosition: hub.player ? hub.player.position : -1
@@ -71,7 +72,7 @@ TestCase {
     fakePlayer.shuffle = false; fakePlayer.shuffleSupported = true
     fakePlayer.loopState = MprisLoopState.None; fakePlayer.loopSupported = true
     fakePlayer.canSeek = true; fakePlayer.positionSupported = true; hub.lyricsVisible = true; hub.saves = 0
-    hub.lyricIndex = 1; Style.reducedMotion = false
+    hub.lyricIndex = 1; hub.motionEnabled = true; Style.reducedMotion = false
     hub.lyricStatus = "ready"; hub.lyricLine = "Current synthetic lyric"
     wait(0)
   }
@@ -128,6 +129,14 @@ TestCase {
     hub.lyricIndex = 0; wait(250)
     compare(list.currentIndex, 0)
     verify(list.contentY < forward, "Backward seek must scroll back to its timed line")
+    hub.lyricIndex = 2
+    hub.motionEnabled = false
+    compare(list.highlightMoveDuration, 0)
+    compare(list.contentY, forward)
+    hub.lyricIndex = 0; wait(0)
+    verify(list.contentY < forward, "Island reduced motion must settle the active line immediately")
+    hub.motionEnabled = true
+    compare(list.highlightMoveDuration, 180)
     Style.reducedMotion = true
     compare(list.highlightMoveDuration, 0)
   }

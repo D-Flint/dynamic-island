@@ -1,3 +1,25 @@
+## 2026-11-18 — Make island interactions respond immediately
+
+Category and utility selections switch on input. Pointer navigation gives the
+incoming page a 160 ms opacity reveal while the header stays visible. Keyboard
+and accessible navigation settle the panel immediately. Keyboard reordering
+settles the compact geometry without pausing status and media motion. Dragged
+pills release from their current position, and the click region follows the pill
+during the drag. The existing position springs and fixed compositor allocation
+are retained. `Osd.qml` and `HubSurface.qml` own these transitions.
+
+The island and shell reduced-motion settings settle expanded lyrics and OSD
+progress. `MusicView.qml` settles the active lyric, and `Osd.qml` interpolates
+the progress fraction independently of its rendered width.
+
+Installed with a shell restart and backup `backups/20261118-084712/`. All 58 Qt
+layout, Agents and Music checks, three Node suites and the installer manifest
+check passed. Live pointer and keyboard navigation, drag release, synthetic OSD
+progress, hover, click-through and native header handoffs passed in both island
+and notch appearances on eDP-2. Drag verification covered the current one-pill
+layout. Live expanded lyric tracking and the shell-wide motion toggle were not
+exercised during this pass.
+
 ## 2026-11-18 — Edit fan points on the chart
 
 In Hardware → Fan curves, drag a point or select it and enter its exact

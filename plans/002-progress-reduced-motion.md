@@ -1,19 +1,14 @@
-# 002 — Respect island reduced motion in progress
+# 002 — Respect island reduced motion in OSD progress
 
-- **Status**: TODO
-- **Commit**: 583b3b0 (working tree clean when planned)
-- **Severity**: MEDIUM
-- **Category**: Accessibility
-- **Estimated scope**: 1 production file(s), existing test fixtures where specified
+| Status | Baseline | Severity | Category | Scope |
+| --- | --- | --- | --- | --- |
+| Implemented | `d147eb4` plus working-tree changes, 18 November 2026 | Medium | Accessibility and retargeting | Inline `ProgressBar` in `Osd.qml` |
 
 ## Problem
 
-The current implementation needs the behavior described in Target. Current source anchors:
-
-`/home/d-flint/Work/dynamic-island/Osd.qml:1180`
+The compact and expanded OSD meters use one inline component. At `Osd.qml:1335` its animation follows only `Style.duration`. The island preference can leave brightness and volume fills animated. The behavior also interpolates changes in the available bar width when the compact surface resizes.
 
 ```qml
-
   component ProgressBar: Rectangle {
     property real value: 0
     property color accentColor: root.accent
@@ -26,30 +21,23 @@ The current implementation needs the behavior described in Target. Current sourc
 
 ## Target
 
-In the inline ProgressBar component, change the width NumberAnimation duration from `Style.duration(140)` to `root.motionEnabled ? Style.duration(140) : 0`. Preserve Easing.OutCubic, clamping and the width binding. This is a Qt scene-graph rectangle: do not replace it with a browser-style transform optimization.
+Interpolate the clamped progress fraction from the currently displayed fraction over `Style.duration(140)` with `Easing.OutCubic`. The fill rectangle uses `parent.width * shownValue` immediately as the container changes size. The first visible value and updates with either reduced-motion setting use the target fraction directly. Turning on reduced motion settles a running interpolation immediately.
 
-## Repo conventions to follow
+## Repo conventions
 
-Use two-space QML indentation, camelCase properties, Qt Quick Behaviors and Style.duration. Osd.qml:931 provides the established exemplar: `Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(root.contentReady ? 160 : 80) : 0; easing.type: Easing.OutCubic } }`. Hub motionEnabled combines global reduced motion, island reduced motion and keyboardInstant. Keep the deliberate HubSurface spring configuration and fixed Wayland window geometry. This is Qt Quick, not CSS; retain the project's documented OutCubic rather than introducing web easing tokens.
+Use two-space QML indentation, camelCase and `Style.duration`. Follow the explicit stop and settle pattern in `AgentView.qml:52–61`. Use the root motion gate, which plan 011 reduces to the two persistent motion preferences.
 
 ## Steps
 
-1. Read README.md, DESIGN.md and any applicable AGENTS.md under /home/d-flint/Work/dynamic-island. Confirm the anchored excerpts still match. Earlier plans may change neighboring lines; locate by code, not line number alone.
-2. Apply the exact Target changes only in the cited production components. Preserve all non-motion behavior.
-3. Perform the mechanical checks below and the feel check. Report missing desktop access or external shell dependencies as unverified, never as passed.
-4. Update this plan to DONE only after implementation and its required checks; link any recorded evidence in plans/README.md.
+1. Read `README.md`, `DESIGN.md`, `HANDOFF.md` and `AGENTS.md`. Confirm both call sites in `Osd.qml:872` and `Osd.qml:1119` still use the inline `ProgressBar`.
+2. Give the component an ID, a `targetValue` clamped to `[0, 1]`, a real `shownValue` initialized when the component completes, and a `motionEnabled` binding to `root.motionEnabled`. Remove the width Behavior. Bind the fill width to `parent.width * shownValue`.
+3. Give the meter a `NumberAnimation` targeting `shownValue`, with `duration: Style.duration(140)` and `easing.type: Easing.OutCubic`. On a visible target change with motion enabled, stop any running animation, set `from` to `shownValue` and `to` to `targetValue`, and start. When hidden, becoming visible, or disabling motion, stop and set `shownValue = targetValue`. Settle before the first animated update. Keep existing handling of the negative unavailable sentinel at each call site.
 
 ## Boundaries
 
-- No dependencies, palette changes, layout redesign, agent lifecycle changes, new network requests or compositor geometry animation.
-- Do not edit source snapshots, backups, second-brain daily/inbox files, external shell files or desktop configuration.
-- Do not install or hot-reload solely to run tests; report if desktop verification requires a separate installation action.
-- If implementation differs materially from the anchored source beyond earlier listed plans, stop and report drift.
-- Optional plans 006 and 007 must not delay interactions or introduce animations on keyboard navigation.
+Keep the OSD numeric value, colors, clamping, expiry and DND behavior. Playback seek and provider quota meters use their own rendering and timing. Apply project installation and shell restart instructions during implementation.
 
 ## Verification
 
-- **Mechanical**: Inspect the targeted component and verify every animated property there uses root.motionEnabled. Use the existing desktop OSD progress path to change brightness or volume with each reduced-motion setting independently enabled. No new synthetic test that merely duplicates the expression is needed.
-- **Existing suites**, from /home/d-flint/Work/dynamic-island: `node test_island_model.mjs`; `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/layout`; `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/music -import tests/music/imports`; `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/agents -import tests/music/imports`. Run suites relevant to the changed area; record missing runners/imports honestly.
-- **Feel check**: Repeated volume/brightness changes respond immediately with either reduced-motion setting enabled; ordinary motion retains its existing 140ms retargetable fill and never expands the island. Capture a short desktop recording and inspect frame by frame; Qt has no browser DevTools animation panel. Repeat interrupted actions and both reduced-motion settings independently. Do not alter production durations merely to slow a recording.
-- **Done when**: Target behavior is implemented, relevant mechanical checks pass, and the visual checks above are recorded or explicitly marked pending desktop access.
+- Run `node test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory. These suites cover the model and shared surface. Verify the OSD fill live.
+- Use the existing `osd show` IPC with synthetic values `0`, `20`, `90`, `35`, and `100`, using the `value` and `max` payload and an empty or omitted `message`. Check the first value, repeat updates within 140 ms, reverse direction, and resize the containing pill while the fill is moving. Record both compact and expanded results frame by frame. The animation starts at the displayed fraction and the fill stays proportional to its current container width. Repeat with island and global reduced motion separately and toggle each setting mid-update. Check transient expiry and restore preferences.

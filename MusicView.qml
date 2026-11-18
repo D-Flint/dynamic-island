@@ -84,8 +84,10 @@ Column {
       currentIndex: view.hub.lyricIndex
       highlightRangeMode: ListView.StrictlyEnforceRange
       preferredHighlightBegin: 24; preferredHighlightEnd: 24
-      highlightMoveDuration: Style.duration(180)
+      highlightMoveDuration: view.hub.motionEnabled ? Style.duration(180) : 0
       highlightMoveVelocity: -1
+      onHighlightMoveDurationChanged: if (highlightMoveDuration === 0 && visible && currentIndex >= 0)
+        positionViewAtIndex(currentIndex, ListView.SnapPosition)
       delegate: Caption {
         required property var modelData
         required property int index

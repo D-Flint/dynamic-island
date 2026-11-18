@@ -14,12 +14,22 @@ Rectangle {
   property real expandedX: 0
   property real expandedWidth: 450
   property real expandedHeight: 420
-  property real morph: expanded ? 1 : 0
+  property real morph: 0
   // Retire the shell at its compact endpoint, including residual spring rebound.
   property bool collapseComplete: true
   readonly property real amount: !motion ? (expanded ? 1 : 0) : !expanded && collapseComplete ? 0 : Math.max(0, Math.min(1, morph))
   property var collapseGeometry: null
   property var openingGeometry: null
+  property bool geometryReady: false
+  readonly property real morphTarget: expanded ? 1 : 0
+  function moveGeometry(animation, endpoint, animated) {
+    animation.stop()
+    const current = surface[animation.property]
+    if (!animated || current === endpoint) { surface[animation.property] = endpoint; return }
+    animation.from = current
+    animation.to = endpoint
+    animation.start()
+  }
   function prepareCollapse() {
     const progress = Math.max(0.001, amount)
     collapseGeometry = {compactX: compactX, compactWidth: compactWidth,
@@ -36,17 +46,25 @@ Rectangle {
       collapseGeometry = null
     }
     else if (morph <= 0.001) collapseComplete = true
+    if (geometryReady) moveGeometry(morphSpring, expanded ? 1 : 0, motion)
   }
   onMorphChanged: if (!expanded && morph <= 0.001) collapseComplete = true
   readonly property var closingGeometry: collapseGeometry
-  property real drawnWidth: expandedWidth
-  property real drawnHeight: expandedHeight
-  Behavior on morph { enabled: surface.motion; SpringAnimation { spring: surface.hoverExpansion ? 2.5 : 4.5; damping: 0.32; epsilon: 0.005 } }
-  Behavior on drawnWidth { enabled: surface.motion && surface.expanded; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
-  Behavior on drawnHeight { enabled: surface.motion && surface.expanded; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
-  // Behaviors already in flight can outlive enabled=false; presentation must
-  // nevertheless land immediately when reduced motion is requested.
-  onMotionChanged: if (!motion) openingGeometry = null
+  property real drawnWidth: 0
+  property real drawnHeight: 0
+  SpringAnimation { id: morphSpring; target: surface; property: "morph"; spring: surface.hoverExpansion ? 2.5 : 4.5; damping: 0.32; epsilon: 0.005 }
+  SpringAnimation { id: widthSpring; target: surface; property: "drawnWidth"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+  SpringAnimation { id: heightSpring; target: surface; property: "drawnHeight"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+  function settleGeometry() {
+    openingGeometry = null
+    moveGeometry(morphSpring, morphTarget, false)
+    moveGeometry(widthSpring, expandedWidth, false)
+    moveGeometry(heightSpring, expandedHeight, false)
+  }
+  Component.onCompleted: { settleGeometry(); geometryReady = true }
+  onMotionChanged: if (geometryReady && !motion) settleGeometry()
+  onExpandedWidthChanged: if (geometryReady) moveGeometry(widthSpring, expandedWidth, motion && expanded)
+  onExpandedHeightChanged: if (geometryReady) moveGeometry(heightSpring, expandedHeight, motion && expanded)
   readonly property real fromX: closingGeometry ? closingGeometry.compactX : compactX
   readonly property real fromWidth: closingGeometry ? closingGeometry.compactWidth : compactWidth
   readonly property real openingAmount: openingGeometry ? Math.max(0, Math.min(1,

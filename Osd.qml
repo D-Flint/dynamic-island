@@ -379,13 +379,11 @@ Item {
     // Keep a stationary pointer from immediately reopening the hover preview.
     barPanelHandoff = true
     barPanelCooldown.restart()
-    keyboardInstant = true
-    close()
+    withoutPanelMotion(close)
     Qt.callLater(function() {
       // Shell routing selects the live widget on the clicked/focused output;
       // calling a widget IPC target directly always picks its first instance.
       IpcRegistry.call("shell", "toggle", [target === "omarchy.clock" ? "d-flint.island-clock" : target, ""])
-      keyboardInstant = false
       if (!clusterHover.hovered && !panelHover.hovered) barPanelHandoff = false
     })
   }
@@ -437,12 +435,34 @@ Item {
     if ((preferredCategory === "music" && hasMedia) || (preferredCategory === "agents" && hasAgents) || (preferredCategory === "timer" && activityTimer.active)) expandedCategory = preferredCategory
     else if (expandedCategory === "timer" && !activityTimer.active) expandedCategory = hasMedia ? "music" : "agents"
   }
-  property bool keyboardInstant: false
   property bool focusPrimed: false
-  readonly property bool motionEnabled: !Style.reduceMotion && !reduceMotion && !keyboardInstant
+  readonly property bool motionEnabled: !Style.reduceMotion && !reduceMotion
+  property bool instantPanelChange: false
+  property bool instantCompactChange: false
+  readonly property bool panelMotionEnabled: motionEnabled && !instantPanelChange
+  readonly property bool compactMotionEnabled: motionEnabled && !instantCompactChange
+  property Item draggedPill: null
+  function restorePanelMotion() { instantPanelChange = false }
+  function restoreCompactMotion() { instantCompactChange = false }
+  function withoutPanelMotion(change) {
+    instantPanelChange = true
+    try { change() } finally { Qt.callLater(restorePanelMotion) }
+  }
+  function withoutCompactMotion(change) {
+    instantCompactChange = true
+    try { change() } finally { Qt.callLater(restoreCompactMotion) }
+  }
+  function moveCompactGeometry(animation, endpoint, animated) {
+    animation.stop()
+    const current = animation.target[animation.property]
+    if (!animated || current === endpoint) { animation.target[animation.property] = endpoint; return }
+    animation.from = current
+    animation.to = endpoint
+    animation.start()
+  }
   readonly property string requestedView: displayChooserOpen ? "configuration" : notificationCenterOpen ? "notifications" : overflowOpen ? "overflow" : timerSetupOpen ? "timer" : expandedCategory
   property string contentView: "agents"
-  property bool contentReady: false
+  property bool closingPanel: false
   readonly property string agentActivitySignature: agentSnapshots.map(function(a) { return a.provider + a.sessionId + a.phase }).join("|")
   property string previousAgentActivitySignature: ""
   function noteActivity(kind) {
@@ -488,10 +508,9 @@ Item {
     })
   }
   function moveCategoryTab(from, delta) {
-    keyboardInstant = true
     if (Commons.I18n.rightToLeft) delta = -delta
     var index = (categoryTabs.model.indexOf(from) + categoryTabs.count + delta) % categoryTabs.count
-    openCategory(categoryTabs.model[index])
+    withoutPanelMotion(() => openCategory(categoryTabs.model[index]))
     Qt.callLater(function() { var tab = categoryTabs.itemAt(index); if (tab) tab.forceActiveFocus() })
   }
   function openOverflow() { if (!expandedAny) captureOrigin("overflow"); timerSetupOpen = false; overflowOpen = true; notificationCenterOpen = false; displayChooserOpen = false; panelOpen = true }
@@ -502,18 +521,26 @@ Item {
     timerSetupOpen = false
     notificationCenterOpen = true; displayChooserOpen = false; overflowOpen = false; panelOpen = true
   }
-  onRequestedViewChanged: {
-    contentReady = false
-    if (expandedAny && motionEnabled) contentSwitch.restart()
-    else { contentSwitch.stop(); contentView = requestedView; contentReady = expandedAny }
+  onRequestedViewChanged: if (expandedAny && !closingPanel && contentView !== requestedView) {
+    contentView = requestedView
+    panelScroll.resetScroll()
+    panelScroll.revealPage()
   }
   onExpandedAnyChanged: {
     if (expandedAny) {
       pauseTransient()
-      contentView = requestedView; contentReady = !motionEnabled
-      if (motionEnabled) contentSwitch.restart()
-      
-    } else { contentReady = false; contentSwitch.stop(); focusGrab.active = false; resumeTransient() }
+      contentView = requestedView
+      panelScroll.resetScroll()
+    } else {
+      focusGrab.active = false
+      resumeTransient()
+    }
+    panelScroll.settlePage()
+    panelScroll.updateVisibility(true)
+  }
+  onPanelMotionEnabledChanged: if (!panelMotionEnabled) {
+    panelScroll.settlePage()
+    panelScroll.updateVisibility(false)
   }
   onPanelOpenChanged: {
     if (panelOpen) {
@@ -524,7 +551,6 @@ Item {
   }
   Timer { id: focusPrime; interval: 120; onTriggered: { root.focusPrimed = true; grabArm.restart() } }
   Timer { id: grabArm; interval: 30; onTriggered: if (root.panelOpen) focusGrab.active = true }
-  Timer { id: contentSwitch; interval: 100; onTriggered: { root.contentView = root.requestedView; panelScroll.contentY = 0; root.contentReady = true } }
   Process {
     id: shortcutProcess
     stdout: StdioCollector { onStreamFinished: {
@@ -623,21 +649,26 @@ Item {
   }
   function close() {
     if (expandedAny) panel.prepareCollapse()
+    closingPanel = true
     hoverEnter.stop(); hoverCategory = ""; hoverPreview = false
     keyboardMode = false; opened = false; hovered = false; panelOpen = false
     displayChooserOpen = false; notificationCenterOpen = false; overflowOpen = false; timerSetupOpen = false; activeTab = "activity"
+    closingPanel = false
     if (!agentsPin.shown) agentsView = "list"
     hoverExit.stop(); hideTimer.stop(); resumeTransient()
   }
   function openCategory(name, preview) {
-    if (!keyboardMode) keyboardInstant = false
     if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
     if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware") return false
     if (name === "timer" && !activityTimer.active) return false
     if (name === "agents" && agentsPin.shown) { if (preview !== true) agentsPin.focusPanel(); return true }
+    var previewing = preview === true
     if (!expandedAny) captureOrigin(name)
-    hoverPreview = preview === true
-    expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false; panelOpen = !hoverPreview; noteActivity(name); return true
+    else if (!previewing) panelOpen = true
+    expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false
+    if (previewing) hoverPreview = true
+    panelOpen = !previewing
+    noteActivity(name); return true
   }
   function selectTab(name) {
     if (name !== "activity" && name !== "configuration") return false
@@ -670,7 +701,7 @@ Item {
   Timer {
     id: hoverEnter; interval: 180
     onTriggered: {
-      if (root.expandedAny || !root.clusterHovered || !root.islandEnabled || root.barPanelHandoff) return
+      if (root.expandedAny || !root.clusterHovered || !root.islandEnabled || root.barPanelHandoff || root.draggedPill) return
       var category = root.hoverCategory
       if (category === "clock" || category === "event") { root.captureOrigin(category); root.chooseDefaultCategory(); root.hoverPreview = true; return }
       if (category === "notification") { root.captureOrigin("notification"); root.hoverPreview = true; root.notificationCenterOpen = true; return }
@@ -822,7 +853,9 @@ Item {
     // ---- Compact cluster (independent pills) ----
     Item {
       id: cluster
-      property real drawnX: Island.placedX("center", window.width, width)
+      readonly property real targetX: Island.placedX("center", window.width, width)
+      property real drawnX: 0
+      property bool positionReady: false
       x: Math.max(8, Math.min(window.width - width - 8, drawnX))
       y: Math.max(0, (Style.bar.sizeHorizontal - root.compactPillHeight) / 2)
       visible: root.islandEnabled && panel.amount < 1
@@ -831,7 +864,15 @@ Item {
       implicitWidth: root.clusterModel.width
       implicitHeight: root.compactPillHeight
       width: implicitWidth; height: implicitHeight
-      Behavior on drawnX { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
+      SpringAnimation { id: clusterSpring; target: cluster; property: "drawnX"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+      Component.onCompleted: { drawnX = targetX; positionReady = true }
+      onTargetXChanged: if (positionReady) root.moveCompactGeometry(clusterSpring, targetX, root.compactMotionEnabled)
+      Connections {
+        target: root
+        function onCompactMotionEnabledChanged() {
+          if (!root.compactMotionEnabled) root.moveCompactGeometry(clusterSpring, cluster.targetX, false)
+        }
+      }
       HoverHandler {
         id: clusterHover
         onHoveredChanged: root.syncHoverState()
@@ -966,7 +1007,7 @@ Item {
     HubSurface {
       id: panel
       expanded: root.expandedAny
-      motion: root.motionEnabled
+      motion: root.panelMotionEnabled
       hoverExpansion: root.hoverPreview
       attached: root.notch
       y: cluster.y
@@ -979,18 +1020,18 @@ Item {
         Math.max(root.openingX + root.openingWidth - expandedWidth,
           Math.min(root.openingX, Island.placedX(root.placement, window.width, expandedWidth))))) :
         Island.placedX(root.placement, window.width, expandedWidth)
-      expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.requestedView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.requestedView === "hardware" ? 420 : root.requestedView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
+      expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.contentView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.contentView === "hardware" ? 420 : root.contentView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
       expandedHeight: Math.min(window.height - y - 8,
         Math.min(460, panelContent.implicitHeight + 24))
       gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
       border.width: 1; border.color: "#42e2e2e2"; clip: true
       focus: root.keyboardMode
-      Keys.onEscapePressed: function(event) { root.keyboardInstant = true; root.close(); event.accepted = true }
+      Keys.onEscapePressed: function(event) { root.withoutPanelMotion(root.close); event.accepted = true }
       HoverHandler { id: panelHover; onHoveredChanged: root.syncHoverState() }
       Rectangle { anchors.fill: parent; anchors.margins: 1; radius: Math.max(0, parent.radius - 1); topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius; color: "transparent"; border.width: 1; border.color: "#12ffffff" }
 
       Item {
-        visible: root.surfaceOrigin === "music" && root.requestedView === "music" && panel.amount < 0.999
+        visible: root.surfaceOrigin === "music" && root.contentView === "music" && panel.amount < 0.999
         opacity: 1 - panelScroll.opacity
         x: 8 + 8 * panel.amount
         y: 5 + 79 * panel.amount
@@ -1009,10 +1050,31 @@ Item {
         id: panelScroll
         anchors.fill: parent; anchors.margins: 12
         contentWidth: width; contentHeight: panelContent.implicitHeight
-        opacity: root.contentReady && root.expandedAny ? 1 : 0
-        scale: root.motionEnabled ? 0.98 + 0.02 * opacity : 1
+        opacity: 0
+        property real pageOpacity: 1
+        scale: root.panelMotionEnabled ? 0.98 + 0.02 * opacity : 1
         transformOrigin: Item.Top
-        Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(root.contentReady ? 160 : 80) : 0; easing.type: Easing.OutCubic } }
+        NumberAnimation { id: panelFade; target: panelScroll; property: "opacity"; easing.type: Easing.OutCubic }
+        NumberAnimation { id: pageReveal; target: panelScroll; property: "pageOpacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+        function resetScroll() { cancelFlick(); contentY = 0 }
+        function updateVisibility(animate) {
+          const endpoint = root.expandedAny ? 1 : 0
+          panelFade.stop()
+          if (!animate || !root.panelMotionEnabled || opacity === endpoint) { opacity = endpoint; return }
+          panelFade.from = opacity
+          panelFade.to = endpoint
+          panelFade.duration = Style.duration(root.expandedAny ? 160 : 80)
+          panelFade.start()
+        }
+        function settlePage() { pageReveal.stop(); pageOpacity = 1 }
+        function revealPage() {
+          if (!root.panelMotionEnabled) { settlePage(); return }
+          const start = pageReveal.running ? pageOpacity : 0.90
+          pageReveal.stop()
+          pageOpacity = start
+          pageReveal.from = start
+          pageReveal.start()
+        }
         clip: true; boundsBehavior: Flickable.StopAtBounds
         Controls.ScrollBar.vertical: Controls.ScrollBar {
           policy: root.contentView === "hardware" && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
@@ -1034,7 +1096,7 @@ Item {
               anchors.fill: parent; acceptedButtons: Qt.RightButton | Qt.MiddleButton
               cursorShape: Qt.PointingHandCursor
               onClicked: function(mouse) {
-                if (mouse.button === Qt.MiddleButton) { root.keyboardInstant = true; root.close(); timezonePicker.running = true }
+                if (mouse.button === Qt.MiddleButton) { root.withoutPanelMotion(root.close); timezonePicker.running = true }
                 else IpcRegistry.call("omarchy.clock", "cycleFormat", [])
               }
             }
@@ -1077,6 +1139,7 @@ Item {
         }
         Column {
           width: parent.width; spacing: 8; visible: root.contentView === "overflow"
+          opacity: panelScroll.pageOpacity
           Label { text: strings.t("activities"); font.pixelSize: 16; font.bold: true }
           Repeater { model: root.clusterModel.overflow
             delegate: Action { required property string modelData; width: panelContent.width; height: 42
@@ -1119,26 +1182,33 @@ Item {
           id: musicView
           hub: root
           visible: root.contentView === "music"
+          opacity: panelScroll.pageOpacity
           width: parent.width
         }
 
-        AgentView {
-          id: agentsPanel
-          availableHeight: Math.max(220, Math.min(340, window.height - 150))
-          hub: root
+        Item {
+          width: parent.width; height: agentsPanel.implicitHeight
           visible: root.contentView === "agents" && !agentsPin.shown
-          width: parent.width
+          opacity: panelScroll.pageOpacity
+          AgentView {
+            id: agentsPanel
+            availableHeight: Math.max(220, Math.min(340, window.height - 150))
+            hub: root
+            width: parent.width
+          }
         }
 
         NotificationView {
           hub: root
           visible: root.contentView === "notifications"
+          opacity: panelScroll.pageOpacity
           width: parent.width
         }
 
         TimerView {
           hub: root
           visible: root.contentView === "timer"
+          opacity: panelScroll.pageOpacity
           width: parent.width
         }
 
@@ -1146,6 +1216,7 @@ Item {
           id: hardwarePanel
           hub: root
           visible: root.expandedAny && root.contentView === "hardware"
+          opacity: panelScroll.pageOpacity
           width: parent.width
           onErrorChanged: if (error) panelScroll.contentY = 0
         }
@@ -1153,6 +1224,7 @@ Item {
         // Configuration
         Column {
           visible: root.contentView === "configuration"
+          opacity: panelScroll.pageOpacity
           width: parent.width; spacing: 10
           Action { width: parent.width; height: 40; text: strings.t(activityTimer.active ? "timerOpenActive" : "timerSet"); onClicked: root.openTimerSetup() }
           Label { text: strings.t("layout"); font.pixelSize: 16; font.bold: true }
@@ -1181,7 +1253,13 @@ Item {
           Row { spacing: 6; width: parent.width
             Repeater { model: root.categoryOrder
               delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
-                text: "↔ " + strings.t(modelData); onClicked: root.moveCategory(modelData, root.categoryOrder.indexOf(modelData) === 0 ? 1 : -1) }
+              text: "↔ " + strings.t(modelData)
+              onClicked: {
+                const delta = root.categoryOrder.indexOf(modelData) === 0 ? 1 : -1
+                if (root.instantPanelChange) root.withoutCompactMotion(() => root.moveCategory(modelData, delta))
+                else root.moveCategory(modelData, delta)
+              }
+            }
             }
           }
           Action { width: parent.width; text: strings.t("automaticOrder"); selected: !root.userOrdered; onClicked: root.setLayout({userOrdered: false}) }
@@ -1247,15 +1325,21 @@ Item {
     property string kind: ""
     property string accessibleName: kind
     property color accentColor: root.accent
-    property real dragOffset: 0
     property bool participating: true
+    readonly property bool reorderable: kind === "music" || kind === "agents" || kind === "timer"
+    readonly property bool dragging: root.draggedPill === pill
+    readonly property real targetX: root.clusterModel.positions[kind] || 0
+    readonly property real targetWidth: root.clusterModel.widths[kind] || 36
+    property real presentedX: 0
+    property real drawnWidth: 36
+    property bool positionReady: false
     visible: participating
     enabled: participating
     opacity: participating ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(160) : 0; easing.type: Easing.OutCubic } }
     signal clicked()
-    x: root.clusterModel.positions[kind] || 0
-    width: root.clusterModel.widths[kind] || 36
+    x: presentedX
+    width: drawnWidth
     height: root.compactPillHeight; radius: height / 2
     topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius
     gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
@@ -1265,6 +1349,27 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: accessibleName
     Accessible.description: strings.t("reorderHelp")
     Accessible.onPressAction: clicked()
+    SpringAnimation { id: positionSpring; target: pill; property: "presentedX"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+    SpringAnimation { id: pillWidthSpring; target: pill; property: "drawnWidth"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+    function settlePosition() {
+      if (!positionReady || dragging) return
+      root.moveCompactGeometry(positionSpring, targetX, root.compactMotionEnabled && participating)
+    }
+    Component.onCompleted: { presentedX = targetX; drawnWidth = targetWidth; positionReady = true }
+    onTargetXChanged: settlePosition()
+    onTargetWidthChanged: if (positionReady) root.moveCompactGeometry(pillWidthSpring, targetWidth, root.compactMotionEnabled && participating)
+    onParticipatingChanged: if (!participating) {
+      if (dragging) root.draggedPill = null
+      settlePosition()
+    }
+    Connections {
+      target: root
+      function onCompactMotionEnabledChanged() {
+        if (root.compactMotionEnabled) return
+        root.moveCompactGeometry(pillWidthSpring, pill.targetWidth, false)
+        pill.settlePosition()
+      }
+    }
     Row {
       anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
       spacing: 8; visible: pill.kind !== "agents" && root.agentProviders.length > 0
@@ -1281,34 +1386,47 @@ Item {
     }
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
-    Keys.onLeftPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.moveCategory(kind, -1); else event.accepted = false }
-    Keys.onRightPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.moveCategory(kind, 1); else event.accepted = false }
-    transform: Translate { x: pill.dragOffset }
+    Keys.onLeftPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.withoutCompactMotion(() => root.moveCategory(kind, -1)); else event.accepted = false }
+    Keys.onRightPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.withoutCompactMotion(() => root.moveCategory(kind, 1)); else event.accepted = false }
     HoverHandler {
       onHoveredChanged: {
         if (hovered) {
           hoverExit.stop(); root.clusterHovered = true
-          root.hoverCategory = pill.kind; hoverEnter.restart()
+          root.hoverCategory = pill.kind
+          if (!root.draggedPill) hoverEnter.restart()
         } else {
           if (root.hoverCategory === pill.kind) hoverEnter.stop()
         }
       }
     }
-    Behavior on x { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
-    Behavior on width { enabled: root.motionEnabled; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.25 } }
     MouseArea {
       id: pillMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
       property real pressX: 0
+      property real pressPillX: 0
       property real distance: 0
-      onPressed: function(mouse) { root.keyboardInstant = false; pressX = mapToItem(cluster, mouse.x, mouse.y).x; distance = 0 }
+      onPressed: function(mouse) {
+        distance = 0
+        if (!pill.reorderable) return
+        pressX = mapToItem(cluster, mouse.x, mouse.y).x
+        pressPillX = pill.presentedX
+        positionSpring.stop()
+        root.draggedPill = pill
+        hoverEnter.stop()
+      }
       onPositionChanged: function(mouse) {
-        if (pressed && (pill.kind === "music" || pill.kind === "agents" || pill.kind === "timer")) {
+        if (pressed && pill.dragging) {
           distance = mapToItem(cluster, mouse.x, mouse.y).x - pressX
-          pill.dragOffset = Math.max(-100, Math.min(100, distance))
+          pill.presentedX = pressPillX + Math.max(-100, Math.min(100, distance))
         }
       }
-      onReleased: { if (Math.abs(distance) > 40) root.moveCategory(pill.kind, distance > 0 ? 1 : -1); pill.dragOffset = 0 }
-      onCanceled: pill.dragOffset = 0
+      function finishDrag(reorder) {
+        if (!pill.dragging) return
+        if (reorder) root.moveCategory(pill.kind, distance > 0 ? 1 : -1)
+        root.draggedPill = null
+        pill.settlePosition()
+      }
+      onReleased: finishDrag(Math.abs(distance) > 40)
+      onCanceled: finishDrag(false)
       onClicked: if (Math.abs(distance) <= 40) pill.clicked()
     }
   }
@@ -1321,12 +1439,26 @@ Item {
   }
 
   component ProgressBar: Rectangle {
+    id: meter
     property real value: 0
     property color accentColor: root.accent
+    readonly property real targetValue: Math.max(0, Math.min(1, value))
+    property real shownValue: 0
     width: parent ? parent.width : 100
     height: 4; radius: height / 2; color: "#2ad4d4d4"
-    Rectangle { width: parent.width * Math.max(0, Math.min(1, parent.value)); height: parent.height; radius: parent.radius; color: parent.accentColor
-      Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } } }
+    Rectangle { width: parent.width * meter.shownValue; height: parent.height; radius: parent.radius; color: parent.accentColor }
+    NumberAnimation { id: fillMotion; target: meter; property: "shownValue"; duration: Style.duration(140); easing.type: Easing.OutCubic }
+    function settle() { fillMotion.stop(); shownValue = targetValue }
+    Component.onCompleted: settle()
+    onVisibleChanged: settle()
+    onTargetValueChanged: {
+      if (!visible || !root.motionEnabled || shownValue === targetValue) { settle(); return }
+      fillMotion.stop()
+      fillMotion.from = shownValue
+      fillMotion.to = targetValue
+      fillMotion.start()
+    }
+    Connections { target: root; function onMotionEnabledChanged() { if (!root.motionEnabled) meter.settle() } }
   }
 
   component Action: Rectangle {
@@ -1341,11 +1473,12 @@ Item {
     border.color: activeFocus ? root.ink : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32) : "#5cd4d4d4"
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
-    Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: if (enabled) clicked()
-    Keys.onReturnPressed: if (enabled) { root.keyboardInstant = true; clicked() }
-    Keys.onSpacePressed: if (enabled) { root.keyboardInstant = true; clicked() }
+    function activateImmediately() { if (enabled) root.withoutPanelMotion(() => clicked()) }
+    Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: activateImmediately()
+    Keys.onReturnPressed: activateImmediately()
+    Keys.onSpacePressed: activateImmediately()
     Label { anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: 10; font.bold: primary || selected }
-    MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) { root.keyboardInstant = false; parent.clicked() } }
+    MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }
 
   component Control: Rectangle {
@@ -1358,12 +1491,13 @@ Item {
     opacity: enabled ? 1 : 0.35
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
-    Accessible.role: Accessible.Button; Accessible.name: accessibleName; Accessible.onPressAction: if (enabled) clicked()
-    Keys.onReturnPressed: if (enabled) { root.keyboardInstant = true; clicked() }
-    Keys.onSpacePressed: if (enabled) { root.keyboardInstant = true; clicked() }
+    function activateImmediately() { if (enabled) root.withoutPanelMotion(() => clicked()) }
+    Accessible.role: Accessible.Button; Accessible.name: accessibleName; Accessible.onPressAction: activateImmediately()
+    Keys.onReturnPressed: activateImmediately()
+    Keys.onSpacePressed: activateImmediately()
     border.width: activeFocus ? 2 : 0; border.color: root.accent
     Label { anchors.centerIn: parent; text: parent.text; color: parent.primary ? "#181818" : root.ink; font.pixelSize: 18; scale: pointer.pressed && root.motionEnabled ? 0.88 : 1
       Behavior on scale { NumberAnimation { duration: root.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } } }
-    MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) { root.keyboardInstant = false; parent.clicked() } }
+    MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }
 }

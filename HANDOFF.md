@@ -1,3 +1,17 @@
+# Dynamic Island motion — 2026-11-18
+
+The core motion pass is installed with a shell restart. The backup is
+`backups/20261118-084712/`. Selected views switch immediately, pointer view
+changes reveal only the incoming page, keyboard motion is scoped to the current
+action, and a dragged pill settles from its release position. Lyrics and OSD
+progress honor both reduced-motion settings.
+
+Qt and model checks passed. Live checks covered pointer and keyboard category
+navigation, drag release in the current one-pill layout, progress and expiry,
+hover and click-through, and all three native header handoffs in both appearances.
+Expanded lyrics were exercised in Qt. The live OSD check used the island motion
+preference. See `plans/README.md` for coverage and `CHANGELOG.md` for details.
+
 # Fan chart editor — 2026-11-18
 
 Installed and restarted the shell. The fan chart now supports drag, keyboard

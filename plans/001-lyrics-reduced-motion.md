@@ -1,47 +1,39 @@
 # 001 — Respect island reduced motion in lyrics
 
-- **Status**: TODO
-- **Commit**: 583b3b0 (working tree clean when planned)
-- **Severity**: MEDIUM
-- **Category**: Accessibility
-- **Estimated scope**: 1 production file(s), existing test fixtures where specified
+| Status | Baseline | Severity | Category | Scope |
+| --- | --- | --- | --- | --- |
+| Implemented | `d147eb4` plus working-tree changes, 18 November 2026 | Medium | Accessibility | `MusicView.qml` and `tests/music/tst_music.qml` |
 
 ## Problem
 
-The current implementation needs the behavior described in Target. Current source anchors:
-
-`/home/d-flint/Work/dynamic-island/MusicView.qml:87`
+The expanded lyric ListView takes its scroll duration directly from the shell style at `MusicView.qml:85`. The island preference also lives on `hub.motionEnabled`. Compact lyrics already honor that property at `Osd.qml:918`.
 
 ```qml
+      highlightRangeMode: ListView.StrictlyEnforceRange
+      preferredHighlightBegin: 24; preferredHighlightEnd: 24
       highlightMoveDuration: Style.duration(180)
+      highlightMoveVelocity: -1
 ```
 
 ## Target
 
-Replace `highlightMoveDuration: Style.duration(180)` with `highlightMoveDuration: view.hub.motionEnabled ? Style.duration(180) : 0`. Keep `highlightMoveVelocity: -1`, currentIndex, timing data and all lyric typography unchanged. The global setting remains respected through hub.motionEnabled and Style.duration; do not reference Style.reduceMotion directly in this view.
+Use `view.hub.motionEnabled ? Style.duration(180) : 0` for `highlightMoveDuration`. Keep the active timed line in its existing centered row. Setting reduced motion during a highlight move settles on that line, and later highlight changes land immediately. Keep the original 180 ms scroll in ordinary motion and the existing 24 px row and highlight offsets.
 
-## Repo conventions to follow
+## Repo conventions
 
-Use two-space QML indentation, camelCase properties, Qt Quick Behaviors and Style.duration. Osd.qml:931 provides the established exemplar: `Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(root.contentReady ? 160 : 80) : 0; easing.type: Easing.OutCubic } }`. Hub motionEnabled combines global reduced motion, island reduced motion and keyboardInstant. Keep the deliberate HubSurface spring configuration and fixed Wayland window geometry. This is Qt Quick, not CSS; retain the project's documented OutCubic rather than introducing web easing tokens.
+Use two-space QML indentation, camelCase and `Style.duration`. Match the gate passed to `CompactMediaTitle.qml:14` from `Osd.qml:918`. Use the existing ListView and fixture.
 
 ## Steps
 
-1. Read README.md, DESIGN.md and any applicable AGENTS.md under /home/d-flint/Work/dynamic-island. Confirm the anchored excerpts still match. Earlier plans may change neighboring lines; locate by code, not line number alone.
-2. Apply the exact Target changes only in the cited production components. Preserve all non-motion behavior.
-3. Perform the mechanical checks below and the feel check. Report missing desktop access or external shell dependencies as unverified, never as passed.
-4. Update this plan to DONE only after implementation and its required checks; link any recorded evidence in plans/README.md.
+1. Read `README.md`, `DESIGN.md`, `HANDOFF.md` and `AGENTS.md`. Locate `timedLyrics` in `MusicView.qml` and apply the target duration binding.
+2. Check the active-line position during a live reduced-motion change. If the duration update leaves an old highlight move active, settle with `lyrics.positionViewAtIndex(lyrics.currentIndex, ListView.SnapPosition)` when the gate turns off, guarded by `lyrics.visible` and a valid index. Check the first and last lines in the bounded viewport, including the existing backward-seek path.
+3. Give the test hub in `tests/music/tst_music.qml` a mutable `motionEnabled` defaulting to `true` and restore it in `init()`. Extend `test_timed_lyric_scroll()` to assert an island-only toggle yields duration `0` and the expected active-row position after a frame. Keep its distinct global `Style.reducedMotion` assertion. Test re-enabling motion and forward/backward seeks.
 
 ## Boundaries
 
-- No dependencies, palette changes, layout redesign, agent lifecycle changes, new network requests or compositor geometry animation.
-- Do not edit source snapshots, backups, second-brain daily/inbox files, external shell files or desktop configuration.
-- Do not install or hot-reload solely to run tests; report if desktop verification requires a separate installation action.
-- If implementation differs materially from the anchored source beyond earlier listed plans, stop and report drift.
-- Optional plans 006 and 007 must not delay interactions or introduce animations on keyboard navigation.
+Keep synced lyric timing, typography, media transport, viewport dimensions and compact lyric behavior. Apply project installation and shell restart instructions during implementation.
 
 ## Verification
 
-- **Mechanical**: Add a regression in tests/music/tst_music.qml using its existing hub fixture: with global motion enabled, set hub.motionEnabled=false, change lyricIndex and assert the ListView highlightMoveDuration is 0 and currentIndex updates. Restore true and assert duration 180. Cover a backward seek as well. If the fixture lacks motionEnabled, add it with default false and set it explicitly for this test.
-- **Existing suites**, from /home/d-flint/Work/dynamic-island: `node test_island_model.mjs`; `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/layout`; `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/music -import tests/music/imports`; `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/agents -import tests/music/imports`. Run suites relevant to the changed area; record missing runners/imports honestly.
-- **Feel check**: Advance lyrics and seek backward with island reduced motion on, then with global reduced motion on: selected text updates immediately without scrolling. With both off, scrolling remains 180ms. Capture a short desktop recording and inspect frame by frame; Qt has no browser DevTools animation panel. Repeat interrupted actions and both reduced-motion settings independently. Do not alter production durations merely to slow a recording.
-- **Done when**: Target behavior is implemented, relevant mechanical checks pass, and the visual checks above are recorded or explicitly marked pending desktop access.
+- From the project directory, run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/music -import tests/music/imports MusicView::test_timed_lyric_scroll`. The selected case should pass with no generated screenshot. Use a disposable copy if running the entire Music suite, which regenerates fixtures.
+- With synced lyrics available, advance a line and seek backward in ordinary motion. Repeat with island reduced motion and global reduced motion independently. Toggle each setting while a line is moving. The text selection and viewport settle on the correct line, and ordinary playback retains the existing brief scroll.

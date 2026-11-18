@@ -1,6 +1,6 @@
 # 003 — Make keyboard pill reordering immediate
 
-- **Status**: TODO
+- **Status**: Superseded by [011 — Make keyboard navigation immediate](011-scope-keyboard-motion.md)
 - **Commit**: 583b3b0 (working tree clean when planned)
 - **Severity**: MEDIUM
 - **Category**: Purpose & frequency
