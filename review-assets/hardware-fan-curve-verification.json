@@ -1,0 +1,14 @@
+{
+  "pointPickKeepsCleanCurveAndRawDuty": true,
+  "clipboardPreservesExactValues": true,
+  "allEightPointSelections": true,
+  "dragUpdatesDraftAndClampsToNeighbor": true,
+  "selectedPointNumericFineTuning": true,
+  "pointerReachesCoincidentPoints": true,
+  "keyboardReachesAndEditsCoincidentPoints": true,
+  "saveLoadRoundTrip": true,
+  "pasteIntoSelectedFanDraft": true,
+  "invalidPastePreservesDraft": true,
+  "bothAppearances": true,
+  "hardwareUnchanged": true
+}

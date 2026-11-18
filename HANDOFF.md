@@ -1,3 +1,12 @@
+# Fan chart editor — 2026-11-18
+
+Installed and restarted the shell. The fan chart now supports drag, keyboard
+adjustment and one pair of exact-value fields for the selected point. Run
+`python tests/live_hardware_transfer.py` to exercise the chart and preset
+workflow. The reviewed island/notch captures and verification report are in
+`review-assets/hardware-fan-curve-*`. Installation backup is
+`backups/20261118-073339/`.
+
 # Agent activity ring — 2026-11-16
 
 Installed with shell restart; backup `backups/20261116-074142/`. The compact and

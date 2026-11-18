@@ -11,7 +11,13 @@ Breathe has a second color; animated effects have a speed selector. Controls
 retain the island's grayscale design; color is applied to the physical keyboard.
 
 **Fan curves:** select the profile to edit (Balanced, Performance or Quiet), then
-CPU, GPU or Middle fan. Edit the eight temperature/duty points, turn **Custom
+CPU, GPU or Middle fan. Select any of the eight dots on the graph. Drag it
+horizontally to adjust temperature and vertically to adjust fan duty. For an
+exact value, enter the temperature in °C or the duty in % below the graph.
+Tab and Shift+Tab move between points, including overlapping ones. Left and
+Right adjust the selected temperature by 1°C, and Up and Down adjust duty by
+one percentage point. Click again on overlapping dots to cycle through them.
+The selected point can meet its neighbors but cannot cross them. Turn **Custom
 curve enabled** on, then click **Apply curve**. Temperatures are Celsius and duty
 is a percentage, not a target RPM. Both temperatures and speeds must be
 non-decreasing. Editing a profile does not activate that power profile. Its

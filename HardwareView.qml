@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell.Io
@@ -16,6 +17,9 @@ Column {
   property string profile: ""
   property string fan: "CPU"
   property var points: []
+  property int selectedPoint: 0
+  readonly property var point: points[selectedPoint]
+  readonly property bool curveHasEdits: curveDirty || tempField.pending || dutyField.pending
   property bool curveEnabled: false
   property bool curveDirty: false
   property string effect: "Static"
@@ -31,6 +35,9 @@ Column {
     var curve = snapshot.profiles && snapshot.profiles[profile] ? snapshot.profiles[profile][fan] : null
     points = curve ? curve.points.map(function(p) { return {temp: p.temp, pwm: p.pwm} }) : []
     curveEnabled = curve ? curve.enabled : false
+    selectedPoint = 0
+    tempField.reset()
+    dutyField.reset()
     curveDirty = false
   }
   function loadState(value, action) {
@@ -62,11 +69,37 @@ Column {
     keyboardQueued = false
     send({action: "rgb", effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, speed: speed})
   }
-  function editPoint(index, key, value) {
-    var next = points.map(function(p) { return {temp: p.temp, pwm: p.pwm} })
-    next[index][key] = value; points = next; curveDirty = true
+  function pointBound(index, key, direction) {
+    var neighbor = points[index + direction]
+    if (neighbor) return neighbor[key]
+    if (key === "temp") return direction < 0 ? 20 : 100
+    return direction < 0 ? 0 : 255
+  }
+  function editPoint(index, temp, pwm) {
+    var previous = points[index]
+    if (!previous) return
+    temp = Math.max(pointBound(index, "temp", -1), Math.min(pointBound(index, "temp", 1), temp))
+    pwm = Math.max(pointBound(index, "pwm", -1), Math.min(pointBound(index, "pwm", 1), pwm))
+    if (previous.temp === temp && previous.pwm === pwm) return
+
+    var next = points.slice()
+    next[index] = {temp: temp, pwm: pwm}
+    points = next
+    curveDirty = true
+  }
+  function dutyPercent(pwm) { return Math.round(pwm * 100 / 255) }
+  function commitPointFields() {
+    tempField.commit()
+    dutyField.commit()
+  }
+  function selectPoint(index) {
+    if (selectedPoint === index) return
+    commitPointFields()
+    selectedPoint = index
   }
   function transferCurve(action) {
+    commitPointFields()
+    if (action === "curve" && !curveDirty) return
     send({action: action, profile: profile, fan: fan, points: points, enabled: curveEnabled})
   }
   function editChannel(second, index, value) {
@@ -88,7 +121,7 @@ Column {
     }
     collect(view)
     return {section: section, ready: ready, busy: busy, error: error, receipt: receipt,
-      profile: profile, fan: fan, curveDirty: curveDirty, points: points,
+      profile: profile, fan: fan, curveDirty: curveDirty, points: points, selectedPoint: selectedPoint,
       effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, snapshot: snapshot,
       origin: {x: origin.x, y: origin.y}, targets: targets}
   }
@@ -147,6 +180,15 @@ Column {
     property int minimum: 0
     property int maximum: 255
     property string label: ""
+    property bool commitOnFinish: false
+    readonly property bool pending: commitOnFinish && input.acceptableInput && Number(input.text) !== value
+    function commit() {
+      if (pending) edited(Number(input.text))
+      reset()
+    }
+    function reset() {
+      input.text = Qt.binding(function() { return String(field.value) })
+    }
     signal edited(int number)
     width: 64; height: 32; radius: 8; color: "#1c1c1c"
     border.width: input.activeFocus ? 1 : 0; border.color: view.hub.ink
@@ -160,9 +202,9 @@ Column {
       validator: IntValidator { bottom: field.minimum; top: field.maximum }
       activeFocusOnTab: true; selectByMouse: true; Accessible.name: field.label
       onActiveFocusChanged: if (activeFocus) view.hub.revealFocus(this)
-      onTextEdited: if (acceptableInput) field.edited(Number(text))
-      onEditingFinished: text = Qt.binding(function() { return String(field.value) })
-      Keys.onReturnPressed: { focus = false }
+      onTextEdited: if (!field.commitOnFinish && acceptableInput) field.edited(Number(text))
+      onEditingFinished: field.commit()
+      Keys.onReturnPressed: { field.commit(); focus = false }
     }
   }
   component Slider: Controls.Slider {
@@ -272,7 +314,7 @@ Column {
     Row { width: parent.width; spacing: 6
       Repeater { model: view.snapshot.profiles ? Object.keys(view.snapshot.profiles) : []
         delegate: IslandButton { required property string modelData; objectName: "hardware.profile." + modelData; hub: view.hub; width: (view.width - 12) / 3
-          text: view.hub.tr("hardwareProfile." + modelData); selected: view.profile === modelData; checkable: true; enabled: !view.busy && !view.curveDirty
+          text: view.hub.tr("hardwareProfile." + modelData); selected: view.profile === modelData; checkable: true; enabled: !view.busy && !view.curveHasEdits
           onClicked: { view.profile = modelData; view.loadCurve() }
         }
       }
@@ -280,7 +322,7 @@ Column {
     Row { width: parent.width; spacing: 6
       Repeater { model: view.currentFans
         delegate: IslandButton { required property string modelData; objectName: "hardware.fan." + modelData; hub: view.hub; width: (view.width - (view.currentFans.length - 1) * 6) / view.currentFans.length
-          text: view.hub.tr("hardwareFan." + modelData); selected: view.fan === modelData; checkable: true; enabled: !view.busy && !view.curveDirty
+          text: view.hub.tr("hardwareFan." + modelData); selected: view.fan === modelData; checkable: true; enabled: !view.busy && !view.curveHasEdits
           onClicked: { view.fan = modelData; view.loadCurve() }
         }
       }
@@ -296,57 +338,282 @@ Column {
         }
       }
     }
-    Canvas {
-      id: curveGraph; width: parent.width; height: 70
-      property var curve: view.points
-      onCurveChanged: requestPaint()
-      onWidthChanged: requestPaint()
-      onPaint: {
-        var ctx = getContext("2d"); ctx.reset()
-        ctx.strokeStyle = "#505050"; ctx.lineWidth = 1
-        ctx.beginPath(); ctx.moveTo(20, 4); ctx.lineTo(20, height - 15); ctx.lineTo(width - 5, height - 15); ctx.stroke()
-        ctx.strokeStyle = "#dedede"; ctx.lineWidth = 2; ctx.beginPath()
-        for (var i = 0; i < curve.length; i++) {
-          var x = 20 + (curve[i].temp - 20) / 80 * (width - 30)
-          var y = height - 15 - curve[i].pwm / 255 * (height - 22)
-          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
-        }
-        ctx.stroke(); ctx.fillStyle = "#dedede"
-        for (var j = 0; j < curve.length; j++) {
-          ctx.beginPath(); ctx.arc(20 + (curve[j].temp - 20) / 80 * (width - 30), height - 15 - curve[j].pwm / 255 * (height - 22), 3, 0, Math.PI * 2); ctx.fill()
-        }
-      }
-      Caption { x: 20; anchors.bottom: parent.bottom; text: "20°C"; font.pixelSize: 10; color: view.hub.mutedInk }
-      Caption { anchors.right: parent.right; anchors.bottom: parent.bottom; text: "100°C"; font.pixelSize: 10; color: view.hub.mutedInk }
-      Accessible.role: Accessible.StaticText; Accessible.name: view.hub.tr("hardwareGraph")
-    }
-    Row { width: parent.width; spacing: 8
-      Caption { width: 44; text: view.hub.tr("hardwarePoint"); color: view.hub.mutedInk }
-      Caption { width: (view.width - 60) / 2; text: view.hub.tr("hardwareTemp"); color: view.hub.mutedInk }
-      Caption { text: view.hub.tr("hardwareDuty"); color: view.hub.mutedInk }
-    }
-    Column { width: parent.width; spacing: 4; enabled: !view.busy
-      Repeater { model: view.points.length
-        delegate: Row { required property int index; width: view.width; spacing: 8
-          Caption { width: 44; text: String(index + 1); anchors.verticalCenter: parent.verticalCenter; color: view.hub.mutedInk }
-          Field { objectName: "hardware.temp." + index; width: (view.width - 60) / 2; height: 28; minimum: 20; maximum: 100; value: view.points[index].temp; label: view.hub.tr("hardwarePointTemp").arg(index + 1)
-            onEdited: function(number) { view.editPoint(index, "temp", number) }
-          }
-          Field { objectName: "hardware.duty." + index; width: (view.width - 60) / 2; height: 28; maximum: 100; value: Math.round(view.points[index].pwm / 255 * 100); label: view.hub.tr("hardwarePointDuty").arg(index + 1)
-            onEdited: function(number) { view.editPoint(index, "pwm", Math.round(number * 255 / 100)) }
+    Item {
+      id: curveGraph
+      objectName: "hardware.graph"
+      width: parent.width
+      height: 160
+      visible: view.points.length > 0
+      enabled: !view.busy
+      Accessible.role: Accessible.Grouping
+      Accessible.name: view.hub.tr("hardwareGraph")
+      readonly property int plotLeft: 39
+      readonly property int plotRight: width - 16
+      readonly property int plotTop: 14
+      readonly property int plotBottom: height - 24
+      readonly property real plotWidth: Math.max(1, plotRight - plotLeft)
+      readonly property real plotHeight: plotBottom - plotTop
+
+      function xFor(temp) { return plotLeft + (temp - 20) * plotWidth / 80 }
+      function yFor(pwm) { return plotBottom - pwm * plotHeight / 255 }
+      function nearestPoint(x, y) {
+        var nearest = -1
+        var limit = 14 * 14
+        for (var i = 0; i < view.points.length; i++) {
+          var point = view.points[i]
+          var dx = xFor(point.temp) - x
+          var dy = yFor(point.pwm) - y
+          var distance = dx * dx + dy * dy
+          if (distance < limit || (distance === limit && i === view.selectedPoint)) {
+            limit = distance
+            nearest = i
           }
         }
+        return nearest
+      }
+
+      function nextCoincidentPoint(index) {
+        var selected = view.points[index]
+        for (var offset = 1; offset < view.points.length; offset++) {
+          var candidate = (index + offset) % view.points.length
+          var point = view.points[candidate]
+          if (point.temp === selected.temp && point.pwm === selected.pwm) return candidate
+        }
+        return index
+      }
+
+      Canvas {
+        anchors.fill: parent
+        property var curve: view.points
+        onCurveChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.strokeStyle = "#505050"
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          for (var i = 0; i < 3; i++) {
+            var y = curveGraph.plotTop + i * curveGraph.plotHeight / 2
+            ctx.moveTo(curveGraph.plotLeft, y)
+            ctx.lineTo(curveGraph.plotRight, y)
+          }
+          for (var j = 0; j < 3; j++) {
+            var x = curveGraph.plotLeft + j * curveGraph.plotWidth / 2
+            ctx.moveTo(x, curveGraph.plotTop)
+            ctx.lineTo(x, curveGraph.plotBottom)
+          }
+          ctx.stroke()
+          ctx.strokeStyle = "#dedede"
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          for (var k = 0; k < curve.length; k++) {
+            var pointX = curveGraph.xFor(curve[k].temp)
+            var pointY = curveGraph.yFor(curve[k].pwm)
+            if (k) ctx.lineTo(pointX, pointY)
+            else ctx.moveTo(pointX, pointY)
+          }
+          ctx.stroke()
+        }
+      }
+      Repeater {
+        model: [100, 50, 0]
+        delegate: Caption {
+          required property int modelData
+          x: curveGraph.plotLeft - implicitWidth - 6
+          y: curveGraph.plotBottom - modelData * curveGraph.plotHeight / 100 - height / 2
+          text: modelData + "%"
+          font.pixelSize: 10
+          color: view.hub.mutedInk
+        }
+      }
+      Repeater {
+        model: [20, 60, 100]
+        delegate: Caption {
+          required property int modelData
+          x: Math.min(curveGraph.width - width, curveGraph.xFor(modelData) - width / 2)
+          y: curveGraph.plotBottom + 8
+          text: modelData + "°C"
+          font.pixelSize: 10
+          color: view.hub.mutedInk
+        }
+      }
+      Repeater {
+        id: handles
+        model: view.points.length
+        delegate: Item {
+          id: handle
+          required property int index
+          readonly property var point: view.points[index]
+          readonly property bool selected: index === view.selectedPoint
+          objectName: "hardware.point." + index
+          width: 28
+          height: 28
+          x: curveGraph.xFor(point.temp) - width / 2
+          y: curveGraph.yFor(point.pwm) - height / 2
+          z: selected ? 1 : 0
+          activeFocusOnTab: true
+          onActiveFocusChanged: if (activeFocus) {
+            view.selectPoint(index)
+            if (pointer.draggedPoint < 0) view.hub.revealFocus(this)
+          }
+          Accessible.role: Accessible.Button
+          Accessible.name: view.hub.tr("hardwarePointValue").arg(index + 1).arg(point.temp).arg(view.dutyPercent(point.pwm))
+          Accessible.checkable: true
+          Accessible.checked: selected
+          Accessible.onPressAction: forceActiveFocus()
+          Keys.onPressed: function(event) {
+            var temp = point.temp
+            var pwm = point.pwm
+            if (event.key === Qt.Key_Left) temp--
+            else if (event.key === Qt.Key_Right) temp++
+            else if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+              var percent = view.dutyPercent(pwm)
+              var adjusted = percent + (event.key === Qt.Key_Up ? 1 : -1)
+              if (adjusted >= 0 && adjusted <= 100) pwm = Math.round(adjusted * 255 / 100)
+            } else return
+            view.editPoint(index, temp, pwm)
+            event.accepted = true
+          }
+          Rectangle {
+            anchors.centerIn: parent
+            width: handle.selected ? 16 : 9
+            height: width
+            radius: width / 2
+            color: handle.selected || pointer.hoveredPoint === handle.index ? view.hub.ink : "#b7b7b7"
+            border.width: handle.selected ? 2 : 1
+            border.color: "#242424"
+          }
+          Rectangle {
+            anchors.centerIn: parent
+            visible: handle.activeFocus
+            width: 22
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.color: view.hub.ink
+          }
+        }
+      }
+      MouseArea {
+        id: pointer
+        anchors.fill: parent
+        z: 2
+        hoverEnabled: true
+        preventStealing: true
+        readonly property int hoveredPoint: containsMouse ? curveGraph.nearestPoint(mouseX, mouseY) : -1
+        cursorShape: pressed ? Qt.ClosedHandCursor : hoveredPoint >= 0 ? Qt.OpenHandCursor : Qt.ArrowCursor
+        property int draggedPoint: -1
+        property point start
+        property var original: null
+        property bool startedDrag: false
+        property bool cycleOnRelease: false
+
+        onPressed: function(mouse) {
+          var index = curveGraph.nearestPoint(mouse.x, mouse.y)
+          if (index < 0) {
+            mouse.accepted = false
+            return
+          }
+          view.commitPointFields()
+          draggedPoint = index
+          startedDrag = false
+          cycleOnRelease = index === view.selectedPoint
+          view.selectPoint(index)
+          handles.itemAt(index).forceActiveFocus(Qt.MouseFocusReason)
+          start = Qt.point(mouse.x, mouse.y)
+          original = view.points[index]
+        }
+        onPositionChanged: function(mouse) {
+          if (draggedPoint < 0) return
+          var dx = mouse.x - start.x
+          var dy = mouse.y - start.y
+          if (!startedDrag && dx * dx + dy * dy < 9) return
+          startedDrag = true
+          var temp = original.temp + Math.round(dx * 80 / curveGraph.plotWidth)
+          var pwm = original.pwm - Math.round(dy * 255 / curveGraph.plotHeight)
+          view.editPoint(draggedPoint, temp, pwm)
+        }
+        onReleased: {
+          if (draggedPoint >= 0 && !startedDrag && cycleOnRelease) {
+            var next = curveGraph.nextCoincidentPoint(draggedPoint)
+            if (next !== draggedPoint) {
+              view.selectPoint(next)
+              handles.itemAt(next).forceActiveFocus(Qt.MouseFocusReason)
+            }
+          }
+          draggedPoint = -1
+        }
+        onCanceled: draggedPoint = -1
       }
     }
-    Caption { width: parent.width; text: view.hub.tr(view.curveDirty ? "hardwareUnsaved" : "hardwareFanHelp"); wrapMode: Text.Wrap; color: view.hub.mutedInk }
+    Row {
+      id: pointInspector
+      width: parent.width
+      spacing: 8
+      readonly property real fieldWidth: Math.max(44, Math.min((width - 100) / 2,
+        Math.max(72, tempLabel.implicitWidth, dutyLabel.implicitWidth)))
+      visible: !!view.point
+      enabled: !view.busy
+      Caption {
+        width: Math.max(0, pointInspector.width - 2 * pointInspector.fieldWidth - 16)
+        anchors.verticalCenter: parent.verticalCenter
+        text: view.hub.tr("hardwareSelectedPoint").arg(view.selectedPoint + 1).arg(view.points.length)
+        font.bold: true
+        elide: Text.ElideRight
+      }
+      Column {
+        spacing: 4
+        Caption {
+          id: tempLabel
+          width: pointInspector.fieldWidth
+          text: view.hub.tr("hardwareTemp")
+          color: view.hub.mutedInk
+          elide: Text.ElideRight
+        }
+        Field {
+          id: tempField
+          objectName: "hardware.temp." + view.selectedPoint
+          width: pointInspector.fieldWidth
+          minimum: 20
+          maximum: 100
+          value: view.point ? view.point.temp : 20
+          label: view.hub.tr("hardwarePointTemp").arg(view.selectedPoint + 1)
+          commitOnFinish: true
+          onEdited: function(number) { if (view.point) view.editPoint(view.selectedPoint, number, view.point.pwm) }
+        }
+      }
+      Column {
+        spacing: 4
+        Caption {
+          id: dutyLabel
+          width: pointInspector.fieldWidth
+          text: view.hub.tr("hardwareDuty")
+          color: view.hub.mutedInk
+          elide: Text.ElideRight
+        }
+        Field {
+          id: dutyField
+          objectName: "hardware.duty." + view.selectedPoint
+          width: pointInspector.fieldWidth
+          maximum: 100
+          value: view.point ? view.dutyPercent(view.point.pwm) : 0
+          label: view.hub.tr("hardwarePointDuty").arg(view.selectedPoint + 1)
+          commitOnFinish: true
+          onEdited: function(number) { if (view.point) view.editPoint(view.selectedPoint, view.point.temp, Math.round(number * 255 / 100)) }
+        }
+      }
+    }
+    Caption { width: parent.width; text: view.hub.tr(view.curveHasEdits ? "hardwareUnsaved" : "hardwareFanHelp"); wrapMode: Text.Wrap; color: view.hub.mutedInk }
     IslandButton { objectName: "hardware.enableCurve"; hub: view.hub; width: parent.width; text: view.hub.tr(view.curveEnabled ? "hardwareCustomOn" : "hardwareCustomOff"); selected: view.curveEnabled; checkable: true; enabled: !view.busy
-      onClicked: { view.curveEnabled = !view.curveEnabled; view.curveDirty = true }
+      onClicked: { view.commitPointFields(); view.curveEnabled = !view.curveEnabled; view.curveDirty = true }
     }
     Row { width: parent.width; spacing: 8
-      IslandButton { objectName: "hardware.applyCurve"; hub: view.hub; width: (parent.width - 8) / 2; primary: true; text: view.hub.tr("hardwareApplyCurve"); enabled: !view.busy && view.curveDirty
-        onClicked: view.send({action: "curve", profile: view.profile, fan: view.fan, points: view.points, enabled: view.curveEnabled})
+      IslandButton { objectName: "hardware.applyCurve"; hub: view.hub; width: (parent.width - 8) / 2; primary: true; text: view.hub.tr("hardwareApplyCurve"); enabled: !view.busy && view.curveHasEdits
+        onClicked: view.transferCurve("curve")
       }
-      IslandButton { objectName: "hardware.discard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareDiscard"); enabled: !view.busy && view.curveDirty; onClicked: view.loadCurve() }
+      IslandButton { objectName: "hardware.discard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareDiscard"); enabled: !view.busy && view.curveHasEdits; onClicked: view.loadCurve() }
     }
     IslandButton { objectName: "hardware.bios"; hub: view.hub; width: parent.width; text: view.hub.tr("hardwareUseBios"); enabled: !view.busy && view.currentFans.length > 0
       onClicked: view.send({action: "firmware", profile: view.profile, fan: view.fan})

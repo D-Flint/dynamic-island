@@ -1,3 +1,18 @@
+## 2026-11-18 — Edit fan points on the chart
+
+In Hardware → Fan curves, drag a point or select it and enter its exact
+temperature and duty. Tab reaches all eight points, arrows fine-tune each
+coordinate, and repeated clicks cycle through coincident points. Changes stay
+in the selected fan/profile draft until Apply. The chart and its labels live
+in `HardwareView.qml` and `i18n/en.json`. See `HARDWARE.md` for controls.
+
+Installed with a shell restart and backup `backups/20261118-073339/`.
+QML lint, hardware and installer regressions, and the live chart and transfer
+checks passed. Island and notch captures and the 12-check report are in
+`review-assets/hardware-fan-curve-*`. The live hardware test applied a point
+change to an inactive CPU fan profile, verified exact ASUS readback, and
+confirmed restoration of the original fan and lighting settings.
+
 ## 2026-11-16 — Replace the pulsing agent robot with the activity ring
 
 `AgentIcon.qml` uses the same rotating ring as provider indicators for every

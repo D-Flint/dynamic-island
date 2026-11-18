@@ -103,6 +103,7 @@ def main():
             # Hold an unrelated fan draft while applying keyboard settings.
             click('hardware.fans')
             click('hardware.profile.' + profile)
+            click('hardware.point.0')
             temperature = previous['points'][0]['temp'] + 1
             field('hardware.temp.0', temperature)
             fan_draft = hw()['points']
@@ -188,6 +189,7 @@ def main():
             results['fanApplyPreservesLiveRgb'] = True
             results['fanDraftAndExactPersistence'] = True
             results['fanProfileAndKeyboardIsolation'] = True
+            click('hardware.point.0')
             field('hardware.temp.0', previous['points'][0]['temp'])
             click('hardware.applyCurve')
             wait_for(lambda: ready() and not hw()['curveDirty'] and hw()['receipt'], 'Fan restore failed')
