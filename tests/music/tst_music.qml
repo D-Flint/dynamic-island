@@ -42,10 +42,10 @@ TestCase {
     property bool hasMedia: test.hasPlayer
     property bool playing: true
     property bool motionEnabled: true
-    property bool hasMediaProgress: test.hasPlayer
+    property bool hasMediaProgress: mediaLength > 0 && mediaPosition >= 0
     property real mediaLength: 180
     property real reportedPosition: -1
-    property real mediaPosition: hub.player ? (reportedPosition >= 0 ? reportedPosition : hub.player.position) : -1
+    property real mediaPosition: hub.player && hub.player.positionSupported ? (reportedPosition >= 0 ? reportedPosition : hub.player.position) : -1
     property bool lyricsVisible: true
     property bool preferencesReady: true
     property int saves: 0
@@ -70,11 +70,13 @@ TestCase {
   function button(name) { return findChild(view, name) }
   function init() {
     hasPlayer = true
+    view.width = 418
     fakePlayer.uniqueId = "synthetic-track"
     fakePlayer.position = 30; fakePlayer.toggles = 0; fakePlayer.previousCalls = 0; fakePlayer.nextCalls = 0
     fakePlayer.shuffle = false; fakePlayer.shuffleSupported = true
     fakePlayer.loopState = MprisLoopState.None; fakePlayer.loopSupported = true
     fakePlayer.canSeek = true; fakePlayer.positionSupported = true; hub.lyricsVisible = true; hub.saves = 0
+    hub.mediaLength = 180
     hub.reportedPosition = -1
     hub.lyricIndex = 1; hub.playing = true; hub.motionEnabled = true; Style.reducedMotion = false
     hub.lyricStatus = "ready"; hub.lyricLine = "Current synthetic lyric"
@@ -94,10 +96,41 @@ TestCase {
     fakePlayer.shuffleSupported = false; fakePlayer.loopSupported = false; fakePlayer.canSeek = false
     compare(button("shuffle").visible, false); compare(button("repeat").visible, false)
     compare(button("seek").enabled, false)
+    compare(button("rewind10").enabled, false); compare(button("forward10").enabled, false)
     hasPlayer = false
     compare(button("playPause").enabled, false)
     compare(button("previous").enabled, false); compare(button("next").enabled, false)
+    compare(button("rewind10").enabled, false); compare(button("forward10").enabled, false)
     compare(fakePlayer.toggles, 0)
+  }
+  function test_ten_second_jumps() {
+    const rewind = button("rewind10")
+    const forward = button("forward10")
+    const slider = button("seek")
+    compare(rewind.Accessible.name, "rewind10")
+    compare(forward.Accessible.name, "forward10")
+
+    // Simulate the player's reported position lagging behind two quick jumps.
+    hub.reportedPosition = 30
+    mouseClick(forward); compare(fakePlayer.position, 40)
+    forward.forceActiveFocus()
+    keyClick(Qt.Key_Space); compare(fakePlayer.position, 50)
+    compare(slider.previewPosition, 50)
+    hub.reportedPosition = -1
+    compare(slider.previewPosition, -1)
+    rewind.Accessible.pressAction(); compare(fakePlayer.position, 40)
+
+    fakePlayer.position = 5
+    mouseClick(rewind); compare(fakePlayer.position, 0)
+    fakePlayer.position = 175
+    mouseClick(forward); compare(fakePlayer.position, 180)
+    compare(fakePlayer.nextCalls, 0)
+
+    fakePlayer.positionSupported = false
+    compare(rewind.enabled, false); compare(forward.enabled, false)
+    fakePlayer.positionSupported = true
+    hub.mediaLength = -1
+    compare(rewind.enabled, false); compare(forward.enabled, false)
   }
   function test_pointer_and_keyboard_seek() {
     var slider = button("seek")
@@ -318,8 +351,18 @@ TestCase {
   function test_layout() {
     // Leave 90 px for the shell's header, tabs and insets inside a 460 px panel.
     verify(view.implicitHeight + 90 <= 460, String(view.implicitHeight))
-    view.width = 270; wait(0)
-    verify(button("next").x + button("next").width <= view.width)
+    view.width = 270
+    verify(waitForPolish(button("playPause").parent))
+    const controls = ["shuffle", "previous", "rewind10", "playPause", "forward10", "next", "repeat"]
+    let right = 0
+    for (const name of controls) {
+      const control = button(name)
+      const left = control.mapToItem(view, 0, 0).x
+      verify(control.visible && control.width > 0, name)
+      verify(left >= right - 0.5, name)
+      right = left + control.width
+    }
+    verify(right <= view.width + 0.5)
     view.width = 418
   }
   function test_render_fixture() {

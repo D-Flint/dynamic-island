@@ -73,6 +73,11 @@ class Player(dbus.service.Object):
     @dbus.service.method("org.mpris.MediaPlayer2.Player", in_signature="x", out_signature="")
     def Seek(self, offset): self.record("Seek:" + str(offset))
 
+    @dbus.service.method("org.mpris.MediaPlayer2.Player", in_signature="ox", out_signature="")
+    def SetPosition(self, track, position):
+        # Leave the reported position unchanged to simulate a pending seek.
+        self.record(f"SetPosition:{track}:{position}")
+
 
 player = Player()
 GLib.MainLoop().run()

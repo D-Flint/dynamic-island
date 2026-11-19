@@ -1,5 +1,22 @@
 # Dynamic Island changelog
 
+## 2026-11-19 — Add 10-second playback jumps
+
+[MusicView.qml](../src/music/MusicView.qml) adds rewind and forward beside
+play/pause. Each jump moves up to 10 seconds within the current track and uses
+the seek preview while waiting for the player. Both controls require seek
+support and timed progress. Their accessible names are in [en.json](../src/i18n/en.json).
+
+Passed 35 [Qt Music checks](../tests/music/tst_music.qml), the Music model
+suite, and the [private MPRIS transport test](../tests/mpris_runtime/run.py).
+Qt covers narrow layouts, the start and end of a track, rapid jumps, and
+pointer, keyboard, and accessible activation. The private player received
+both positions with the current track ID.
+
+Installed with `python install.py --restart-shell` and backup
+`backups/20261119-233642/`. Verified the controls visually on eDP-2 and closed
+the preview. Playback commands were exercised on the private player.
+
 ## 2026-11-19 — Put the active synced lyric first
 
 [MusicView.qml](../src/music/MusicView.qml) anchors the active lyric at the

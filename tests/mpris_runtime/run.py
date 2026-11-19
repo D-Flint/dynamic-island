@@ -33,12 +33,15 @@ def inner(directory):
             raise AssertionError(result.stdout)
         deadline = time.monotonic() + 3
         path = Path(env["ISLAND_MPRIS_LOG"])
+        # Absolute jumps include the track ID and precede the existing transport checks.
+        expected = ["SetPosition:/test/track:20000000", "SetPosition:/test/track:30000000",
+                    "Play", "Pause", "Next", "Previous", "Seek:5000000", "Shuffle:1", "LoopStatus:Playlist"]
         while time.monotonic() < deadline:
             lines = path.read_text().splitlines() if path.exists() else []
-            if len(lines) >= 7:
+            if len(lines) >= len(expected):
                 break
             time.sleep(.05)
-        assert lines == ["Play", "Pause", "Next", "Previous", "Seek:5000000", "Shuffle:1", "LoopStatus:Playlist"], lines
+        assert lines == expected, lines
         print("PASS: Music view handlers send transport, seek, shuffle and repeat to an isolated MPRIS player")
     finally:
         service.terminate()

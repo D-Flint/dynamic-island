@@ -44,7 +44,14 @@ ShellRoot {
       if (!Mpris.players.values.length) return
       let player = Mpris.players.values[0]
       if (player.trackTitle !== "Synthetic Track" || !player.canSeek || !player.canGoNext || !player.canGoPrevious) return
-      if (step === 0) { root.findItem(musicView, "playPause").clicked(); step = 1; return }
+      if (step === 0) {
+        // Issue both jumps while paused so the private player's position starts at exactly 30 seconds.
+        root.findItem(musicView, "rewind10").activate()
+        root.findItem(musicView, "forward10").activate()
+        root.findItem(musicView, "playPause").clicked()
+        step = 1
+        return
+      }
       if (!player.isPlaying) return
       root.findItem(musicView, "playPause").clicked()
       root.findItem(musicView, "next").clicked()

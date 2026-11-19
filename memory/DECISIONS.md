@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-19 — Keep 10-second jumps within the current track
+
+[MusicView.qml](../src/music/MusicView.qml) clamps jump targets to the track
+duration and uses the same absolute-position request as the scrubber. This
+avoids the relative seek behavior that advances to the next track when a jump
+would pass the end. Quick presses add to the pending position until the player
+confirms it or the preview times out. See the [MPRIS player specification](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html).
+
 ## 2026-11-19 — Keep the keyboard color picker inside the Hardware panel
 
 [KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) places the

@@ -35,6 +35,8 @@
   "media": "Media",
   "previous": "Previous track",
   "next": "Next track",
+  "rewind10": "Rewind 10 seconds",
+  "forward10": "Forward 10 seconds",
   "play": "Play",
   "pause": "Pause",
   "lyricsLoading": "Finding synced lyrics\u2026",

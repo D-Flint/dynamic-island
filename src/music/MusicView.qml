@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell.Services.Mpris
 import qs.Commons
 import "MusicModel.js" as Music
@@ -13,6 +14,11 @@ Column {
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
     font.pixelSize: 12; color: view.hub.ink
+  }
+  component TransportButton: IslandButton {
+    hub: view.hub
+    // Let the transport row fit narrower panels while keeping the same order.
+    Layout.fillWidth: true
   }
   Row {
     width: parent.width; spacing: 18
@@ -62,6 +68,18 @@ Column {
       function clearPreview() {
         seekConfirmation.stop()
         previewPosition = -1
+      }
+      function commitSeek(targetPosition) {
+        previewPosition = targetPosition
+        seekConfirmation.restart()
+        view.hub.player.position = targetPosition
+      }
+      function seekBy(seconds) {
+        // Continue from a pending jump so quick presses accumulate before the player replies.
+        const start = seekConfirmation.running ? previewPosition : view.hub.player.position
+        const length = view.hub.mediaLength
+        const target = Music.seekPosition((start + seconds) / length, length)
+        if (target !== null && target !== start) commitSeek(target)
       }
       function settleProgress() {
         progressMotion.stop()
@@ -205,8 +223,7 @@ Column {
           if (seek.previewPosition < 0 || !seek.enabled || !seek.visible) return
           seek.previewAt(mouse.x)
           if (seek.previewPosition < 0) return
-          seekConfirmation.start()
-          view.hub.player.position = seek.previewPosition
+          seek.commitSeek(seek.previewPosition)
         }
         onCanceled: seek.clearPreview()
       }
@@ -217,13 +234,28 @@ Column {
       Caption { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: view.hub.hasMediaProgress ? view.hub.formatTime(view.hub.mediaLength) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
     }
   }
-  Row {
-    anchors.horizontalCenter: parent.horizontalCenter; spacing: 10
-    IslandButton { objectName: "shuffle"; checkable: true; hub: view.hub; text: "󰒟"; accessibleName: hub.tr("shuffle"); visible: !!hub.player && hub.player.shuffleSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.shuffle; accent: view.accent; onClicked: hub.player.shuffle = !hub.player.shuffle }
-    IslandButton { objectName: "previous"; hub: view.hub; text: "󰒮"; accessibleName: hub.tr("previous"); enabled: !!hub.player && hub.player.canGoPrevious; onClicked: hub.player.previous() }
-    IslandButton { objectName: "playPause"; hub: view.hub; width: 58; height: 40; text: hub.playing ? "󰏤" : "󰐊"; accessibleName: hub.tr(hub.playing ? "pause" : "play"); primary: true; accent: view.accent; enabled: !!hub.player && hub.player.canTogglePlaying; onClicked: hub.player.togglePlaying() }
-    IslandButton { objectName: "next"; hub: view.hub; text: "󰒭"; accessibleName: hub.tr("next"); enabled: !!hub.player && hub.player.canGoNext; onClicked: hub.player.next() }
-    IslandButton { objectName: "repeat"; checkable: true; hub: view.hub; text: hub.player && hub.player.loopState === MprisLoopState.Track ? "󰑘" : "󰑖"; accessibleName: hub.tr(!hub.player || hub.player.loopState === MprisLoopState.None ? "repeatOff" : hub.player.loopState === MprisLoopState.Playlist ? "repeatPlaylist" : "repeatTrack"); visible: !!hub.player && hub.player.loopSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.loopState !== MprisLoopState.None; accent: view.accent; onClicked: hub.player.loopState = hub.player.loopState === MprisLoopState.None ? MprisLoopState.Playlist : hub.player.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None }
+  RowLayout {
+    anchors.horizontalCenter: parent.horizontalCenter
+    width: Math.min(view.width, implicitWidth); spacing: 8
+    TransportButton { objectName: "shuffle"; checkable: true; text: "󰒟"; accessibleName: hub.tr("shuffle"); visible: !!hub.player && hub.player.shuffleSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.shuffle; accent: view.accent; onClicked: hub.player.shuffle = !hub.player.shuffle }
+    TransportButton { objectName: "previous"; text: "󰒮"; accessibleName: hub.tr("previous"); enabled: !!hub.player && hub.player.canGoPrevious; onClicked: hub.player.previous() }
+    TransportButton {
+      objectName: "rewind10"
+      Layout.minimumWidth: 32
+      text: "󰴪"; textSize: 18; accessibleName: hub.tr("rewind10")
+      enabled: seek.enabled
+      onClicked: seek.seekBy(-10)
+    }
+    TransportButton { objectName: "playPause"; Layout.preferredWidth: 58; Layout.preferredHeight: 40; text: hub.playing ? "󰏤" : "󰐊"; accessibleName: hub.tr(hub.playing ? "pause" : "play"); primary: true; accent: view.accent; enabled: !!hub.player && hub.player.canTogglePlaying; onClicked: hub.player.togglePlaying() }
+    TransportButton {
+      objectName: "forward10"
+      Layout.minimumWidth: 32
+      text: "󰵱"; textSize: 18; accessibleName: hub.tr("forward10")
+      enabled: seek.enabled
+      onClicked: seek.seekBy(10)
+    }
+    TransportButton { objectName: "next"; text: "󰒭"; accessibleName: hub.tr("next"); enabled: !!hub.player && hub.player.canGoNext; onClicked: hub.player.next() }
+    TransportButton { objectName: "repeat"; checkable: true; text: hub.player && hub.player.loopState === MprisLoopState.Track ? "󰑘" : "󰑖"; accessibleName: hub.tr(!hub.player || hub.player.loopState === MprisLoopState.None ? "repeatOff" : hub.player.loopState === MprisLoopState.Playlist ? "repeatPlaylist" : "repeatTrack"); visible: !!hub.player && hub.player.loopSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.loopState !== MprisLoopState.None; accent: view.accent; onClicked: hub.player.loopState = hub.player.loopState === MprisLoopState.None ? MprisLoopState.Playlist : hub.player.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None }
   }
   Row {
     width: parent.width
