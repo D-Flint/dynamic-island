@@ -113,15 +113,29 @@ def main(color_only=False):
                     send(f'm {monitor["x"] + round(button["x"] - 140)} {monitor["y"] + round(button["y"])}')
                     capture(name)
 
+                def set_picker_open(opened):
+                    def is_open():
+                        return 'hardware.picker.0.plane' in hw()['targets']
+
+                    if is_open() != opened:
+                        click('hardware.pickColor.0')
+                    wait_for(lambda: is_open() == opened, 'Color picker did not reach the requested state')
+
                 # Swatches are available from the RGB tab with the picker closed.
-                assert 'hardware.picker.0.plane' not in hw()['targets']
+                set_picker_open(False)
                 click('hardware.picker.0.preset.purple')
                 preset = [128, 0, 255]
                 wait_for(lambda: ready() and Hardware.status()['rgb'] == preset, 'Preset color did not reach ASUS')
                 assert hw()['rgb'] == preset
                 results['presetRgb'] = preset
+                # Enter the code through real keyboard input and verify all three RGB bytes.
+                field('hardware.picker.0.hex', '#bb00ff')
+                entered_rgb = [187, 0, 255]
+                wait_for(lambda: ready() and Hardware.status()['rgb'] == entered_rgb, 'HEX color did not reach ASUS')
+                assert hw()['rgb'] == entered_rgb
+                results['enteredHexRgb'] = entered_rgb
                 capture_color('hardware-color-controls-live.png')
-                click('hardware.pickColor.0')
+                set_picker_open(True)
                 click('hardware.picker.0.hue')
                 click('hardware.picker.0.plane', .75, .25)
                 chosen = hw()['rgb']
@@ -138,8 +152,7 @@ def main(color_only=False):
                 assert all(applied[key] == before[key] for key in ('rgb2', 'effect', 'brightness', 'speed', 'profiles', 'activeProfile'))
                 results['resetAppliedAndPreservedOtherSettings'] = True
                 results['resetRgb'] = applied['rgb']
-                click('hardware.pickColor.0')
-                assert 'hardware.picker.0.plane' not in hw()['targets']
+                set_picker_open(False)
                 return
             # Hold an unrelated fan draft while applying keyboard settings.
             click('hardware.fans')

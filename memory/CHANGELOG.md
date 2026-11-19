@@ -1,5 +1,23 @@
 # Dynamic Island changelog
 
+## 2026-11-19 — Add live HEX display and input to Keyboard RGB
+
+[KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) shows each
+active color as uppercase `#RRGGBB` beside the presets. Enter or leave the field
+to apply a complete six-digit value through the existing RGB update queue.
+Either case and an optional leading `#` are accepted. Incomplete, invalid,
+and canceled edits restore the current value.
+
+Installed with `python install.py` and `omarchy restart shell`. Backup
+`backups/20261119-232049/`. Passed 68 Python tests, 12 Node suites and 95 Qt Quick
+checks. The [Qt color suite](../tests/hardware/tst_keyboard_color.qml) covers both
+Breathe colors and HEX updates from presets, picker, numeric fields, and reset.
+The [desktop check](../tests/live_hardware.py) verified that editing HEX applied
+RGB `187, 0, 255` through ASUS on eDP-2, also checked the preset, picker and reset,
+and restored the original settings. See the [HEX field](../review-assets/hardware-color-controls-live.png),
+[picker synchronization](../review-assets/hardware-color-picker-live.png), and
+[desktop results](../review-assets/hardware-color-verification.json).
+
 ## 2026-11-19 — Add keyboard RGB preset swatches
 
 [KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) exposes ten

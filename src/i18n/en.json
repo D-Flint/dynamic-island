@@ -227,6 +227,8 @@
   "hardwarePickColor": "Pick color",
   "hardwarePickColorName": "Open picker for %1",
   "hardwareColorPresets": "Presets",
+  "hardwareHex": "HEX",
+  "hardwareHexFormat": "Enter six hexadecimal digits, with or without a leading number sign.",
   "hardwarePreset.red": "Red",
   "hardwarePreset.orange": "Orange",
   "hardwarePreset.yellow": "Yellow",

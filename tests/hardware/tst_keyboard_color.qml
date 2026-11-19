@@ -61,6 +61,41 @@ TestCase {
     hardwareState = Object.assign({}, hardwareState, payload)
     reply()
   }
+  function enterHex(field, value, finish) {
+    field.forceActiveFocus()
+    keyClick(Qt.Key_A, Qt.ControlModifier)
+    for (const character of value) keyClick(character)
+    keyClick(finish)
+  }
+  function test_hex_reads_and_sets_both_colors() {
+    var primary = target("picker.0.hex.input")
+    var secondary = target("picker.1.hex.input")
+    compare(primary.text, "#FF00FF")
+    compare(secondary.text, "#1D54B6")
+
+    enterHex(primary, "#1a2b3c", Qt.Key_Return)
+    var first = readWrite()
+    compare(first.rgb, [26, 43, 60])
+    compare(first.rgb2, [29, 84, 182])
+    compare(primary.text, "#1A2B3C")
+    apply(first)
+
+    enterHex(secondary, "00ff80", Qt.Key_Tab)
+    var second = readWrite()
+    compare(second.rgb, [26, 43, 60])
+    compare(second.rgb2, [0, 255, 128])
+    compare(secondary.text, "#00FF80")
+    apply(second)
+
+    // Invalid or canceled input keeps the active color and schedules no write.
+    enterHex(primary, "#11223344", Qt.Key_Return)
+    compare(primary.text, "#1A2B3C")
+    enterHex(primary, "#12345", Qt.Key_Tab)
+    compare(primary.text, "#1A2B3C")
+    enterHex(primary, "#ABCDEF", Qt.Key_Escape)
+    compare(primary.text, "#1A2B3C")
+    verify(!view.busy)
+  }
   function test_presets_are_available_without_opening_the_picker() {
     var magenta = target("picker.0.preset.magenta")
     var purple = target("picker.0.preset.purple")
@@ -69,6 +104,7 @@ TestCase {
     verify(waitForRendering(purple))
     mouseClick(purple)
     compare(view.rgb, [128, 0, 255])
+    compare(target("picker.0.hex.input").text, "#8000FF")
     verify(purple.selected)
     verify(!magenta.selected)
     verify(!target("picker.0.plane").visible)
@@ -98,6 +134,7 @@ TestCase {
     compare(hue.value, 180)
     mousePress(plane, plane.width / 2, plane.height / 2)
     compare(view.rgb, [64, 128, 128])
+    compare(target("picker.0.hex.input").text, "#408080")
     // Exercise a newer pointer edit while the first RGB request is in flight.
     var first = readWrite()
     compare(first.rgb, [64, 128, 128])
@@ -120,6 +157,7 @@ TestCase {
     apply(restored)
     compare(target("color.0.0.input").text, "255")
     compare(target("color.0.1.input").text, "0")
+    compare(target("picker.0.hex.input").text, "#FF0000")
     verify(!reset.enabled)
   }
   function test_keyboard_picker_and_secondary_reset() {
@@ -158,6 +196,7 @@ TestCase {
     keyClick(Qt.Key_0)
     keyClick(Qt.Key_Tab)
     compare(picker.selectedColor.toString(), "#ff0000")
+    compare(target("picker.0.hex.input").text, "#FF0000")
     compare(picker.hue, 0)
     apply(readWrite())
 

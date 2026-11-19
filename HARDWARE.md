@@ -5,9 +5,12 @@ independent; no temperature-to-color automation is installed.
 
 **Keyboard RGB:** choose a swatch in **Presets** for a quick color, or select
 **Pick color** to open the inline picker. Choose a hue on the spectrum, then
-adjust saturation and brightness in the color area. Tab to these controls and use the arrow keys to
-adjust them. Escape inside the picker closes it and returns focus to **Pick
-color**. Use the RGB sliders or number fields for exact values (0–255).
+adjust saturation and brightness in the color area. Tab to these controls and
+use the arrow keys to adjust them. Escape inside the picker closes it and
+returns focus to **Pick color**. The **HEX** field beside **Presets** shows the
+current color. Type or paste six hexadecimal digits with an optional leading
+`#`, then press Enter or leave the field to apply. Escape cancels the edit.
+The RGB sliders and number fields also let you enter exact values (0–255).
 **Reset color** restores the island's default for that color (red for the first,
 black for the second) and preserves the effect, speed, and keyboard brightness.
 Breathe lets you pick or reset each color separately. Lighting updates
