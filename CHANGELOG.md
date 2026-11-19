@@ -1,3 +1,17 @@
+## 2026-11-19 — Animate the Music seek bar
+
+Hovering over the Music seek bar thickens the grayscale track and reveals a
+thumb. `MusicView.qml` interpolates normal playback updates over 50 ms and
+settles on pause, track changes, and larger position jumps. Both reduced-motion
+settings make the visual updates immediate.
+
+Installed with an Omarchy shell restart and backup `backups/20261119-215536/`.
+The 30 Qt music checks, Music model tests, isolated MPRIS transport check, and
+six Python lyrics and installer checks passed. Live pointer checks on HDMI-A-1
+confirmed the track grew from 5px to 7px and the thumb appeared and disappeared.
+See `review-assets/music-seek-hover-live.png`. Playback interpolation was tested
+with simulated position updates because the desktop player was paused.
+
 ## 2026-11-19 — Fix the expanded island width at 440px
 
 The shared hub in `Osd.qml` settles at 440 logical pixels in Island and Notch

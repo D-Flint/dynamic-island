@@ -13,6 +13,7 @@ TestCase {
 
   QtObject {
     id: fakePlayer
+    property string uniqueId: "synthetic-track"
     property string trackTitle: "A deliberately long synthetic track title for testing truncation and wrapping"
     property string trackArtist: "Synthetic artist"
     property string trackArtUrl: ""
@@ -68,12 +69,14 @@ TestCase {
   function button(name) { return findChild(view, name) }
   function init() {
     hasPlayer = true
+    fakePlayer.uniqueId = "synthetic-track"
     fakePlayer.position = 30; fakePlayer.toggles = 0; fakePlayer.previousCalls = 0; fakePlayer.nextCalls = 0
     fakePlayer.shuffle = false; fakePlayer.shuffleSupported = true
     fakePlayer.loopState = MprisLoopState.None; fakePlayer.loopSupported = true
     fakePlayer.canSeek = true; fakePlayer.positionSupported = true; hub.lyricsVisible = true; hub.saves = 0
-    hub.lyricIndex = 1; hub.motionEnabled = true; Style.reducedMotion = false
+    hub.lyricIndex = 1; hub.playing = true; hub.motionEnabled = true; Style.reducedMotion = false
     hub.lyricStatus = "ready"; hub.lyricLine = "Current synthetic lyric"
+    mouseMove(scene, 4, 4)
     wait(0)
   }
   function test_transport_and_modes() {
@@ -101,6 +104,56 @@ TestCase {
     slider.forceActiveFocus()
     keyClick(Qt.Key_Right); compare(fakePlayer.position, 95)
     keyClick(Qt.Key_Left); compare(fakePlayer.position, 90)
+  }
+  function test_seek_hover() {
+    var slider = button("seek")
+    var trackScale = button("seekTrack").transform[0]
+    var thumb = button("seekThumb")
+    compare(thumb.opacity, 0)
+    mouseMove(slider, slider.width / 2, slider.height / 2)
+    compare(thumb.opacity, 0)
+    tryCompare(thumb, "opacity", 1)
+    compare(trackScale.yScale, 1.4)
+    compare(fakePlayer.position, 30)
+    mouseMove(scene, 4, 4)
+    tryCompare(thumb, "opacity", 0)
+    compare(trackScale.yScale, 1)
+
+    hub.motionEnabled = false
+    mouseMove(slider, slider.width / 2, slider.height / 2)
+    compare(thumb.opacity, 1)
+    fakePlayer.canSeek = false
+    compare(thumb.opacity, 0)
+    compare(trackScale.yScale, 1)
+  }
+  function test_playback_progress() {
+    var slider = button("seek")
+    compare(slider.shownFraction, 30 / 180)
+    fakePlayer.position = 30.05
+    compare(slider.shownFraction, 30 / 180)
+    tryCompare(slider, "shownFraction", 30.05 / 180)
+
+    fakePlayer.position = 30.1
+    fakePlayer.uniqueId = "next-track"
+    compare(slider.shownFraction, 30.1 / 180)
+    fakePlayer.position = 95
+    compare(slider.shownFraction, 95 / 180)
+    fakePlayer.position = 3
+    compare(slider.shownFraction, 3 / 180)
+
+    fakePlayer.position = 3.05
+    hub.playing = false
+    compare(slider.shownFraction, 3.05 / 180)
+    fakePlayer.position = 3.1
+    compare(slider.shownFraction, 3.1 / 180)
+    hub.playing = true
+    fakePlayer.position = 3.15
+    hub.motionEnabled = false
+    compare(slider.shownFraction, 3.15 / 180)
+    hub.motionEnabled = true
+    fakePlayer.position = 3.2
+    Style.reducedMotion = true
+    compare(slider.shownFraction, 3.2 / 180)
   }
   function test_lyrics_visibility_and_unavailable() {
     mouseClick(button("lyricsToggle")); compare(hub.lyricsVisible, false); compare(hub.saves, 1)

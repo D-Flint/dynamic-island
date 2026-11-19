@@ -1,3 +1,11 @@
+# Music seek bar — 2026-11-19
+
+The hover and playback progress animations are installed. Run the MusicView
+hover and playback progress checks in `tests/music/tst_music.qml` with
+`qmltestrunner -input tests/music -import tests/music/imports`. On the desktop,
+hover a seekable track's progress bar to see the thicker track and thumb.
+`review-assets/music-seek-hover-live.png` shows the resting and hovered states.
+
 # Expanded island width — 2026-11-19
 
 The shared expanded hub targets 440 logical pixels. Live checks covered all

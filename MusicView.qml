@@ -36,19 +36,82 @@ Column {
   Column {
     width: parent.width; spacing: 0
     Item {
+      id: seek
       objectName: "seek"
       width: parent.width; height: 24
       activeFocusOnTab: enabled; enabled: view.hub.hasMediaProgress && !!view.hub.player && view.hub.player.canSeek
+      readonly property bool motionEnabled: view.hub.motionEnabled && Style.duration(1) > 0
+      readonly property bool smoothPlayback: visible && motionEnabled && view.hub.playing && view.hub.hasMediaProgress
+      readonly property real position: view.hub.mediaPosition
+      readonly property real fraction: view.hub.hasMediaProgress ? Math.max(0, Math.min(1, position / view.hub.mediaLength)) : 0
+      readonly property string trackId: view.hub.player ? (view.hub.player.uniqueId || "") : ""
+      property real previousPosition: position
+      property real shownFraction: 0
+
+      function settleProgress() {
+        progressMotion.stop()
+        shownFraction = fraction
+      }
+      onFractionChanged: {
+        const advance = position - previousPosition
+        previousPosition = position
+        // Blend ordinary playback samples and settle seeks or timeline changes immediately.
+        if (!smoothPlayback || advance <= 0 || advance > 0.25) {
+          settleProgress()
+          return
+        }
+        progressMotion.stop()
+        progressMotion.to = fraction
+        progressMotion.start()
+      }
+      onTrackIdChanged: settleProgress()
+      onSmoothPlaybackChanged: if (!smoothPlayback) settleProgress()
+      Component.onCompleted: settleProgress()
+      Connections {
+        target: view.hub
+        function onPlayerChanged() { seek.settleProgress() }
+        function onMediaLengthChanged() { seek.settleProgress() }
+      }
+      NumberAnimation {
+        id: progressMotion
+        target: seek; property: "shownFraction"
+        duration: Style.duration(50)
+        easing.type: Easing.Linear
+      }
+
       Accessible.role: Accessible.Slider; Accessible.name: view.hub.tr("seek")
       Accessible.description: view.hub.hasMediaProgress ? view.hub.tr("playbackPosition").arg(view.hub.formatTime(view.hub.mediaPosition)).arg(view.hub.formatTime(view.hub.mediaLength)) : view.hub.tr("positionUnavailable")
       Accessible.onIncreaseAction: if (enabled) view.hub.player.seek(5)
       Accessible.onDecreaseAction: if (enabled) view.hub.player.seek(-5)
       Keys.onLeftPressed: view.hub.player.seek(-5)
       Keys.onRightPressed: view.hub.player.seek(5)
-      Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2d2d2d"
-        Rectangle { width: parent.width * (view.hub.hasMediaProgress ? Math.max(0, Math.min(1, view.hub.mediaPosition / view.hub.mediaLength)) : 0); height: parent.height; radius: 3; color: view.accent }
+      Rectangle {
+        id: track
+        objectName: "seekTrack"
+        anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2d2d2d"
+        transform: Scale {
+          origin.y: track.height / 2
+          yScale: seekHover.hovered && seek.enabled ? 1.4 : 1
+          Behavior on yScale { NumberAnimation { duration: seek.motionEnabled ? Style.duration(140) : 0; easing.type: Easing.OutCubic } }
+        }
+        Rectangle { width: parent.width * seek.shownFraction; height: parent.height; radius: 3; color: view.accent }
+      }
+      Rectangle {
+        objectName: "seekThumb"
+        width: 12; height: width; radius: width / 2
+        anchors.verticalCenter: parent.verticalCenter
+        x: Math.max(0, Math.min(seek.width - width, seek.width * seek.shownFraction - width / 2))
+        color: view.hub.ink
+        opacity: seekHover.hovered && seek.enabled ? 1 : 0
+        scale: 0.95 + 0.05 * opacity
+        Behavior on opacity { NumberAnimation { duration: seek.motionEnabled ? Style.duration(140) : 0; easing.type: Easing.OutCubic } }
       }
       Rectangle { anchors.fill: parent; radius: 5; color: "transparent"; border.width: parent.activeFocus ? 1 : 0; border.color: view.accent }
+      HoverHandler {
+        id: seekHover
+        enabled: seek.enabled
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+      }
       MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: function(mouse) {
         var position = Music.seekPosition(mouse.x / width, view.hub.mediaLength)
         if (position !== null) view.hub.player.position = position
