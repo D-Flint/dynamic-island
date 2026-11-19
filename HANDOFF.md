@@ -1,3 +1,9 @@
+# Expanded Music lyrics — 2026-11-19
+
+The installed expanded Music view renders the active synced lyric at 16 px
+and neighboring lines at 12 px. Three lines fit in the existing lyrics area.
+The Qt music suite and a live playback visual check passed.
+
 # Music seek wave — 2026-11-19
 
 The expanded Music seek wave is installed. Play a track and open Music to see

@@ -1,3 +1,11 @@
+## 2026-11-19 — Enlarge the expanded Music lyrics
+
+`MusicView.qml` uses 16 px for the active synced lyric and 12 px for its
+neighbors. The three rows retain their 24 px height. All 33 Qt music checks
+passed, and the lyric text fit at both 418 px and 270 px player widths.
+Installed with an Omarchy shell restart and backup `backups/20261119-223142/`.
+The installed lyrics were visually checked during live playback on HDMI-A-1.
+
 ## 2026-11-19 — Add a playback wave to the Music seek bar
 
 The played portion of the expanded Music seek bar in `MusicView.qml` now

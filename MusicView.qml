@@ -251,7 +251,7 @@ Column {
         width: lyrics.width; height: 24
         text: modelData[1] || view.hub.tr("lyricsIntro")
         color: index === lyrics.currentIndex ? view.hub.ink : view.hub.mutedInk
-        font.pixelSize: index === lyrics.currentIndex ? 14 : 11
+        font.pixelSize: index === lyrics.currentIndex ? 16 : 12
         font.bold: index === lyrics.currentIndex
         verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
       }
