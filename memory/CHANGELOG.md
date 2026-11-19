@@ -1,5 +1,19 @@
 # Dynamic Island changelog
 
+## 2026-11-19 — Put the active synced lyric first
+
+[MusicView.qml](../src/music/MusicView.qml) anchors the active lyric at the
+top of the expanded Music preview, followed by up to two upcoming lines.
+Long active lyrics still wrap, and the preview keeps its height for short
+lyrics near the end of a track.
+
+Passed 34 Qt music checks, the Node Music model suite, and five Python lyrics
+tests. The [Qt lyric checks](../tests/music/tst_music.qml) cover viewport order,
+wrapping at both widths, seeking, reduced motion, and the final lyric. Installed
+with `python install.py --restart-shell` and backup `backups/20261119-232758/`.
+The installed QML matched source. A live capture on eDP-2 showed the active
+lyric above the next two lines, and the preview was closed after the check.
+
 ## 2026-11-19 — Add live HEX display and input to Keyboard RGB
 
 [KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) shows each

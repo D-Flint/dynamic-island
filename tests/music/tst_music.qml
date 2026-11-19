@@ -50,7 +50,7 @@ TestCase {
     property bool preferencesReady: true
     property int saves: 0
     property int lyricIndex: 1
-    property var lyricLines: [[1, "Before this synthetic lyric"], [2, "Current synthetic lyric"], [3, "Next synthetic lyric"]]
+    property var lyricLines: [[1, "Before this synthetic lyric"], [2, "Current synthetic lyric"], [3, "Next synthetic lyric"], [4, "Second upcoming lyric"]]
     property string lyricLine: "Current synthetic lyric"
     property string lyricStatus: "ready"
     property color accent: "#6EE7B7"
@@ -256,6 +256,9 @@ TestCase {
   function test_timed_lyric_scroll() {
     var list = button("timedLyrics")
     compare(list.currentIndex, 1)
+    // Check what is visible in the viewport, including space for both upcoming rows.
+    tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y) < 1)
+    tryVerify(() => list.itemAtIndex(3) && Math.abs(list.itemAtIndex(3).mapToItem(list, 0, 24).y - list.height) < 1)
     hub.lyricIndex = 2; wait(250)
     compare(list.currentIndex, 2)
     var forward = list.contentY
@@ -279,7 +282,7 @@ TestCase {
     const longLine = "This synthetic lyric needs more than one row to show every word at the expanded player's full size"
     try {
       hub.lyricIndex = -1
-      hub.lyricLines = [[1, "Previous lyric"], [2, longLine], [3, "Next lyric"]]
+      hub.lyricLines = [[1, "Previous lyric"], [2, longLine], [3, "Next lyric"], [4, "Second upcoming lyric"]]
       hub.lyricIndex = 1
       tryVerify(() => list.currentItem && list.currentItem.text === longLine)
       const active = list.currentItem
@@ -289,23 +292,23 @@ TestCase {
       verify(active.height >= active.contentHeight)
       compare(list.height, 48 + active.height)
       tryVerify(() => list.itemAtIndex(2)?.height === 24)
-      tryVerify(() => Math.abs(active.mapToItem(list, 0, 0).y - 24) < 1)
-      tryVerify(() => Math.abs(list.itemAtIndex(2).mapToItem(list, 0, 0).y + 24 - list.height) < 1)
+      tryVerify(() => Math.abs(active.mapToItem(list, 0, 0).y) < 1)
+      tryVerify(() => list.itemAtIndex(3) && Math.abs(list.itemAtIndex(3).mapToItem(list, 0, 24).y - list.height) < 1)
 
       const wideHeight = active.height
       view.width = 270
       tryVerify(() => active.height > wideHeight)
       verify(!active.truncated)
-      tryVerify(() => Math.abs(active.mapToItem(list, 0, 0).y - 24) < 1)
+      tryVerify(() => Math.abs(active.mapToItem(list, 0, 0).y) < 1)
 
-      hub.lyricIndex = 2
+      hub.lyricIndex = 3
       tryCompare(list, "height", 72)
-      tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y - 24) < 1)
+      tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y) < 1)
       hub.motionEnabled = false
       hub.lyricIndex = 1
       tryVerify(() => list.height > 72)
       verify(!list.currentItem.truncated)
-      tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y - 24) < 1)
+      tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y) < 1)
     } finally {
       hub.lyricIndex = -1
       hub.lyricLines = original

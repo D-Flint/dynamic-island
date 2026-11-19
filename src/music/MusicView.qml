@@ -241,8 +241,9 @@ Column {
       model: view.hub.lyricLines
       currentIndex: view.hub.lyricIndex
       readonly property int rowHeight: 24
+      // Anchor the active lyric at the top so both preview rows look ahead.
       highlightRangeMode: ListView.StrictlyEnforceRange
-      preferredHighlightBegin: rowHeight; preferredHighlightEnd: rowHeight
+      preferredHighlightBegin: 0; preferredHighlightEnd: 0
       highlightMoveDuration: view.hub.motionEnabled ? Style.duration(180) : 0
       highlightMoveVelocity: -1
       onHighlightMoveDurationChanged: if (highlightMoveDuration === 0 && visible && currentIndex >= 0)
