@@ -3,12 +3,16 @@
 Hover the island, then choose **Hardware**. Keyboard RGB and fan curves are
 independent; no temperature-to-color automation is installed.
 
-**Keyboard RGB:** choose an effect, adjust the three RGB channels (0–255) with
-sliders or number fields, and choose brightness. Lighting updates automatically
-as you edit, including while a slider is held and moving. Fast edits are combined
-into the latest value; controls stay active while ASUS applies the change.
-Breathe has a second color; animated effects have a speed selector. Controls
-retain the island's grayscale design; color is applied to the physical keyboard.
+**Keyboard RGB:** choose an effect and select **Pick color** to open its
+inline picker. Choose a hue on the spectrum, then adjust saturation and
+brightness in the color area. Tab to these controls and use the arrow keys to
+adjust them. Escape inside the picker closes it and returns focus to **Pick
+color**. Use the RGB sliders or number fields for exact values (0–255).
+**Reset color** restores the island's default for that color (red for the first,
+black for the second) and preserves the effect, speed, and keyboard brightness.
+Breathe lets you pick or reset each color separately. Lighting updates
+automatically as you edit. Fast edits are combined into the latest value, and
+controls stay active while ASUS applies the change.
 
 **Fan curves:** select the profile to edit (Balanced, Performance or Quiet), then
 CPU, GPU or Middle fan. Select any of the eight dots on the graph. Drag it
@@ -73,12 +77,18 @@ Verification:
 
 ```bash
 python tools/check.py python test_hardware test_install_manifest
+python tools/check.py qml hardware
 node tests/unit/node/test_island_model.mjs
+python tests/live_hardware.py --keyboard-color
 python tests/live_hardware.py
 python tests/live_hardware_transfer.py
 ```
 
-The live check drags an RGB slider, checks ASUS readback during continuous movement
+The picker check verifies graphical color selection, reset, and isolation from
+other hardware settings through real Wayland input and ASUS readback. The Qt
+suite also covers keyboard use, Breathe's second color, and edits during writes.
+
+The broader live check drags an RGB slider, checks ASUS readback during continuous movement
 and before release, checks the final value and automatic number-field/brightness
 updates, then edits an inactive, disabled fan
 curve, exercises custom enable/BIOS restore and all three fan selectors, then

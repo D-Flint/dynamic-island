@@ -2,7 +2,9 @@
 
 RGB changes one channel briefly. Fan testing edits an inactive, disabled curve,
 verifies exact D-Bus persistence, and restores it. Never stress heats the laptop.
+Pass --keyboard-color to check the graphical picker and reset with no fan writes.
 """
+import argparse
 import json
 import math
 from pathlib import Path
@@ -17,7 +19,7 @@ sys.path.insert(0, str(ROOT / "src/hardware"))
 import Hardware
 
 
-def main():
+def main(color_only=False):
     original = state()
     before = Hardware.status()
     monitors = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j']))
@@ -31,8 +33,10 @@ def main():
     width -= min_x
     height -= min_y
     # Use an inactive profile and preserve the selected fan's enabled state.
-    profile = next(p for p in before['profiles'] if p != before['activeProfile'] and not before['profiles'][p]['CPU']['enabled'])
-    previous = before['profiles'][profile]['CPU']
+    profile = None if color_only else next(
+        p for p in before['profiles'] if p != before['activeProfile'] and not before['profiles'][p]['CPU']['enabled']
+    )
+    previous = before['profiles'][profile]['CPU'] if profile else None
     pointer = None
     results = {}
     try:
@@ -60,7 +64,7 @@ def main():
             def ready():
                 return hw()['ready'] and not hw()['busy']
 
-            def click(name):
+            def click(name, x_fraction=.5, y_fraction=.5):
                 wait_for(ready, 'Hardware bridge busy')
                 time.sleep(.5)
                 for attempt in range(15):
@@ -80,7 +84,9 @@ def main():
                 # Scrolling and the spring can still change a control's
                 # position after entering it. Resolve its center again.
                 target = state()['hardware']['targets'][name]
-                send(f'm {monitor["x"] + round(target["x"])} {monitor["y"] + round(target["y"])}')
+                x = target['x'] + target['width'] * (x_fraction - .5)
+                y = target['y'] + target['height'] * (y_fraction - .5)
+                send(f'm {monitor["x"] + round(x)} {monitor["y"] + round(y)}')
                 send('b 1'); time.sleep(.05); send('b 0'); time.sleep(.15)
 
             def field(name, value):
@@ -100,6 +106,31 @@ def main():
             if hw()['section'] != 'keyboard':
                 click('hardware.keyboard')
             assert before['effect'] in ('Static', 'Pulse', 'Breathe'), 'Choose a color effect before this test'
+            if color_only:
+                click('hardware.pickColor.0')
+                click('hardware.picker.0.hue')
+                click('hardware.picker.0.plane', .75, .25)
+                chosen = hw()['rgb']
+                assert 0 < chosen[0] < 90 and chosen[1] > 140 and chosen[2] > 140, chosen
+                wait_for(lambda: ready() and Hardware.status()['rgb'] == chosen, 'Picker color did not reach ASUS')
+                results['pickerApplied'] = True
+                results['screen'] = state()['screenName']
+                results['pickedRgb'] = chosen
+                # Move off the gradient so the capture shows the selection ring.
+                picker_button = hw()['targets']['hardware.pickColor.0']
+                send(f'm {monitor["x"] + round(picker_button["x"] - 140)} {monitor["y"] + round(picker_button["y"])}')
+                capture('hardware-color-picker-live.png')
+                click('hardware.resetColor.0')
+                wait_for(lambda: ready() and Hardware.status()['rgb'] == [255, 0, 0], 'Reset color did not reach ASUS')
+                assert hw()['rgb'] == [255, 0, 0]
+                applied = Hardware.status()
+                assert all(applied[key] == before[key] for key in ('rgb2', 'effect', 'brightness', 'speed', 'profiles', 'activeProfile'))
+                results['resetAppliedAndPreservedOtherSettings'] = True
+                results['resetRgb'] = applied['rgb']
+                click('hardware.pickColor.0')
+                assert 'hardware.picker.0.plane' not in hw()['targets']
+                capture('hardware-color-controls-live.png')
+                return
             # Hold an unrelated fan draft while applying keyboard settings.
             click('hardware.fans')
             click('hardware.profile.' + profile)
@@ -225,7 +256,7 @@ def main():
         current = Hardware.status()
         if any(current[k] != before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')):
             Hardware.execute(dict(action='rgb', **{k: before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')}))
-        if current['profiles'][profile]['CPU'] != previous:
+        if profile and current['profiles'][profile]['CPU'] != previous:
             Hardware.execute(dict(action='curve', profile=profile, fan='CPU', **previous))
         final = Hardware.status()
         results['originalHardwareRestored'] = all(final[k] == before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness', 'profiles', 'activeProfile'))
@@ -235,10 +266,13 @@ def main():
             send(f'm {cursor["x"]} {cursor["y"]}')
             pointer.stdin.close(); pointer.wait(timeout=3)
         focus(focused)
-        (ROOT / 'review-assets/hardware-verification.json').write_text(json.dumps(results, indent=2) + '\n')
-    assert results['originalHardwareRestored']
-    print(json.dumps(results, indent=2))
+        evidence = 'hardware-color-verification.json' if color_only else 'hardware-verification.json'
+        (ROOT / 'review-assets' / evidence).write_text(json.dumps(results, indent=2) + '\n')
+        assert results['originalHardwareRestored']
+        print(json.dumps(results, indent=2))
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--keyboard-color', action='store_true')
+    main(color_only=parser.parse_args().keyboard_color)

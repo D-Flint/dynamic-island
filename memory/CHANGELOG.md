@@ -1,5 +1,24 @@
 # Dynamic Island changelog
 
+## 2026-11-19 — Add a picker and reset to Keyboard RGB
+
+[HardwareView.qml](../src/hardware/HardwareView.qml) and
+[KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) add inline
+hue, saturation and brightness selection beside the existing RGB fields.
+The picker and per-color reset use the live keyboard update queue. Reset
+restores primary red or secondary black and preserves the other color and
+lighting settings.
+
+Installed with `python install.py` and `omarchy restart shell`. Backup
+`backups/20261119-230603/`. Passed 68 Python tests, 12 Node suites and 93 Qt Quick
+checks, including the [keyboard color tests](../tests/hardware/tst_keyboard_color.qml).
+The [live check](../tests/live_hardware.py) verified primary color selection and
+reset through ASUS readback on HDMI-A-1 and restored the original hardware
+settings. Secondary picking and reset were checked in Qt Quick with simulated
+ASUS readback. See the [picker](../review-assets/hardware-color-picker-live.png),
+[controls](../review-assets/hardware-color-controls-live.png), and
+[desktop results](../review-assets/hardware-color-verification.json).
+
 ## 2026-11-19 — Organize feature source and project memory
 
 Moved editable panels, models, helpers, provider assets, and translations into

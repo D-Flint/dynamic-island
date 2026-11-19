@@ -14,7 +14,7 @@ from layout import ROOT, SOURCE, copy_plugin
 TESTS = ROOT / "tests"
 PYTHON_TESTS = TESTS / "unit/python"
 NODE_TESTS = TESTS / "unit/node"
-QML_SUITES = ("agents", "layout", "music", "notifications", "settings", "timer")
+QML_SUITES = ("agents", "hardware", "layout", "music", "notifications", "settings", "timer")
 
 
 def run_python(modules):
@@ -40,7 +40,8 @@ def run_qml(suites, runner):
             tests = fixture / "tests" / suite
             shutil.copytree(TESTS / suite, tests)
             imports = ["-import", str(TESTS / "music/imports")]
-            if suite == "timer":
+            # Process fixtures keep the hardware and timer suites off the real desktop.
+            if suite in ("hardware", "timer"):
                 imports = ["-import", str(tests / "imports"), *imports]
             results.append(subprocess.call([runner, "-input", str(tests), *imports], cwd=fixture, env=env))
         return next((code for code in results if code), 0)

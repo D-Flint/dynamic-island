@@ -44,6 +44,7 @@ PLUGIN_FILES = {
     "TimerView.qml": SOURCE / "timer/TimerView.qml",
     "Hardware.py": SOURCE / "hardware/Hardware.py",
     "HardwareView.qml": SOURCE / "hardware/HardwareView.qml",
+    "KeyboardColorPicker.qml": SOURCE / "hardware/KeyboardColorPicker.qml",
     "SettingsView.qml": SOURCE / "settings/SettingsView.qml",
     "ConfigureShortcut.py": SOURCE / "settings/ConfigureShortcut.py",
     "bar-state/qmldir": SOURCE / "bar-state/qmldir",

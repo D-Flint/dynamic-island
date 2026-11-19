@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Layouts
 import Quickshell.Io
 import qs.Commons
 
@@ -23,8 +24,10 @@ Column {
   property bool curveEnabled: false
   property bool curveDirty: false
   property string effect: "Static"
-  property var rgb: [255, 0, 0]
-  property var rgb2: [0, 0, 0]
+  readonly property var defaultColors: [[255, 0, 0], [0, 0, 0]]
+  property var rgb: defaultColors[0]
+  property var rgb2: defaultColors[1]
+  property int openColorPicker: -1
   property int brightness: 2
   property string speed: "Med"
   property bool keyboardQueued: false
@@ -102,11 +105,19 @@ Column {
     if (action === "curve" && !curveDirty) return
     send({action: action, profile: profile, fan: fan, points: points, enabled: curveEnabled})
   }
-  function editChannel(second, index, value) {
-    var next = (second ? rgb2 : rgb).slice()
-    next[index] = value
-    if (second) rgb2 = next; else rgb = next
+  function colorChannels(index) { return index === 0 ? rgb : rgb2 }
+  function setColor(index, channels) {
+    var previous = colorChannels(index)
+    if (previous.every((value, channel) => value === channels[channel])) return
+    // Send one complete color through the same live queue as edits to one channel.
+    if (index === 0) rgb = channels
+    else rgb2 = channels
     queueKeyboard()
+  }
+  function editChannel(index, channel, value) {
+    var channels = colorChannels(index).slice()
+    channels[channel] = value
+    setColor(index, channels)
   }
   function navigationTargets() {
     var origin = view.mapToItem(null, 0, 0)
@@ -125,7 +136,12 @@ Column {
       effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, snapshot: snapshot,
       origin: {x: origin.x, y: origin.y}, targets: targets}
   }
-  onVisibleChanged: if (visible && !busy) send({action: "status"})
+  onEffectChanged: openColorPicker = -1
+  onSectionChanged: openColorPicker = -1
+  onVisibleChanged: {
+    if (!visible) openColorPicker = -1
+    else if (!busy) send({action: "status"})
+  }
   Component.onCompleted: if (visible) send({action: "status"})
   Timer { id: keyboardUpdate; interval: 80; onTriggered: view.flushKeyboard() }
   Process {
@@ -260,8 +276,45 @@ Column {
       delegate: Column {
         id: colorGroup
         required property int index
+        readonly property var channels: view.colorChannels(index)
+        readonly property var defaultChannels: view.defaultColors[index]
+        readonly property string colorLabel: view.hub.tr(index === 0 ? "hardwareColor" : "hardwareColor2")
         width: view.width; spacing: 6
-        Caption { text: view.hub.tr(colorGroup.index === 0 ? "hardwareColor" : "hardwareColor2"); color: view.hub.mutedInk }
+        RowLayout {
+          width: parent.width; spacing: 6
+          Caption {
+            Layout.fillWidth: true
+            text: colorGroup.colorLabel; color: view.hub.mutedInk; elide: Text.ElideRight
+          }
+          IslandButton {
+            id: pickColor
+            objectName: "hardware.pickColor." + colorGroup.index
+            hub: view.hub; text: view.hub.tr("hardwarePickColor")
+            accessibleName: view.hub.tr("hardwarePickColorName").arg(colorGroup.colorLabel)
+            checkable: true; selected: view.openColorPicker === colorGroup.index
+            instantActivation: true
+            onClicked: view.openColorPicker = selected ? -1 : colorGroup.index
+          }
+          IslandButton {
+            objectName: "hardware.resetColor." + colorGroup.index
+            hub: view.hub; text: view.hub.tr("hardwareResetColor")
+            accessibleName: view.hub.tr("hardwareResetColorName").arg(colorGroup.colorLabel)
+            enabled: colorGroup.channels.some((value, channel) => value !== colorGroup.defaultChannels[channel])
+            onClicked: view.setColor(colorGroup.index, colorGroup.defaultChannels)
+          }
+        }
+        KeyboardColorPicker {
+          objectName: "hardware.picker." + colorGroup.index
+          hub: view.hub; width: parent.width; visible: pickColor.selected
+          selectedColor: Qt.rgba(colorGroup.channels[0] / 255, colorGroup.channels[1] / 255, colorGroup.channels[2] / 255, 1)
+          onColorEdited: function(choice) {
+            view.setColor(colorGroup.index, [Math.round(choice.r * 255), Math.round(choice.g * 255), Math.round(choice.b * 255)])
+          }
+          onDismissed: view.hub.withoutPanelMotion(function() {
+            view.openColorPicker = -1
+            pickColor.forceActiveFocus()
+          })
+        }
         Repeater { model: ["hardwareRed", "hardwareGreen", "hardwareBlue"]
           delegate: Row {
             required property int index
@@ -269,13 +322,13 @@ Column {
             width: colorGroup.width; spacing: 8
             Caption { width: 48; text: view.hub.tr(modelData); anchors.verticalCenter: parent.verticalCenter }
             Slider { objectName: "hardware.slider." + colorGroup.index + "." + index
-              width: parent.width - 128; value: (colorGroup.index ? view.rgb2 : view.rgb)[index]
+              width: parent.width - 128; value: colorGroup.channels[index]
               Accessible.name: view.hub.tr(modelData)
-              onMoved: view.editChannel(colorGroup.index === 1, index, Math.round(value))
+              onMoved: view.editChannel(colorGroup.index, index, Math.round(value))
             }
             Field { objectName: "hardware.color." + colorGroup.index + "." + index
-              value: (colorGroup.index ? view.rgb2 : view.rgb)[index]; label: view.hub.tr(modelData)
-              onEdited: function(number) { view.editChannel(colorGroup.index === 1, index, number) }
+              value: colorGroup.channels[index]; label: view.hub.tr(modelData)
+              onEdited: function(number) { view.editChannel(colorGroup.index, index, number) }
             }
           }
         }

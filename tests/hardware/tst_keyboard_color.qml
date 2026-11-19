@@ -1,0 +1,148 @@
+import QtQuick
+import QtTest
+import "../.." as Island
+
+TestCase {
+  id: test
+  name: "KeyboardColor"
+  width: 440; height: 860
+  visible: true; when: windowShown
+  property var hardwareState
+  QtObject {
+    id: hub
+    property color ink: "#f0f0f0"
+    property color mutedInk: "#b7b7b7"
+    property color accent: "#cacaca"
+    property bool motionEnabled: false
+    function tr(key) {
+      const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
+        hardwareSelectedPoint: "Point %1 of %2", hardwarePickColorName: "Pick %1",
+        hardwareResetColorName: "Reset %1", hardwarePickColor: "Pick color", hardwareResetColor: "Reset color"}
+      return formats[key] || key
+    }
+    function revealFocus(item) {}
+    function withoutPanelMotion(fn) { fn() }
+  }
+  Rectangle {
+    color: "#161616"; anchors.fill: parent
+    Island.HardwareView { id: view; x: 12; y: 12; width: 416; hub: hub }
+  }
+  function target(name) { return findChild(view, "hardware." + name) }
+  function reply() {
+    process.stdout.text = JSON.stringify({ok: true, state: hardwareState})
+    process.running = false
+    process.exited(0, 0)
+  }
+  property var process
+  function init() {
+    process = findChild(view, "testHardwareProcess")
+    hardwareState = {
+      effect: "Breathe", effects: ["Static", "Breathe", "Pulse", "Rainbow cycle", "Rainbow wave"],
+      rgb: [255, 0, 255], rgb2: [29, 84, 182], brightness: 3, speed: "High",
+      activeProfile: "Balanced", profiles: {}
+    }
+    view.section = "keyboard"
+    view.openColorPicker = -1
+    view.send({action: "status"})
+    reply()
+    wait(0)
+  }
+  function cleanup() {
+    if (process.running) reply()
+    tryCompare(view, "busy", false)
+  }
+  function readWrite() {
+    tryCompare(process, "running", true)
+    var payload = JSON.parse(process.command[2])
+    compare(payload.action, "rgb")
+    return payload
+  }
+  function apply(payload) {
+    hardwareState = Object.assign({}, hardwareState, payload)
+    reply()
+  }
+  function test_pointer_picker_and_reset_preserve_neighbor_color() {
+    var pick = target("pickColor.0")
+    var reset = target("resetColor.0")
+    mouseClick(pick)
+    var plane = target("picker.0.plane")
+    var hue = target("picker.0.hue")
+    verify(plane.visible)
+    verify(!target("picker.1.plane").visible)
+
+    verify(waitForRendering(plane))
+    mouseClick(hue, hue.width / 2, hue.height / 2)
+    compare(hue.value, 180)
+    mousePress(plane, plane.width / 2, plane.height / 2)
+    compare(view.rgb, [64, 128, 128])
+    // Exercise a newer pointer edit while the first RGB request is in flight.
+    var first = readWrite()
+    compare(first.rgb, [64, 128, 128])
+    mouseMove(plane, plane.width - 1, 0)
+    mouseRelease(plane, plane.width - 1, 0)
+    var latest = view.rgb
+    verify(latest[0] < 3 && latest[1] === 255 && latest[2] === 255)
+    apply(first)
+    compare(view.rgb, latest)
+    apply(readWrite())
+    compare(Number(target("color.0.1.input").text), 255)
+
+    mouseClick(reset)
+    var restored = readWrite()
+    compare(restored.rgb, [255, 0, 0])
+    compare(restored.rgb2, [29, 84, 182])
+    compare(restored.effect, "Breathe")
+    compare(restored.brightness, 3)
+    compare(restored.speed, "High")
+    apply(restored)
+    compare(target("color.0.0.input").text, "255")
+    compare(target("color.0.1.input").text, "0")
+    verify(!reset.enabled)
+  }
+  function test_keyboard_picker_and_secondary_reset() {
+    var pick = target("pickColor.1")
+    target("pickColor.0").activate()
+    pick.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    verify(!target("picker.0.plane").visible)
+    var plane = target("picker.1.plane")
+    verify(plane.visible)
+    plane.forceActiveFocus()
+    keyClick(Qt.Key_Up)
+    var updated = readWrite()
+    compare(updated.rgb, [255, 0, 255])
+    verify(updated.rgb2[2] > 182)
+    apply(updated)
+    keyClick(Qt.Key_Escape)
+    verify(!plane.visible)
+    verify(pick.activeFocus)
+
+    var reset = target("resetColor.1")
+    reset.forceActiveFocus()
+    keyClick(Qt.Key_Space)
+    var restored = readWrite()
+    compare(restored.rgb2, [0, 0, 0])
+    compare(restored.rgb, [255, 0, 255])
+    apply(restored)
+    verify(!reset.enabled)
+  }
+  function test_picker_tracks_numeric_rgb_and_closes_on_effect_change() {
+    mouseClick(target("pickColor.0"))
+    var picker = target("picker.0")
+    var field = target("color.0.2.input")
+    field.forceActiveFocus()
+    keyClick(Qt.Key_A, Qt.ControlModifier)
+    keyClick(Qt.Key_0)
+    keyClick(Qt.Key_Tab)
+    compare(picker.selectedColor.toString(), "#ff0000")
+    compare(picker.hue, 0)
+    apply(readWrite())
+
+    view.effect = "Rainbow wave"
+    compare(view.openColorPicker, -1)
+    verify(!view.navigationTargets().targets["hardware.pickColor.0"])
+    view.effect = "Pulse"
+    verify(target("pickColor.0").visible)
+    verify(!target("picker.0.plane").visible)
+  }
+}

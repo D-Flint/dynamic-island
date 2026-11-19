@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-11-19 — Keep the keyboard color picker inside the Hardware panel
+
+[KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) places the
+color spectrum and saturation/brightness area inside the focus-managed island.
+The color samples are the picker data and the surrounding controls use the
+island's grayscale palette. [HardwareView.qml](../src/hardware/HardwareView.qml)
+uses the existing live queue for color changes. Reset uses the island's
+existing defaults of primary red and secondary black and targets the selected
+color independently.
+
 ## 2026-11-19 — Organize sources by feature and preserve the installed layout
 
 The editor-facing layout puts each panel, helper, or model beside its feature. The shared shell wiring stays in [src/shell/Osd.qml](../src/shell/Osd.qml). It coordinates interactions that cross panels and display windows.
