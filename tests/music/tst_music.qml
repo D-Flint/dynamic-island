@@ -273,6 +273,45 @@ TestCase {
     Style.reducedMotion = true
     compare(list.highlightMoveDuration, 0)
   }
+  function test_timed_lyric_wraps() {
+    const list = button("timedLyrics")
+    const original = hub.lyricLines
+    const longLine = "This synthetic lyric needs more than one row to show every word at the expanded player's full size"
+    try {
+      hub.lyricIndex = -1
+      hub.lyricLines = [[1, "Previous lyric"], [2, longLine], [3, "Next lyric"]]
+      hub.lyricIndex = 1
+      tryVerify(() => list.currentItem && list.currentItem.text === longLine)
+      const active = list.currentItem
+      compare(active.font.pixelSize, 16)
+      tryVerify(() => active.lineCount > 1)
+      verify(!active.truncated)
+      verify(active.height >= active.contentHeight)
+      compare(list.height, 48 + active.height)
+      tryVerify(() => list.itemAtIndex(2)?.height === 24)
+      tryVerify(() => Math.abs(active.mapToItem(list, 0, 0).y - 24) < 1)
+      tryVerify(() => Math.abs(list.itemAtIndex(2).mapToItem(list, 0, 0).y + 24 - list.height) < 1)
+
+      const wideHeight = active.height
+      view.width = 270
+      tryVerify(() => active.height > wideHeight)
+      verify(!active.truncated)
+      tryVerify(() => Math.abs(active.mapToItem(list, 0, 0).y - 24) < 1)
+
+      hub.lyricIndex = 2
+      tryCompare(list, "height", 72)
+      tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y - 24) < 1)
+      hub.motionEnabled = false
+      hub.lyricIndex = 1
+      tryVerify(() => list.height > 72)
+      verify(!list.currentItem.truncated)
+      tryVerify(() => Math.abs(list.currentItem.mapToItem(list, 0, 0).y - 24) < 1)
+    } finally {
+      hub.lyricIndex = -1
+      hub.lyricLines = original
+      view.width = 418
+    }
+  }
   function test_layout() {
     // Leave 90 px for the shell's header, tabs and insets inside a 460 px panel.
     verify(view.implicitHeight + 90 <= 460, String(view.implicitHeight))

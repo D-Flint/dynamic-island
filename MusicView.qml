@@ -231,7 +231,8 @@ Column {
     IslandButton { objectName: "lyricsToggle"; checkable: true; hub: view.hub; width: 100; height: 28; text: hub.tr(hub.lyricsVisible ? "hideLyrics" : "showLyrics"); selected: hub.lyricsVisible; accent: view.accent; onClicked: { hub.lyricsVisible = !hub.lyricsVisible; if (hub.preferencesReady) hub.savePreferences() } }
   }
   Item {
-    visible: view.hub.lyricsVisible; width: parent.width; height: view.timedLyrics ? 72 : 44
+    visible: view.hub.lyricsVisible; width: parent.width
+    height: view.timedLyrics ? 2 * lyrics.rowHeight + (lyrics.currentItem ? lyrics.currentItem.height : lyrics.rowHeight) : 44
     ListView {
       id: lyrics
       objectName: "timedLyrics"
@@ -239,8 +240,9 @@ Column {
       visible: view.timedLyrics
       model: view.hub.lyricLines
       currentIndex: view.hub.lyricIndex
+      readonly property int rowHeight: 24
       highlightRangeMode: ListView.StrictlyEnforceRange
-      preferredHighlightBegin: 24; preferredHighlightEnd: 24
+      preferredHighlightBegin: rowHeight; preferredHighlightEnd: rowHeight
       highlightMoveDuration: view.hub.motionEnabled ? Style.duration(180) : 0
       highlightMoveVelocity: -1
       onHighlightMoveDurationChanged: if (highlightMoveDuration === 0 && visible && currentIndex >= 0)
@@ -248,12 +250,16 @@ Column {
       delegate: Caption {
         required property var modelData
         required property int index
-        width: lyrics.width; height: 24
+        readonly property bool activeLyric: index === lyrics.currentIndex
+        width: lyrics.width
+        height: activeLyric ? Math.max(lyrics.rowHeight, Math.ceil(contentHeight)) : lyrics.rowHeight
         text: modelData[1] || view.hub.tr("lyricsIntro")
-        color: index === lyrics.currentIndex ? view.hub.ink : view.hub.mutedInk
-        font.pixelSize: index === lyrics.currentIndex ? 16 : 12
-        font.bold: index === lyrics.currentIndex
-        verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+        color: activeLyric ? view.hub.ink : view.hub.mutedInk
+        font.pixelSize: activeLyric ? 16 : 12
+        font.bold: activeLyric
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: activeLyric ? Text.Wrap : Text.NoWrap
+        elide: activeLyric ? Text.ElideNone : Text.ElideRight
       }
     }
     Caption {

@@ -1,3 +1,13 @@
+## 2026-11-19 — Wrap long active lyrics in the expanded Music panel
+
+`MusicView.qml` wraps the active lyric at 16 px and grows the lyrics area
+to fit it, with a 12 px preview line above and below. Short lyrics use the
+original three-row height. The 34 Qt music checks and the Music model test
+passed, including growth, shrinkage, and scrolling at regular and narrow
+widths. Installed with an Omarchy shell restart and backup
+`backups/20261119-224115/`. The previously clipped lyric was verified in full
+on HDMI-A-1 at the same paused position.
+
 ## 2026-11-19 — Enlarge the expanded Music lyrics
 
 `MusicView.qml` uses 16 px for the active synced lyric and 12 px for its

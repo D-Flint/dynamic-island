@@ -1,3 +1,11 @@
+# Wrapped expanded Music lyrics — 2026-11-19
+
+The installed expanded Music view wraps long active lyrics at 16 px. The
+lyrics area grows with the active line and retains its neighboring previews.
+Run `qmltestrunner -input tests/music -import tests/music/imports` to verify
+wrapping and scrolling at both regular and narrow player widths. The live check
+showed the full line on HDMI-A-1 at the original paused position.
+
 # Expanded Music lyrics — 2026-11-19
 
 The installed expanded Music view renders the active synced lyric at 16 px
