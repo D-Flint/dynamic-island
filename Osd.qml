@@ -398,7 +398,7 @@ Item {
   Timer { id: barPanelCooldown; interval: 400; onTriggered: root.barPanelHandoff = false }
   function syncHoverState() {
     // Hiding the compact item during expansion is not a pointer departure.
-    var inside = clusterHover.hovered || panelHover.hovered
+    var inside = clusterHover.hovered || panelHover.hovered || musicView.scrubbing
     if (inside) {
       hoverExit.stop()
       clusterHovered = true
@@ -733,7 +733,7 @@ Item {
     id: hoverExit; interval: 280
     onTriggered: {
       // A late compact-exit event must not close an occupied expanded panel.
-      if (clusterHover.hovered || panelHover.hovered) { root.syncHoverState(); return }
+      if (clusterHover.hovered || panelHover.hovered || musicView.scrubbing) { root.syncHoverState(); return }
       root.hovered = false; root.clusterHovered = false
       root.barPanelHandoff = false
       if (root.hoverPreview) root.close()
@@ -1209,8 +1209,10 @@ Item {
           id: musicView
           hub: root
           visible: root.contentView === "music"
+          enabled: root.expandedAny
           opacity: panelScroll.pageOpacity
           width: parent.width
+          onScrubbingChanged: if (root.expandedAny) root.syncHoverState()
         }
 
         Item {

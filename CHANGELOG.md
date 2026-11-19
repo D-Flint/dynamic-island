@@ -1,3 +1,18 @@
+## 2026-11-19 — Track the pointer while dragging the Music seek bar
+
+`MusicView.qml` moves the thumb, fill, and elapsed time with the pointer during
+a drag. Releasing seeks once and keeps the preview visible until the player
+reports its new position. `Osd.qml` keeps the hover-open panel open during the
+drag and cancels the preview if the panel closes.
+
+Installed with an Omarchy shell restart and backup `backups/20261119-220206/`.
+The 32 Qt music checks, Music model tests, isolated MPRIS transport check, and
+six Python lyrics and installer checks passed. Live pointer checks on HDMI-A-1
+confirmed tracking in both directions and clamping past the end while held.
+The live drag was canceled before release to preserve the desktop track.
+The seek on release and delayed position update were checked in Qt.
+See `review-assets/music-seek-drag-live.png` for three frames during the drag.
+
 ## 2026-11-19 — Animate the Music seek bar
 
 Hovering over the Music seek bar thickens the grayscale track and reveals a

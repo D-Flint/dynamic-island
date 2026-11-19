@@ -1,3 +1,11 @@
+# Music seek dragging — 2026-11-19
+
+Drag the Music seek bar to preview a position and release to seek. The thumb
+and fill follow the pointer while held and stay at the requested position while
+the player acknowledges the seek. The Qt MusicView drag checks cover clamping,
+release outside the bar, delayed acknowledgement, and cancellation on a track
+change. `review-assets/music-seek-drag-live.png` shows the installed drag.
+
 # Music seek bar — 2026-11-19
 
 The hover and playback progress animations are installed. Run the MusicView

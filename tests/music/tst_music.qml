@@ -44,7 +44,8 @@ TestCase {
     property bool motionEnabled: true
     property bool hasMediaProgress: test.hasPlayer
     property real mediaLength: 180
-    property real mediaPosition: hub.player ? hub.player.position : -1
+    property real reportedPosition: -1
+    property real mediaPosition: hub.player ? (reportedPosition >= 0 ? reportedPosition : hub.player.position) : -1
     property bool lyricsVisible: true
     property bool preferencesReady: true
     property int saves: 0
@@ -74,6 +75,7 @@ TestCase {
     fakePlayer.shuffle = false; fakePlayer.shuffleSupported = true
     fakePlayer.loopState = MprisLoopState.None; fakePlayer.loopSupported = true
     fakePlayer.canSeek = true; fakePlayer.positionSupported = true; hub.lyricsVisible = true; hub.saves = 0
+    hub.reportedPosition = -1
     hub.lyricIndex = 1; hub.playing = true; hub.motionEnabled = true; Style.reducedMotion = false
     hub.lyricStatus = "ready"; hub.lyricLine = "Current synthetic lyric"
     mouseMove(scene, 4, 4)
@@ -104,6 +106,44 @@ TestCase {
     slider.forceActiveFocus()
     keyClick(Qt.Key_Right); compare(fakePlayer.position, 95)
     keyClick(Qt.Key_Left); compare(fakePlayer.position, 90)
+  }
+  function test_pointer_scrub() {
+    var slider = button("seek")
+    var thumb = button("seekThumb")
+    var y = slider.height / 2
+    hub.reportedPosition = 30
+
+    mousePress(slider, 70, y)
+    verify(view.scrubbing)
+    mouseMove(slider, 268, y)
+    compare(thumb.x + thumb.width / 2, 268)
+    compare(fakePlayer.position, 30)
+    mouseMove(slider, slider.width + 8, y)
+    compare(slider.displayedFraction, 1)
+    tryCompare(thumb, "opacity", 1)
+    mouseMove(slider, 130, y + slider.height)
+    compare(thumb.x + thumb.width / 2, 130)
+    mouseRelease(slider, 130, y + slider.height)
+    verify(!view.scrubbing)
+    compare(fakePlayer.position, 130 / slider.width * hub.mediaLength)
+    compare(hub.mediaPosition, 30)
+    compare(thumb.x + thumb.width / 2, 130)
+    hub.reportedPosition = -1
+    compare(slider.previewPosition, -1)
+    compare(thumb.x + thumb.width / 2, 130)
+  }
+  function test_scrub_cancels_on_track_change() {
+    var slider = button("seek")
+    Style.reducedMotion = true
+    mousePress(slider, 70, slider.height / 2)
+    mouseMove(slider, 200, slider.height / 2)
+    compare(slider.displayedFraction, 200 / slider.width)
+    fakePlayer.uniqueId = "another-track"
+    mouseMove(slider, 250, slider.height / 2)
+    verify(!view.scrubbing)
+    compare(slider.displayedFraction, 30 / 180)
+    mouseRelease(slider, 250, slider.height / 2)
+    compare(fakePlayer.position, 30)
   }
   function test_seek_hover() {
     var slider = button("seek")

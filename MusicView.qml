@@ -8,6 +8,7 @@ Column {
   required property var hub
   spacing: 6
   property color accent: "#909090"
+  readonly property bool scrubbing: seek.scrubbing
   readonly property bool timedLyrics: !!hub.player && hub.player.positionSupported && hub.lyricStatus === "ready" && hub.lyricLines.length > 0
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
@@ -45,9 +46,21 @@ Column {
       readonly property real position: view.hub.mediaPosition
       readonly property real fraction: view.hub.hasMediaProgress ? Math.max(0, Math.min(1, position / view.hub.mediaLength)) : 0
       readonly property string trackId: view.hub.player ? (view.hub.player.uniqueId || "") : ""
+      readonly property bool scrubbing: seekPointer.pressed && previewPosition >= 0
+      readonly property bool highlighted: enabled && (seekHover.hovered || scrubbing)
+      readonly property real displayedFraction: previewPosition >= 0 ? Math.min(1, previewPosition / view.hub.mediaLength) : shownFraction
+      property real previewPosition: -1
       property real previousPosition: position
       property real shownFraction: 0
 
+      function previewAt(x) {
+        const candidate = Music.seekPosition(x / width, view.hub.mediaLength)
+        previewPosition = candidate === null ? -1 : candidate
+      }
+      function clearPreview() {
+        seekConfirmation.stop()
+        previewPosition = -1
+      }
       function settleProgress() {
         progressMotion.stop()
         shownFraction = fraction
@@ -55,6 +68,11 @@ Column {
       onFractionChanged: {
         const advance = position - previousPosition
         previousPosition = position
+        if (seekConfirmation.running && Math.abs(position - previewPosition) <= 0.25) {
+          settleProgress()
+          clearPreview()
+          return
+        }
         // Blend ordinary playback samples and settle seeks or timeline changes immediately.
         if (!smoothPlayback || advance <= 0 || advance > 0.25) {
           settleProgress()
@@ -64,12 +82,14 @@ Column {
         progressMotion.to = fraction
         progressMotion.start()
       }
-      onTrackIdChanged: settleProgress()
+      onTrackIdChanged: { clearPreview(); settleProgress() }
+      onEnabledChanged: if (!enabled) clearPreview()
+      onVisibleChanged: if (!visible) clearPreview()
       onSmoothPlaybackChanged: if (!smoothPlayback) settleProgress()
       Component.onCompleted: settleProgress()
       Connections {
         target: view.hub
-        function onPlayerChanged() { seek.settleProgress() }
+        function onPlayerChanged() { seek.clearPreview(); seek.settleProgress() }
         function onMediaLengthChanged() { seek.settleProgress() }
       }
       NumberAnimation {
@@ -78,6 +98,8 @@ Column {
         duration: Style.duration(50)
         easing.type: Easing.Linear
       }
+      // Keep the released position visible until MPRIS reports it or times out.
+      Timer { id: seekConfirmation; interval: 1000; onTriggered: seek.clearPreview() }
 
       Accessible.role: Accessible.Slider; Accessible.name: view.hub.tr("seek")
       Accessible.description: view.hub.hasMediaProgress ? view.hub.tr("playbackPosition").arg(view.hub.formatTime(view.hub.mediaPosition)).arg(view.hub.formatTime(view.hub.mediaLength)) : view.hub.tr("positionUnavailable")
@@ -91,18 +113,18 @@ Column {
         anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2d2d2d"
         transform: Scale {
           origin.y: track.height / 2
-          yScale: seekHover.hovered && seek.enabled ? 1.4 : 1
+          yScale: seek.highlighted ? 1.4 : 1
           Behavior on yScale { NumberAnimation { duration: seek.motionEnabled ? Style.duration(140) : 0; easing.type: Easing.OutCubic } }
         }
-        Rectangle { width: parent.width * seek.shownFraction; height: parent.height; radius: 3; color: view.accent }
+        Rectangle { width: parent.width * seek.displayedFraction; height: parent.height; radius: 3; color: view.accent }
       }
       Rectangle {
         objectName: "seekThumb"
         width: 12; height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
-        x: Math.max(0, Math.min(seek.width - width, seek.width * seek.shownFraction - width / 2))
+        x: Math.max(0, Math.min(seek.width - width, seek.width * seek.displayedFraction - width / 2))
         color: view.hub.ink
-        opacity: seekHover.hovered && seek.enabled ? 1 : 0
+        opacity: seek.highlighted ? 1 : 0
         scale: 0.95 + 0.05 * opacity
         Behavior on opacity { NumberAnimation { duration: seek.motionEnabled ? Style.duration(140) : 0; easing.type: Easing.OutCubic } }
       }
@@ -112,14 +134,29 @@ Column {
         enabled: seek.enabled
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
       }
-      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: function(mouse) {
-        var position = Music.seekPosition(mouse.x / width, view.hub.mediaLength)
-        if (position !== null) view.hub.player.position = position
-      } }
+      MouseArea {
+        id: seekPointer
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        preventStealing: true
+        onPressed: function(mouse) {
+          seek.clearPreview()
+          seek.previewAt(mouse.x)
+        }
+        onPositionChanged: function(mouse) { if (seek.scrubbing) seek.previewAt(mouse.x) }
+        onReleased: function(mouse) {
+          if (seek.previewPosition < 0 || !seek.enabled || !seek.visible) return
+          seek.previewAt(mouse.x)
+          if (seek.previewPosition < 0) return
+          seekConfirmation.start()
+          view.hub.player.position = seek.previewPosition
+        }
+        onCanceled: seek.clearPreview()
+      }
     }
     Row {
       width: parent.width
-      Caption { width: parent.width / 2; text: view.hub.hasMediaProgress ? view.hub.formatTime(view.hub.mediaPosition) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
+      Caption { width: parent.width / 2; text: view.hub.hasMediaProgress ? view.hub.formatTime(seek.previewPosition >= 0 ? seek.previewPosition : seek.position) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
       Caption { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: view.hub.hasMediaProgress ? view.hub.formatTime(view.hub.mediaLength) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
     }
   }
