@@ -1,3 +1,12 @@
+# Globe and Weather bar visibility — 2026-11-19
+
+The installed widgets hide on the island's current output. They remain on
+other outputs and return when the island is hidden. Use the Globe and Weather
+buttons in the expanded header to open their panels on the island display.
+Run `python tests/live_bar_visibility.py` with one physical output to exercise
+the installed shell with a temporary second output. The pre-install bar layout
+is saved under `backups/20261119-174828/`.
+
 # Compact content changes — 2026-11-19
 
 The compact island uses a single centered width animation across activity

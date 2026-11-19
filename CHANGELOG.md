@@ -1,3 +1,18 @@
+## 2026-11-19 — Hide Globe and Weather on the island display
+
+Globe and Weather collapse out of the bar on the output hosting an enabled
+island. They return when the island is hidden or moves to another output.
+`Osd.qml` shares the current output with the bindings in `bar-state/`.
+`install.py` wraps the stock Omarchy widgets in user-owned plugins in their
+existing bar positions, preserving their settings and panel routes.
+
+Installed with a shell restart. Backup `backups/20261119-174828/` contains the
+previous bar layout. `tests/live_bar_visibility.py` passed on eDP-2 and a
+temporary Hyprland output, covering fixed placement, focus-follow, hiding and
+restoring the island, and disconnect fallback. The display model and Python
+regressions passed. All 12 native panel clicks passed across both outputs and
+both appearances. Physical cable reconnection was outside this check.
+
 ## 2026-11-19 — Smooth compact content changes
 
 `Osd.qml` uses one compact width animation across activities, keeping the

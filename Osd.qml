@@ -12,9 +12,16 @@ import "OsdModel.js" as Model
 import "DisplayModel.js" as Displays
 import "IslandModel.js" as Island
 import "MusicModel.js" as Music
+import "bar-state" as BarState
 
 Item {
   id: root
+
+  Component.onCompleted: BarState.IslandBarState.islandWindow = window
+  Component.onDestruction: {
+    if (BarState.IslandBarState.islandWindow === window)
+      BarState.IslandBarState.islandWindow = null
+  }
 
   // ---- Legacy event/OSD state (preserved) ----
   property bool opened: false

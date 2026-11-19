@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
         if path.name != "Notifications.qml":
             shutil.copy2(path, fixture)
     shutil.copytree(ROOT / "i18n", fixture / "i18n")
+    shutil.copytree(ROOT / "bar-state", fixture / "bar-state")
     state = base / "state"
     state.mkdir()
     (state / "island.json").write_text('{"islandEnabled":false}\n')
