@@ -107,6 +107,20 @@ def main(color_only=False):
                 click('hardware.keyboard')
             assert before['effect'] in ('Static', 'Pulse', 'Breathe'), 'Choose a color effect before this test'
             if color_only:
+                def capture_color(name):
+                    # Move off the picker so the selection state is visible.
+                    button = hw()['targets']['hardware.pickColor.0']
+                    send(f'm {monitor["x"] + round(button["x"] - 140)} {monitor["y"] + round(button["y"])}')
+                    capture(name)
+
+                # Swatches are available from the RGB tab with the picker closed.
+                assert 'hardware.picker.0.plane' not in hw()['targets']
+                click('hardware.picker.0.preset.purple')
+                preset = [128, 0, 255]
+                wait_for(lambda: ready() and Hardware.status()['rgb'] == preset, 'Preset color did not reach ASUS')
+                assert hw()['rgb'] == preset
+                results['presetRgb'] = preset
+                capture_color('hardware-color-controls-live.png')
                 click('hardware.pickColor.0')
                 click('hardware.picker.0.hue')
                 click('hardware.picker.0.plane', .75, .25)
@@ -116,10 +130,7 @@ def main(color_only=False):
                 results['pickerApplied'] = True
                 results['screen'] = state()['screenName']
                 results['pickedRgb'] = chosen
-                # Move off the gradient so the capture shows the selection ring.
-                picker_button = hw()['targets']['hardware.pickColor.0']
-                send(f'm {monitor["x"] + round(picker_button["x"] - 140)} {monitor["y"] + round(picker_button["y"])}')
-                capture('hardware-color-picker-live.png')
+                capture_color('hardware-color-picker-live.png')
                 click('hardware.resetColor.0')
                 wait_for(lambda: ready() and Hardware.status()['rgb'] == [255, 0, 0], 'Reset color did not reach ASUS')
                 assert hw()['rgb'] == [255, 0, 0]
@@ -129,7 +140,6 @@ def main(color_only=False):
                 results['resetRgb'] = applied['rgb']
                 click('hardware.pickColor.0')
                 assert 'hardware.picker.0.plane' not in hw()['targets']
-                capture('hardware-color-controls-live.png')
                 return
             # Hold an unrelated fan draft while applying keyboard settings.
             click('hardware.fans')

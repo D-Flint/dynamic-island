@@ -6,6 +6,7 @@ Column {
   id: picker
   required property var hub
   required property color selectedColor
+  property bool expanded: false
   property real hue: 0
   property real saturation: 0
   property real level: 0
@@ -28,10 +29,63 @@ Column {
   }
   onSelectedColorChanged: syncColor()
   Component.onCompleted: syncColor()
-  Keys.onEscapePressed: dismissed()
+  Keys.onPressed: function(event) {
+    if (expanded && event.key === Qt.Key_Escape) {
+      event.accepted = true
+      dismissed()
+    }
+  }
+
+  Text {
+    text: picker.hub.tr("hardwareColorPresets")
+    textFormat: Text.PlainText
+    color: picker.hub.mutedInk; font.family: Style.font.family; font.pixelSize: 12
+  }
+  Flow {
+    id: presets
+    width: parent.width; spacing: 6
+    Accessible.role: Accessible.Grouping
+    Accessible.name: picker.hub.tr("hardwareColorPresets")
+    Repeater {
+      id: palette
+      // Keep common colors one click away even when the custom picker is closed.
+      model: [
+        {name: "red", rgb: "#ff0000"},
+        {name: "orange", rgb: "#ff8000"},
+        {name: "yellow", rgb: "#ffff00"},
+        {name: "green", rgb: "#00ff00"},
+        {name: "cyan", rgb: "#00ffff"},
+        {name: "blue", rgb: "#0000ff"},
+        {name: "purple", rgb: "#8000ff"},
+        {name: "magenta", rgb: "#ff00ff"},
+        {name: "white", rgb: "#ffffff"},
+        {name: "black", rgb: "#000000"},
+      ]
+      delegate: IslandButton {
+        id: swatch
+        required property var modelData
+        objectName: picker.objectName + ".preset." + modelData.name
+        hub: picker.hub
+        width: Math.max(34, Math.floor((presets.width + presets.spacing) / palette.count - presets.spacing))
+        accessibleName: picker.hub.tr("hardwarePreset." + modelData.name)
+        checkable: true; selected: picker.selectedColor.toString() === modelData.rgb
+        onClicked: picker.colorEdited(modelData.rgb)
+        HoverHandler { id: hover }
+        Controls.ToolTip.visible: hover.hovered
+        Controls.ToolTip.delay: 450
+        Controls.ToolTip.text: accessibleName
+        Rectangle {
+          anchors.centerIn: parent
+          width: 23; height: 20; radius: 5
+          color: swatch.modelData.rgb
+          border.width: 1; border.color: "#808080"
+        }
+      }
+    }
+  }
 
   Item {
-    width: parent.width; height: 120
+    width: parent.width; height: 120; visible: picker.expanded
     Rectangle {
       id: plane
       objectName: picker.objectName + ".plane"
@@ -90,6 +144,7 @@ Column {
     id: hueSlider
     objectName: picker.objectName + ".hue"
     width: parent.width; height: 26; padding: 0
+    visible: picker.expanded
     from: 0; to: 360; stepSize: 1; value: picker.hue
     // The left-to-right spectrum and its cursor use the same hue coordinates.
     LayoutMirroring.enabled: false

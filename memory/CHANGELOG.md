@@ -1,5 +1,22 @@
 # Dynamic Island changelog
 
+## 2026-11-19 — Add keyboard RGB preset swatches
+
+[KeyboardColorPicker.qml](../src/hardware/KeyboardColorPicker.qml) exposes ten
+named swatches under each editable color, including while the custom picker is
+closed. A grayscale outline marks the current preset. Swatches use the same
+live updates as the picker and RGB fields.
+
+Installed with `python install.py` and `omarchy restart shell`. Backup
+`backups/20261119-231321/`. Passed 68 Python tests, 12 Node suites and 94 Qt Quick
+checks. The [Qt color suite](../tests/hardware/tst_keyboard_color.qml) verifies
+pointer and keyboard selection and Breathe color isolation. The [live check](../tests/live_hardware.py)
+verified the purple swatch, custom picking and reset through ASUS readback on
+eDP-2 and restored the original hardware settings. See the
+[presets](../review-assets/hardware-color-controls-live.png),
+[expanded picker](../review-assets/hardware-color-picker-live.png), and
+[desktop results](../review-assets/hardware-color-verification.json).
+
 ## 2026-11-19 — Add a picker and reset to Keyboard RGB
 
 [HardwareView.qml](../src/hardware/HardwareView.qml) and

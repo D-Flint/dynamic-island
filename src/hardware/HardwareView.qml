@@ -305,7 +305,7 @@ Column {
         }
         KeyboardColorPicker {
           objectName: "hardware.picker." + colorGroup.index
-          hub: view.hub; width: parent.width; visible: pickColor.selected
+          hub: view.hub; width: parent.width; expanded: pickColor.selected
           selectedColor: Qt.rgba(colorGroup.channels[0] / 255, colorGroup.channels[1] / 255, colorGroup.channels[2] / 255, 1)
           onColorEdited: function(choice) {
             view.setColor(colorGroup.index, [Math.round(choice.r * 255), Math.round(choice.g * 255), Math.round(choice.b * 255)])

@@ -1,6 +1,11 @@
 {
+  "presetRgb": [
+    128,
+    0,
+    255
+  ],
   "pickerApplied": true,
-  "screen": "HDMI-A-1",
+  "screen": "eDP-2",
   "pickedRgb": [
     48,
     190,

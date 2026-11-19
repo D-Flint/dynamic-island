@@ -3,9 +3,9 @@
 Hover the island, then choose **Hardware**. Keyboard RGB and fan curves are
 independent; no temperature-to-color automation is installed.
 
-**Keyboard RGB:** choose an effect and select **Pick color** to open its
-inline picker. Choose a hue on the spectrum, then adjust saturation and
-brightness in the color area. Tab to these controls and use the arrow keys to
+**Keyboard RGB:** choose a swatch in **Presets** for a quick color, or select
+**Pick color** to open the inline picker. Choose a hue on the spectrum, then
+adjust saturation and brightness in the color area. Tab to these controls and use the arrow keys to
 adjust them. Escape inside the picker closes it and returns focus to **Pick
 color**. Use the RGB sliders or number fields for exact values (0–255).
 **Reset color** restores the island's default for that color (red for the first,

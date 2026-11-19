@@ -61,6 +61,29 @@ TestCase {
     hardwareState = Object.assign({}, hardwareState, payload)
     reply()
   }
+  function test_presets_are_available_without_opening_the_picker() {
+    var magenta = target("picker.0.preset.magenta")
+    var purple = target("picker.0.preset.purple")
+    verify(!target("picker.0.plane").visible)
+    verify(magenta.selected)
+    verify(waitForRendering(purple))
+    mouseClick(purple)
+    compare(view.rgb, [128, 0, 255])
+    verify(purple.selected)
+    verify(!magenta.selected)
+    verify(!target("picker.0.plane").visible)
+    apply(readWrite())
+
+    // The secondary palette uses the same choices and writes only that color.
+    var white = target("picker.1.preset.white")
+    white.forceActiveFocus()
+    keyClick(Qt.Key_Space)
+    var payload = readWrite()
+    compare(payload.rgb, [128, 0, 255])
+    compare(payload.rgb2, [255, 255, 255])
+    verify(white.selected)
+    apply(payload)
+  }
   function test_pointer_picker_and_reset_preserve_neighbor_color() {
     var pick = target("pickColor.0")
     var reset = target("resetColor.0")
