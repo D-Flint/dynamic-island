@@ -49,6 +49,8 @@ Column {
       readonly property bool scrubbing: seekPointer.pressed && previewPosition >= 0
       readonly property bool highlighted: enabled && (seekHover.hovered || scrubbing)
       readonly property real displayedFraction: previewPosition >= 0 ? Math.min(1, previewPosition / view.hub.mediaLength) : shownFraction
+      readonly property real playedWidth: width * displayedFraction
+      readonly property bool waveActive: smoothPlayback && view.enabled && previewPosition < 0 && playedWidth > track.height
       property real previewPosition: -1
       property real previousPosition: position
       property real shownFraction: 0
@@ -110,13 +112,68 @@ Column {
       Rectangle {
         id: track
         objectName: "seekTrack"
-        anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: "#2d2d2d"
+        anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; color: "transparent"
         transform: Scale {
           origin.y: track.height / 2
           yScale: seek.highlighted ? 1.4 : 1
           Behavior on yScale { NumberAnimation { duration: seek.motionEnabled ? Style.duration(140) : 0; easing.type: Easing.OutCubic } }
         }
-        Rectangle { width: parent.width * seek.displayedFraction; height: parent.height; radius: 3; color: view.accent }
+        Rectangle {
+          // Overlap the rounded ends so the wave meets the remaining track at its centerline.
+          x: Math.max(0, seek.playedWidth - track.height / 2)
+          visible: seek.playedWidth < track.width
+          width: track.width - x; height: track.height; radius: 3; color: "#2d2d2d"
+        }
+        Rectangle {
+          visible: !wave.visible
+          width: seek.playedWidth; height: track.height; radius: 3; color: view.accent
+        }
+        Canvas {
+          id: wave
+          objectName: "seekWave"
+          width: track.width; height: 14
+          anchors.verticalCenter: track.verticalCenter
+          visible: seek.motionEnabled && view.enabled && amplitude > 0 && seek.playedWidth > track.height
+          property real phase: 0
+          property real amplitude: seek.waveActive ? 3.2 : 0
+          readonly property real playedWidth: seek.playedWidth
+          readonly property color strokeColor: view.accent
+          readonly property real wavelength: 28
+          readonly property real cycle: 2 * Math.PI
+
+          Behavior on amplitude {
+            enabled: seek.motionEnabled && seek.visible && view.enabled && view.hub.hasMediaProgress
+            NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+          }
+          FrameAnimation {
+            running: seek.waveActive
+            onTriggered: wave.phase = (wave.phase + frameTime * 1000 / Style.duration(800) * wave.cycle) % wave.cycle
+          }
+          onPhaseChanged: if (visible) requestPaint()
+          onAmplitudeChanged: if (visible) requestPaint()
+          onPlayedWidthChanged: if (visible) requestPaint()
+          onStrokeColorChanged: if (visible) requestPaint()
+          onVisibleChanged: if (visible) requestPaint()
+          onPaint: {
+            const ctx = getContext("2d")
+            const center = height / 2
+            const start = track.height / 2
+            const end = playedWidth - start
+            ctx.clearRect(0, 0, width, height)
+            ctx.lineWidth = track.height
+            ctx.lineCap = "round"
+            ctx.strokeStyle = strokeColor
+            ctx.beginPath()
+            ctx.moveTo(start, center)
+            for (let x = start + 2; x < end; x += 2) {
+              const offset = x - start
+              const taper = Math.min(1, offset / 10, (end - x) / 10)
+              ctx.lineTo(x, center + amplitude * taper * Math.sin(offset / wavelength * cycle - phase))
+            }
+            ctx.lineTo(end, center)
+            ctx.stroke()
+          }
+        }
       }
       Rectangle {
         objectName: "seekThumb"

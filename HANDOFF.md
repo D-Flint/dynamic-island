@@ -1,3 +1,12 @@
+# Music seek wave — 2026-11-19
+
+The expanded Music seek wave is installed. Play a track and open Music to see
+the wave move across the played portion. Pausing, scrubbing, and either
+reduced-motion setting use a flat fill. The wave also applies in pinned Music.
+Run `qmltestrunner -input tests/music -import tests/music/imports` for wave
+lifecycle and seek regression checks. The restarted desktop island responded
+while idle. Rendered Qt frames verified the waveform with a test track.
+
 # Music seek dragging — 2026-11-19
 
 Drag the Music seek bar to preview a position and release to seek. The thumb

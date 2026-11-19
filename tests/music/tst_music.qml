@@ -195,6 +195,46 @@ TestCase {
     Style.reducedMotion = true
     compare(slider.shownFraction, 3.2 / 180)
   }
+  function test_playback_wave() {
+    const slider = button("seek")
+    const wave = button("seekWave")
+    const phase = wave.phase
+    tryVerify(() => wave.visible && wave.phase !== phase)
+    compare(slider.displayedFraction, 30 / 180)
+
+    hub.playing = false
+    const pausedPhase = wave.phase
+    tryCompare(wave, "visible", false)
+    compare(wave.phase, pausedPhase)
+    hub.playing = true
+    tryVerify(() => wave.visible && wave.phase !== pausedPhase)
+
+    hub.reportedPosition = 30
+    mousePress(slider, 200, slider.height / 2)
+    verify(!slider.waveActive)
+    mouseRelease(slider, 200, slider.height / 2)
+    verify(!slider.waveActive)
+    hub.reportedPosition = -1
+    verify(slider.waveActive)
+
+    hub.motionEnabled = false
+    compare(wave.visible, false)
+    hub.motionEnabled = true
+    tryCompare(wave, "visible", true)
+    Style.reducedMotion = true
+    compare(wave.visible, false)
+    Style.reducedMotion = false
+    tryCompare(wave, "visible", true)
+
+    view.visible = false
+    verify(!slider.waveActive)
+    view.visible = true
+    fakePlayer.position = 0
+    compare(wave.visible, false)
+    fakePlayer.position = hub.mediaLength
+    tryCompare(wave, "visible", true)
+    compare(slider.displayedFraction, 1)
+  }
   function test_lyrics_visibility_and_unavailable() {
     mouseClick(button("lyricsToggle")); compare(hub.lyricsVisible, false); compare(hub.saves, 1)
     button("lyricsToggle").forceActiveFocus()

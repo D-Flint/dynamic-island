@@ -1,3 +1,17 @@
+## 2026-11-19 — Add a playback wave to the Music seek bar
+
+The played portion of the expanded Music seek bar in `MusicView.qml` now
+travels as a grayscale wave. The wave settles flat on pause and during seek
+preview, and both reduced-motion settings keep the fill flat. Its leading
+edge stays aligned with the playback position and seek thumb.
+
+Installed with an Omarchy shell restart and backup `backups/20261119-222352/`.
+The installed QML matches the workspace and the restarted island responds.
+All 33 Qt music checks, the music model test, the isolated MPRIS transport
+check, and six Python lyrics and installer checks passed. Rendered Qt frames
+showed the wave moving and settling flat. The desktop player was idle, so
+playback visuals were checked with a test track.
+
 ## 2026-11-19 — Track the pointer while dragging the Music seek bar
 
 `MusicView.qml` moves the thumb, fill, and elapsed time with the pointer during
