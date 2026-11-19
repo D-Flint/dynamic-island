@@ -315,8 +315,9 @@ Item {
     if (pendingNotificationKeys.indexOf(key) < 0) pendingNotificationKeys = pendingNotificationKeys.concat([key]).slice(-40)
   }
   function activateNotice(key) {
-    transientTimer.stop(); transientNotificationKey = key; transientNotificationActive = true
+    transientTimer.stop(); transientNotificationKey = key
     transientRemaining = activeNotice.duration || 0
+    transientNotificationActive = true
     if (activeNotice.persistent && !expandedAny) {
       captureOrigin("notification"); notificationCenterOpen = true; panelOpen = true
     }
@@ -359,7 +360,7 @@ Item {
   Timer { id: transientTimer; onTriggered: root.finishNotice(false) }
   function pauseTransient() { if (transientTimer.running) { transientRemaining = Math.max(0, transientDeadline - Date.now()); transientTimer.stop() } }
   function resumeTransient() {
-    if (islandEnabled && transientNotificationActive && !expandedAny && !clusterHovered && transientRemaining > 0) {
+    if (islandEnabled && transientNotificationActive && !expandedAny && !clusterHovered && !transientTimer.running) {
       transientTimer.interval = Math.max(100, transientRemaining)
       transientDeadline = Date.now() + transientTimer.interval
       transientTimer.restart()
@@ -660,7 +661,10 @@ Item {
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
   }
   function close() {
-    if (expandedAny) panel.prepareCollapse()
+    if (expandedAny) {
+      panel.prepareCollapse()
+      if (transientNotificationActive && activeNotice.persistent) finishNotice(false)
+    }
     closingPanel = true
     hoverEnter.stop(); hoverCategory = ""; hoverPreview = false
     keyboardMode = false; opened = false; hovered = false; panelOpen = false
@@ -923,7 +927,7 @@ Item {
           participating: root.clusterKinds.indexOf("notification") >= 0
           kind: "notification"; accessibleName: root.transientNotificationSummary
           accentColor: root.notificationColor(root.transientNotificationPriority)
-          onClicked: {}
+          onClicked: root.bell()
           Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             Label { id: notificationBell; anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: root.ink
               SequentialAnimation on rotation { running: root.motionEnabled && root.transientNotificationActive; loops: 1; NumberAnimation { to: -12; duration: 80 } NumberAnimation { to: 12; duration: 140 } NumberAnimation { to: 0; duration: 100 } }

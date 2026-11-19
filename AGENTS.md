@@ -1,10 +1,19 @@
 # Project change records
 
-Read `README.md` and the current section of `HANDOFF.md` before editing. For
-implemented changes, add a dated entry to `CHANGELOG.md` describing behavior,
-relevant implementation files, verification, installation state, and known
-limitations. Update the current handoff when follow-up work or guidance changes.
-Keep historical entries and preserve unrelated work in the working tree.
+Read `README.md` and the current section of `HANDOFF.md` before editing.
+
+Recording changes is part of completing the task. Before committing or handing
+off any feature, fix, or desktop configuration change:
+
+- Add a dated entry at the top of `CHANGELOG.md`. Record what changed, the
+  relevant files or settings, checks and their results, installation state,
+  and any known limitations.
+- Update the current section of `HANDOFF.md` when the change affects how the
+  next agent should verify, operate, or continue the work. Record any pending
+  steps and their blockers.
+
+Include the change records with the work. Keep historical entries and preserve
+unrelated work in the working tree.
 
 ## Completing changes
 

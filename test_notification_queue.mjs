@@ -9,7 +9,7 @@ for (let i = 0; i < severity.length; i++) {
   const notice = model.notificationEvent({key: String(i), priority: severity[i]});
   assert.equal(notice.silent, severity[i] === "silent");
   assert.equal(notice.persistent, severity[i] === "action" || severity[i] === "critical");
-  assert.equal(notice.duration === 0, i === 0 || i >= 3);
+  assert.equal(notice.duration, [0, 3000, 4000, 8000, 8000][i]);
 }
 const sanitized = model.notificationEvent({key: "k\u202eX", summary: "a\n" + "x".repeat(600), count: 10000});
 assert.equal(sanitized.key, "k X");

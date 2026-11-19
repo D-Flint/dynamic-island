@@ -1,4 +1,4 @@
-"""Verify daemon delivery and timed expiry using one disposable notification."""
+"""Verify live notification delivery, closing, and compact expiry."""
 import json
 import subprocess
 import time
@@ -28,6 +28,7 @@ if (original["expanded"] or original["hovered"] or not original["islandEnabled"]
         or original["transientNotification"] or call("notifications", "isDnd") != "off"):
     raise SystemExit("Island must be collapsed, unhovered and idle, with DND off")
 title = "Island test " + uuid.uuid4().hex
+urgent_titles = [f"{title} critical {i}" for i in range(2)]
 try:
     subprocess.run(["notify-send", "--transient", "--app-name=Island test", title, "Test details"], check=True)
     received = wait_for(lambda s: any(n["summary"] == title for n in s["notificationItems"]))
@@ -37,5 +38,24 @@ try:
     assert received["transientKey"] == item["key"]
     wait_for(lambda s: not s["transientNotification"])
     print("PASS: daemon delivers transient notification text and island preview expires")
+
+    for index, urgent_title in enumerate(urgent_titles):
+        subprocess.run(["notify-send", "--transient", "--urgency=critical",
+                        f"--app-name=Island test {index}", urgent_title, "Test details"], check=True)
+        received = wait_for(lambda s: any(n["key"] == s["transientKey"] and n["summary"] == urgent_title
+                                          for n in s["notificationItems"]))
+        assert received["expanded"] and received["notificationCenterOpen"], received["clusterKinds"]
+    active_key = received["transientKey"]
+    assert call("island", "collapse") == "ok"
+    collapsed = wait_for(lambda s: not s["expanded"] and s["transientTimerRunning"])
+    assert collapsed["transientKey"] != active_key
+    assert not next(n for n in collapsed["notificationItems"] if n["key"] == active_key)["acknowledged"]
+    expired = wait_for(lambda s: not s["transientNotification"], timeout=10)
+    assert "notification" not in expired["clusterKinds"]
+    for urgent_title in urgent_titles:
+        item = next(n for n in expired["notificationItems"] if n["summary"] == urgent_title)
+        assert item["persistent"] and not item["acknowledged"], item
+    print("PASS: closing clears the current critical preview, and the queued one expires with both kept in history")
 finally:
-    call("notifications", "dismiss", title)
+    for notice in [*urgent_titles, title]:
+        call("notifications", "dismiss", notice)

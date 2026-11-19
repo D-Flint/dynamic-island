@@ -1,3 +1,12 @@
+# Island notification previews — 2026-11-19
+
+Closing the island releases the current urgent preview. Queued urgent previews
+expire from the compact island while unattended and stay in Attention until
+acknowledged. Run `python tests/live_notification.py` on a collapsed, idle island
+with DND off to verify the daemon path. `tests/layout/compact_runtime.py` uses a
+private D-Bus configuration without service directories to avoid launching desktop
+portals. Follow the change-record requirements in `AGENTS.md` before handoff.
+
 # Island clock date — 2026-11-19
 
 The clock host now defaults to a date and time. The installed horizontal format

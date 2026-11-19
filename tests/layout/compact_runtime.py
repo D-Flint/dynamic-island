@@ -103,7 +103,20 @@ ShellRoot {
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     wayland = runtime / os.environ["WAYLAND_DISPLAY"]
     env = dict(os.environ, WAYLAND_DISPLAY=str(wayland), XDG_RUNTIME_DIR=directory)
-    result = subprocess.run(["dbus-run-session", "--", "qs", "-p", str(config), "--no-color"],
+    # No service directories: the private bus must not start desktop portals.
+    bus_config = base / "dbus.conf"
+    bus_config.write_text(f'''<busconfig>
+  <type>session</type>
+  <listen>unix:path={base / "session-bus"}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow own="*"/>
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+</busconfig>''')
+    result = subprocess.run(["dbus-run-session", f"--config-file={bus_config}", "--",
+                             "qs", "-p", str(config), "--no-color"],
                             env=env, capture_output=True, text=True, timeout=10)
     output = result.stdout + result.stderr
     if result.returncode or not all(f"COMPACT_RESIZE_PASS {style}" in output for style in ("island", "notch")):

@@ -1,3 +1,22 @@
+## 2026-11-19 — Release the island after urgent notification previews
+
+Closing the expanded island clears the active urgent preview while keeping its
+unacknowledged history entry. Queued urgent previews time out after eight seconds
+in the compact island when the pointer is away. Clicking a compact notification
+opens history. `Osd.qml` handles preview dismissal and `IslandModel.js` sets its
+duration. `AGENTS.md` now makes change records a completion requirement.
+
+Installed with a shell restart and backup `backups/20261119-201318/`. The original
+portal crash alert remains in Attention and the compact island is usable again.
+Live notification checks covered normal expiry, critical dismissal, queued
+expiry and retained history. Notification policy and model suites, Qt view and
+QML parsing checks, and 17 Python checks passed.
+
+The earlier layout test started a portal instance on its private D-Bus session.
+Its exit backtrace matched the reported upstream portal teardown crash. The test
+now disables service activation on that bus. Both layout appearances passed on
+rerun with no new portal core dump. The desktop portal service stayed active.
+
 ## 2026-11-19 — Show the date in both island clock views
 
 The compact clock and expanded header show the weekday, day, month, and time.

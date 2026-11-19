@@ -194,7 +194,7 @@ function priorityFor(urgency, actionable, critical) {
 }
 
 function durationForPriority(priority) {
-  if (priority === "critical" || priority === "action") return 0
+  if (priority === "critical" || priority === "action") return 8000
   if (priority === "important") return 4000
   if (priority === "informational") return 3000
   return 0
