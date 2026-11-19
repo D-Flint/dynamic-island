@@ -60,7 +60,7 @@ Item {
   property real eventDeadline: 0
   readonly property bool notification: eventKind === "notification"
   property string barClockLabel: ""
-  readonly property string clockText: barClockLabel || now.toLocaleString(Qt.locale(Commons.I18n.formatLocale), "dddd d HH:mm")
+  readonly property string clockText: barClockLabel || now.toLocaleString(Qt.locale(Commons.I18n.formatLocale), "ddd d MMM HH:mm")
   property var shell: null
 
   // ---- Local timer (independent of hub visibility and notification expiry) ----
@@ -1036,7 +1036,9 @@ Item {
         Math.max(root.openingX + root.openingWidth - expandedWidth,
           Math.min(root.openingX, Island.placedX(root.placement, window.width, expandedWidth))))) :
         Island.placedX(root.placement, window.width, expandedWidth)
-      expandedWidth: Math.min(window.width - 16, Math.max(root.openingWidth, root.contentView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.contentView === "hardware" ? 420 : root.contentView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
+      expandedWidth: Math.min(window.width - 16, Math.max(
+        root.openingWidth, panelClock.implicitWidth + desktopControls.trailingWidth + root.inset * 2,
+        root.contentView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.contentView === "hardware" ? 420 : root.contentView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
       expandedHeight: Math.min(window.height - y - 8,
         Math.min(460, panelContent.implicitHeight + 24))
       gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
@@ -1103,9 +1105,10 @@ Item {
         x: 0; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
 
         Row { id: desktopControls; width: parent.width; spacing: 8
+          readonly property real trailingWidth: worldClockControl.width + weatherControl.width + dismissControl.width + spacing * 3
           Action {
             id: panelClock
-            width: Math.max(30, parent.width - 144); height: 26
+            width: Math.max(30, parent.width - desktopControls.trailingWidth); height: 26
             text: root.clockText; Accessible.name: strings.t("openCalendar")
             onClicked: root.openBarPanel("omarchy.clock")
             MouseArea {
@@ -1119,7 +1122,7 @@ Item {
           }
           Control { id: worldClockControl; width: 28; height: 26; text: "󰇧"; accessibleName: strings.t("openWorldClock"); onClicked: root.openBarPanel("omarchy.elsewhen") }
           Control { id: weatherControl; width: 28; height: 26; text: "󰖐"; accessibleName: strings.t("openWeather"); onClicked: root.openBarPanel("omarchy.weather") }
-          Action { width: 64; height: 26; text: strings.t("dismiss"); onClicked: root.close() }
+          Action { id: dismissControl; width: 64; height: 26; text: strings.t("dismiss"); onClicked: root.close() }
         }
 
         // Activities are tabs. History, settings and overflow are separate utilities.
@@ -1398,6 +1401,7 @@ Item {
     property bool selected: false
     property bool primary: false
     signal clicked()
+    implicitWidth: actionLabel.implicitWidth + 12
     width: 120; height: 32; radius: 9
     color: !enabled ? "#10ffffff" : actionPointer.containsMouse ? (primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.28) : "#34ffffff") : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18) : selected ? "#24ffffff" : "#12ffffff"
     opacity: enabled ? 1 : 0.45
@@ -1409,7 +1413,7 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: activateImmediately()
     Keys.onReturnPressed: activateImmediately()
     Keys.onSpacePressed: activateImmediately()
-    Label { anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: 10; font.bold: primary || selected }
+    Label { id: actionLabel; anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: 10; font.bold: primary || selected }
     MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }
 

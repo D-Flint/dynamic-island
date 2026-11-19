@@ -1,3 +1,16 @@
+## 2026-11-19 — Show the date in both island clock views
+
+The compact clock and expanded header show the weekday, day, month, and time.
+`clock-host/BarWidget.qml` defaults to the existing date-and-time preset.
+`Osd.qml` uses the same fallback and reserves enough header width for the clock
+label on narrow Music panels. Right-click still cycles through the clock presets.
+
+Installed with a shell restart and backup `backups/20261119-200338/`. The desktop
+uses `ddd d MMM h:mm AP` to preserve 12-hour time. The expanded label was
+visually checked on eDP-2. The isolated layout regression passed in both
+appearances, and the clock and island model suites, QML parsing, and 17 Python
+checks passed. Agents occupied the live compact pill during verification.
+
 ## 2026-11-19 — Hide Globe and Weather on the island display
 
 Globe and Weather collapse out of the bar on the output hosting an enabled

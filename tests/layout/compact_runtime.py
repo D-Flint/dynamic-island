@@ -1,4 +1,4 @@
-"""Check compact content resizing in an isolated Quickshell on the desktop."""
+"""Check compact resizing and clock header sizing in an isolated Quickshell."""
 
 import os
 from pathlib import Path
@@ -35,6 +35,12 @@ import "fixture" as Plugin
 
 ShellRoot {
   Plugin.Osd { id: island; barClockLabel: "0"; islandEnabled: false }
+  TextMetrics {
+    id: clockLabelMetrics
+    text: "Wednesday 30 September 11:59 PM"
+    font.family: Style.font.family
+    font.pixelSize: 10
+  }
   Timer {
     running: true; repeat: true; interval: 16
     readonly property var appearances: ["island", "notch"]
@@ -50,6 +56,15 @@ ShellRoot {
     property int stepIndex: -1
     property int intermediateFrames: 0
     property real startWidth: 0
+    function checkClockHeader() {
+      island.barClockLabel = clockLabelMetrics.text
+      if (!island.openCategory("music")) throw new Error("Could not open the music view")
+      const expanded = JSON.parse(IpcRegistry.call("island", "state", []).output)
+      const clockLabelWidth = expanded.targetWidth - 144 - island.inset * 2 - 12
+      if (clockLabelWidth < clockLabelMetrics.advanceWidth - 0.01)
+        throw new Error("Expanded header clips the clock: " + clockLabelWidth + "px available")
+      island.close()
+    }
     onTriggered: {
       if (!island.preferencesReady) return
       try {
@@ -70,6 +85,7 @@ ShellRoot {
           if (intermediateFrames < 2) throw new Error("Expected intermediate widths at step " + stepIndex)
         }
         if (++stepIndex === steps.length) {
+          checkClockHeader()
           console.log("COMPACT_RESIZE_PASS " + island.appearance)
           if (++appearanceIndex === appearances.length) { stop(); Qt.quit(); return }
           stepIndex = 0
@@ -92,4 +108,4 @@ ShellRoot {
     output = result.stdout + result.stderr
     if result.returncode or not all(f"COMPACT_RESIZE_PASS {style}" in output for style in ("island", "notch")):
         raise AssertionError(output)
-    print("PASS: compact resizing stays centered through label and activity changes in both appearances")
+    print("PASS: compact resizing stays centered and expanded clock text fits in both appearances")

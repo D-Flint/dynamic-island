@@ -1,3 +1,11 @@
+# Island clock date — 2026-11-19
+
+The clock host now defaults to a date and time. The installed horizontal format
+keeps 12-hour time and adds the date, for example `Thu 19 Nov 8:04 PM`. The compact
+clock and expanded header share the host label. Right-click cycles the available
+formats. Run `python tests/layout/compact_runtime.py` to check header fit and
+compact resizing in both appearances.
+
 # Globe and Weather bar visibility — 2026-11-19
 
 The installed widgets hide on the island's current output. They remain on
