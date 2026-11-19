@@ -1,3 +1,12 @@
+# Dynamic Island Settings — 2026-11-19
+
+Settings revision 36 is installed. Appearance, Activities and Controls share
+one panel, and Manual reveals the activity ordering controls. The Qt regression
+checks are in `tests/settings/`. Run them with `qmltestrunner -input tests/settings
+-import tests/music/imports`. The live check used the eDP-2 display and restored
+the original preferences and collapsed state. See `CHANGELOG.md` for the captures
+and installation backup.
+
 # Dynamic Island motion — 2026-11-18
 
 The core motion pass is installed with a shell restart. The backup is

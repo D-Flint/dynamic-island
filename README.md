@@ -40,7 +40,7 @@ content. The demonstration pins are closed after installation.
 No tests or runtime scenarios were run; detailed verification stays deferred.
 
 Session 6 Timer is installed as a **design preview** at revision **24**.
-Open Settings → Set a timer, or `omarchy-shell island timerSetup`. Choose a
+Open Settings → Controls → Set a timer, or `omarchy-shell island timerSetup`. Choose a
 preset or 1–1440 minutes and an optional label. Running and paused timers join
 the activity tabs, compact cluster and overflow; inactive Timer has no permanent
 tab. The compact pill has a direct pause/resume control. The expanded view adds
@@ -96,10 +96,12 @@ completed music increment, verification commands, remaining scope and next-sessi
 handoff. The shared unpinned hub is now installed at UI revision **24**.
 Hover an activity to expand it; click to keep it open. Click outside or press
 Escape to collapse. The bell always opens history, and the gear opens settings.
-Settings include left/center/right placement, compact width, preferred activity,
-category order, reduced motion and a conflict-checked keyboard shortcut. Drag
-pills to reorder, use Alt+Left/Right on a focused pill, or use the settings reorder
-buttons. At narrow widths, `+N` opens a chooser for hidden activities.
+Settings groups shape, placement, compact width and display under **Appearance**.
+Under **Activities**, choose a preferred activity and select **Manual** to reveal
+Up and Down reorder buttons. Dragging a pill or pressing Alt+Left/Right on a
+focused pill also sets manual order. **Controls** holds the visibility shortcut,
+reduced motion and timer access. At narrow widths, `+N` opens a chooser for hidden
+activities.
 
 The cluster sits below the reserved top-bar strip, and the normal calendar clock
 label is restored in the bar. Clock text also remains in the expanded hub. Both

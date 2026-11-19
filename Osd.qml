@@ -421,6 +421,7 @@ Item {
   property int compactWidthLimit: 700
   property string shortcut: "SUPER + ALT + I"
   property string shortcutResult: ""
+  readonly property bool shortcutUpdating: shortcutProcess.running
   property var activityRecency: ({})
   property bool overflowOpen: false
   property string surfaceOrigin: "agents"
@@ -804,7 +805,7 @@ Item {
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
         hardware: hardwarePanel.navigationTargets(),
-        uiRevision: 35, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 36, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: false,
@@ -1077,7 +1078,7 @@ Item {
         }
         clip: true; boundsBehavior: Flickable.StopAtBounds
         Controls.ScrollBar.vertical: Controls.ScrollBar {
-          policy: root.contentView === "hardware" && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+          policy: (root.contentView === "hardware" || root.contentView === "configuration") && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
           width: 3
           contentItem: Rectangle { implicitWidth: 3; radius: 1; color: "#929292" }
           background: Item {}
@@ -1221,89 +1222,11 @@ Item {
           onErrorChanged: if (error) panelScroll.contentY = 0
         }
 
-        // Configuration
-        Column {
+        SettingsView {
+          hub: root
           visible: root.contentView === "configuration"
           opacity: panelScroll.pageOpacity
-          width: parent.width; spacing: 10
-          Action { width: parent.width; height: 40; text: strings.t(activityTimer.active ? "timerOpenActive" : "timerSet"); onClicked: root.openTimerSetup() }
-          Label { text: strings.t("layout"); font.pixelSize: 16; font.bold: true }
-          Label { text: strings.t("placement"); color: root.mutedInk }
-          Row { width: parent.width; spacing: 6
-            Repeater { model: ["left", "center", "right"]
-              delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
-                text: strings.t(modelData); selected: root.placement === modelData; onClicked: root.setLayout({placement: modelData}) }
-            }
-          }
-          Label { text: strings.t("compactWidth"); color: root.mutedInk }
-          Row { width: parent.width; spacing: 6
-            Repeater { model: [360, 500, 700]
-              delegate: Action { required property int modelData; width: (panelContent.width - 12) / 3
-                text: modelData + " px"; selected: root.compactWidthLimit === modelData; onClicked: root.setLayout({compactWidth: modelData}) }
-            }
-          }
-          Label { text: strings.t("preferredCategory"); color: root.mutedInk }
-          Row { width: parent.width; spacing: 6
-            Repeater { model: ["auto", "music", "agents", "timer"]
-              delegate: Action { required property string modelData; width: (panelContent.width - 18) / 4
-                text: strings.t(modelData); selected: root.preferredCategory === modelData; onClicked: root.setLayout({preferredCategory: modelData}) }
-            }
-          }
-          Label { width: parent.width; wrapMode: Text.Wrap; text: strings.t("reorderHelp"); color: root.mutedInk; font.pixelSize: 11 }
-          Row { spacing: 6; width: parent.width
-            Repeater { model: root.categoryOrder
-              delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
-              text: "↔ " + strings.t(modelData)
-              onClicked: {
-                const delta = root.categoryOrder.indexOf(modelData) === 0 ? 1 : -1
-                if (root.instantPanelChange) root.withoutCompactMotion(() => root.moveCategory(modelData, delta))
-                else root.moveCategory(modelData, delta)
-              }
-            }
-            }
-          }
-          Action { width: parent.width; text: strings.t("automaticOrder"); selected: !root.userOrdered; onClicked: root.setLayout({userOrdered: false}) }
-          Action { width: parent.width; text: strings.t("reducedMotion"); selected: root.reduceMotion; onClicked: root.setLayout({reduceMotion: !root.reduceMotion}) }
-          Label { text: strings.t("keyboardShortcut"); color: root.mutedInk }
-          Row { width: parent.width; spacing: 6
-            Repeater { model: ["SUPER + ALT + I", "SUPER + CTRL + I", "off"]
-              delegate: Action { required property string modelData; width: (panelContent.width - 12) / 3
-                text: modelData === "off" ? strings.t("off") : modelData.replace("SUPER", "Super").replace("ALT", "Alt").replace("CTRL", "Ctrl")
-                selected: root.shortcut === modelData; enabled: !shortcutProcess.running; onClicked: root.setShortcut(modelData) }
-            }
-          }
-          Label { width: parent.width; visible: !!root.shortcutResult; text: root.shortcutResult; wrapMode: Text.Wrap; font.pixelSize: 11; color: root.mutedInk }
-          Rectangle { width: parent.width; height: 1; color: root.hairline }
-          Label { text: strings.t("appearance"); font.pixelSize: 14; font.bold: true }
-          Row { width: parent.width; spacing: 8
-            Repeater { model: ["island", "notch"]
-              delegate: Action {
-                required property string modelData
-                width: (panelContent.width - 8) / 2; height: 34
-                text: strings.t(modelData); selected: root.appearance === modelData
-                enabled: root.preferencesReady
-                onClicked: root.setStyle(modelData)
-              }
-            }
-          }
-          Rectangle { width: parent.width; height: 1; color: root.hairline }
-          Label { text: strings.t("display"); font.pixelSize: 14; font.bold: true }
-          Label { width: parent.width; text: root.displayLabel; color: root.mutedInk; wrapMode: Text.WrapAnywhere; font.pixelSize: 11 }
-          Flickable {
-            width: parent.width; height: Math.min(150, displayRows.implicitHeight)
-            contentHeight: displayRows.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
-            Column { id: displayRows; width: parent.width; spacing: 6
-              Repeater { model: root.displayOptions
-                delegate: Action {
-                  required property var modelData
-                  width: displayRows.width; height: 32; text: modelData.label
-                  selected: root.displayChoice === modelData.name
-                  enabled: root.preferencesReady
-                  onClicked: root.setDisplay(modelData.name)
-                }
-              }
-            }
-          }
+          width: parent.width
         }
         }
       }

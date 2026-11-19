@@ -113,16 +113,16 @@ The small island capsule has semicircular ends; expansion settles into rounded p
 
 Actions use a quiet translucent fill, stronger on hover; pinned state has a visible selected rim. Focus is an explicit bright outline. Transport has a light primary play/pause button and quiet secondary controls. Disabled controls retain visible boundaries and do not enter the keyboard path.
 
-The expanded body starts with Activity and Configuration tabs, using the same
-selected rim and focus treatment as existing actions. Activity holds live events,
-session status and media, with Pin/Unpin in its footer. Configuration groups
-labeled Appearance choices above the Display selector. Tabs expose their selected
-state to accessibility and support Left/Right keys; closing resets to Activity.
-A radio indicator and selected rim mark the saved display choice. Connected
-monitor names use plain text and elide inside each option; the current choice
-wraps above them. Long display lists scroll within the existing surface, with
-focused options kept visible. Choosing an option collapses the capsule on its
-destination display. Events pause expiry while Configuration is open.
+The gear opens Settings on the hub surface. Appearance groups shape, position,
+compact width and display. Activities groups preference and ordering. Controls
+groups the visibility shortcut, reduced motion and timer access. Use flat rows
+with one label column, quiet separators and a grayscale selected rim. At narrow
+widths, labels stack above their controls and choices wrap. The manual activity
+order shows Up and Down actions and keeps keyboard focus on the moved activity.
+Display options use plain text. A disconnected saved display shows a fallback
+message. All settings share the hub's scroll area and focused controls stay
+visible. Choosing a display collapses the capsule on its destination display.
+Events pause expiry while Settings is open.
 
 Expansion takes 260ms and collapse 200ms with OutCubic easing. Content fades with shorter exits. The three-line activity mark animates only during actual work or playback, with all timing routed through Style.duration for reduced motion. Lyrics retain the existing bounded scrolling behavior.
 

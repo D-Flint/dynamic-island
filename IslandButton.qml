@@ -9,12 +9,15 @@ Rectangle {
   property bool selected: false
   property bool checkable: false
   property bool primary: false
+  property bool instantActivation: false
+  property int textSize: 12
+  property color restColor: "transparent"
   property color accent: hub.accent
   signal clicked()
   implicitWidth: Math.max(34, caption.implicitWidth + 22)
   implicitHeight: 32
   radius: 10
-  color: primary ? accent : pointer.containsMouse ? "#1c1c1c" : selected ? "#262626" : "transparent"
+  color: primary ? accent : pointer.containsMouse ? "#1c1c1c" : selected ? "#262626" : restColor
   border.width: activeFocus || selected ? 1 : 0
   border.color: activeFocus ? hub.ink : accent
   opacity: enabled ? 1 : 0.35
@@ -24,9 +27,14 @@ Rectangle {
   Accessible.name: accessibleName
   Accessible.checkable: checkable
   Accessible.checked: checkable && selected
-  Accessible.onPressAction: if (enabled) clicked()
-  Keys.onReturnPressed: if (enabled) clicked()
-  Keys.onSpacePressed: if (enabled) clicked()
+  function activate() {
+    if (!enabled) return
+    if (instantActivation) hub.withoutPanelMotion(() => clicked())
+    else clicked()
+  }
+  Accessible.onPressAction: activate()
+  Keys.onReturnPressed: activate()
+  Keys.onSpacePressed: activate()
   Text {
     id: caption
     anchors.centerIn: parent
@@ -34,7 +42,7 @@ Rectangle {
     text: button.text
     textFormat: Text.PlainText
     font.family: Style.font.family
-    font.pixelSize: 12
+    font.pixelSize: button.textSize
     font.bold: button.primary || button.selected
     color: button.primary ? "#090909" : button.hub.ink
     scale: pointer.pressed && button.hub.motionEnabled ? 0.88 : 1

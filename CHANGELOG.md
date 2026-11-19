@@ -1,3 +1,20 @@
+## 2026-11-19 — Update the Dynamic Island Settings panel
+
+The gear tab uses compact Appearance, Activities and Controls sections.
+Manual ordering reveals Up and Down actions and keeps keyboard focus on the
+moved activity. The panel uses one scroll area, shows the reduced-motion
+preference as a switch and shows a fallback message for a disconnected saved
+display. `SettingsView.qml`, `IslandButton.qml`, `Osd.qml` and `i18n/en.json`
+implement the panel and labels.
+
+Revision 36 is installed with a shell restart. The pre-update backup is
+`backups/20261119-074030/`. Qt Settings, shared layout and Music checks passed,
+along with the Island and display model checks and five Python installer and
+shortcut checks. On eDP-2, pointer input verified Manual ordering, the reduced
+motion switch and notch selection. Preferences were restored. Live captures
+are `review-assets/settings-panel-live.png` and
+`review-assets/settings-manual-order-live.png`. Live coverage used one monitor.
+
 ## 2026-11-18 — Make island interactions respond immediately
 
 Category and utility selections switch on input. Pointer navigation gives the
