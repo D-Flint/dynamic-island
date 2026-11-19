@@ -124,7 +124,12 @@ message. All settings share the hub's scroll area and focused controls stay
 visible. Choosing a display collapses the capsule on its destination display.
 Events pause expiry while Settings is open.
 
-Expansion takes 260ms and collapse 200ms with OutCubic easing. Content fades with shorter exits. The three-line activity mark animates only during actual work or playback, with all timing routed through Style.duration for reduced motion. Lyrics retain the existing bounded scrolling behavior.
+The hub expands over 360 ms and collapses over 300 ms. Panel resizing and
+compact pill movement take 280 ms. Sine easing softens the start and end of
+each geometry change. Content fades in over 240 ms and out over 150 ms.
+Keyboard controls settle immediately, and both reduced-motion settings bypass
+these transitions. The three-line activity mark animates only during actual work
+or playback. Lyrics retain the existing bounded scrolling behavior.
 
 Icons should use subtle animation to acknowledge a click or indicate a relevant
 event, such as feedback on the media pause button or a notification bell when a

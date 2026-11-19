@@ -106,7 +106,7 @@ activities.
 The cluster sits below the reserved top-bar strip, and the normal calendar clock
 label is restored in the bar. Clock text also remains in the expanded hub. Both
 rounded and square-top appearances remain available. Category changes retain a
-single spring-sized surface, with immediate keyboard and reduced-motion paths.
+single surface that resizes smoothly, with immediate keyboard and reduced-motion paths.
 
 Session 2 verification: `node test_island_model.mjs`, `python -m unittest -v
 test_shortcut.py`, Qt Quick tests in `tests/layout`, and `python verify_layout.py`.
@@ -261,7 +261,7 @@ session isolation, permission overlap, cleanup, and installer-preservation check
 local bridge and live island using an empty temporary session and form. It makes
 no model request and deletes its test session and snapshot afterward.
 
-The Wayland window stays at its maximum size while the pill animates inside it. This avoids per-frame compositor resize negotiations and competing layer animations. Expansion takes 260 ms and collapse 200 ms, with content fades. Content keeps a stable layout and fades between states; a short hover-exit delay prevents accidental transition reversals. The transparent space around the pill remains click-through. The glass has a restrained rim and tonal shading; the three-bar activity mark runs only during real session work (or playback), and stops when hidden or reduced motion is enabled.
+The Wayland window stays at its maximum size while the pill animates inside it. The hub expands over 360 ms and collapses over 300 ms with gradual easing and content fades. Panel and compact pill geometry changes take 280 ms. A short hover-exit delay prevents accidental reversals. The transparent space around the pill remains click-through. The glass has a restrained rim and tonal shading. The three-bar activity mark runs during session work or playback and stops when hidden or reduced motion is enabled.
 
 The redesigned expanded panel gives the clock its own header region, separates session status and its wrapped title from the player, and derives height from visible content. With no track, the player is absent. Media includes artwork, title, artist, lyrics and a clear primary play/pause control. Notification actions share equal widths beneath wrapped content. The footer gives pin state a visible selected outline. `PRODUCT.md`, `DESIGN.md` and `.impeccable/design.json` record the product constraints and implemented visual system.
 

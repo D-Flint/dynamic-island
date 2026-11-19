@@ -1,3 +1,19 @@
+## 2026-11-19 — Slow and smooth Dynamic Island transitions
+
+`HubSurface.qml` now eases into and out of a 360 ms expansion and 300 ms
+collapse. Panel resizing and compact pill movement in `Osd.qml` take 280 ms.
+Content fades follow the new timing, and interrupted transitions resume from
+the current geometry. Keyboard navigation and reduced-motion paths stay instant.
+
+Installed and restarted the shell with backup `backups/20261119-162029/`.
+The installation used the desktop copies of `HardwareView.qml` and `i18n/en.json`
+to preserve their differences from the workspace. Shared Surface and Settings
+Qt checks, the Island model suite, and Python regressions passed. On HDMI-A-1,
+both appearances passed monotonic motion, fixed Wayland bounds, hover, exit,
+and click-through checks. Island expansion reached 90% in 303 ms, up from
+159 ms. The island's reduced-motion preference settled both endpoints
+immediately and was restored after verification.
+
 ## 2026-11-19 — Update the Dynamic Island Settings panel
 
 The gear tab uses compact Appearance, Activities and Controls sections.

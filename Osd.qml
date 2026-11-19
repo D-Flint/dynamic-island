@@ -453,6 +453,10 @@ Item {
     instantCompactChange = true
     try { change() } finally { Qt.callLater(restoreCompactMotion) }
   }
+  component CompactGeometryAnimation: NumberAnimation {
+    duration: Style.duration(280)
+    easing.type: Easing.InOutSine
+  }
   function moveCompactGeometry(animation, endpoint, animated) {
     animation.stop()
     const current = animation.target[animation.property]
@@ -865,13 +869,13 @@ Item {
       implicitWidth: root.clusterModel.width
       implicitHeight: root.compactPillHeight
       width: implicitWidth; height: implicitHeight
-      SpringAnimation { id: clusterSpring; target: cluster; property: "drawnX"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+      CompactGeometryAnimation { id: clusterPosition; target: cluster; property: "drawnX" }
       Component.onCompleted: { drawnX = targetX; positionReady = true }
-      onTargetXChanged: if (positionReady) root.moveCompactGeometry(clusterSpring, targetX, root.compactMotionEnabled)
+      onTargetXChanged: if (positionReady) root.moveCompactGeometry(clusterPosition, targetX, root.compactMotionEnabled)
       Connections {
         target: root
         function onCompactMotionEnabledChanged() {
-          if (!root.compactMotionEnabled) root.moveCompactGeometry(clusterSpring, cluster.targetX, false)
+          if (!root.compactMotionEnabled) root.moveCompactGeometry(clusterPosition, cluster.targetX, false)
         }
       }
       HoverHandler {
@@ -1009,7 +1013,6 @@ Item {
       id: panel
       expanded: root.expandedAny
       motion: root.panelMotionEnabled
-      hoverExpansion: root.hoverPreview
       attached: root.notch
       y: cluster.y
       compactX: root.expandedAny ? root.openingX : cluster.x + (root.clusterModel.positions[root.surfaceOrigin] || 0)
@@ -1055,8 +1058,8 @@ Item {
         property real pageOpacity: 1
         scale: root.panelMotionEnabled ? 0.98 + 0.02 * opacity : 1
         transformOrigin: Item.Top
-        NumberAnimation { id: panelFade; target: panelScroll; property: "opacity"; easing.type: Easing.OutCubic }
-        NumberAnimation { id: pageReveal; target: panelScroll; property: "pageOpacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+        NumberAnimation { id: panelFade; target: panelScroll; property: "opacity"; easing.type: Easing.InOutSine }
+        NumberAnimation { id: pageReveal; target: panelScroll; property: "pageOpacity"; to: 1; duration: Style.duration(200); easing.type: Easing.OutSine }
         function resetScroll() { cancelFlick(); contentY = 0 }
         function updateVisibility(animate) {
           const endpoint = root.expandedAny ? 1 : 0
@@ -1064,7 +1067,7 @@ Item {
           if (!animate || !root.panelMotionEnabled || opacity === endpoint) { opacity = endpoint; return }
           panelFade.from = opacity
           panelFade.to = endpoint
-          panelFade.duration = Style.duration(root.expandedAny ? 160 : 80)
+          panelFade.duration = Style.duration(root.expandedAny ? 240 : 150)
           panelFade.start()
         }
         function settlePage() { pageReveal.stop(); pageOpacity = 1 }
@@ -1272,15 +1275,15 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: accessibleName
     Accessible.description: strings.t("reorderHelp")
     Accessible.onPressAction: clicked()
-    SpringAnimation { id: positionSpring; target: pill; property: "presentedX"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
-    SpringAnimation { id: pillWidthSpring; target: pill; property: "drawnWidth"; spring: 4.5; damping: 0.32; epsilon: 0.25 }
+    CompactGeometryAnimation { id: pillPosition; target: pill; property: "presentedX" }
+    CompactGeometryAnimation { id: pillWidth; target: pill; property: "drawnWidth" }
     function settlePosition() {
       if (!positionReady || dragging) return
-      root.moveCompactGeometry(positionSpring, targetX, root.compactMotionEnabled && participating)
+      root.moveCompactGeometry(pillPosition, targetX, root.compactMotionEnabled && participating)
     }
     Component.onCompleted: { presentedX = targetX; drawnWidth = targetWidth; positionReady = true }
     onTargetXChanged: settlePosition()
-    onTargetWidthChanged: if (positionReady) root.moveCompactGeometry(pillWidthSpring, targetWidth, root.compactMotionEnabled && participating)
+    onTargetWidthChanged: if (positionReady) root.moveCompactGeometry(pillWidth, targetWidth, root.compactMotionEnabled && participating)
     onParticipatingChanged: if (!participating) {
       if (dragging) root.draggedPill = null
       settlePosition()
@@ -1289,7 +1292,7 @@ Item {
       target: root
       function onCompactMotionEnabledChanged() {
         if (root.compactMotionEnabled) return
-        root.moveCompactGeometry(pillWidthSpring, pill.targetWidth, false)
+        root.moveCompactGeometry(pillWidth, pill.targetWidth, false)
         pill.settlePosition()
       }
     }

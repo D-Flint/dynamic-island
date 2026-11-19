@@ -1,3 +1,11 @@
+# Dynamic Island easing — 2026-11-19
+
+Slower transitions are installed with a shell restart. The hub takes 360 ms to
+expand and 300 ms to collapse, and its geometry uses sine easing. Run the shared
+surface checks with `qmltestrunner -input tests/layout -import tests/music/imports`.
+Live checks covered both appearances on HDMI-A-1. The original appearance and
+motion preference were restored. See `CHANGELOG.md` for installation and timing.
+
 # Dynamic Island Settings — 2026-11-19
 
 Settings revision 36 is installed. Appearance, Activities and Controls share
