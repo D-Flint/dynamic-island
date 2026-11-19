@@ -23,6 +23,7 @@ TestCase {
   }
   function init() {
     label.width = 282; label.active = true; label.motionEnabled = true
+    label.targetWidth = Qt.binding(function() { return label.width })
     label.visible = true; label.text = longTitle
     label.resetScroll()
   }
@@ -87,6 +88,26 @@ TestCase {
     verify(label.implicitWidth > 0, "Markup-shaped titles must remain literal text")
     label.width = 0
     compare(label.scrolling, false)
+  }
+  function test_lyric_stays_centered_during_resize() {
+    label.text = "A synthetic line that fits once the compact pill finishes growing"
+    label.targetWidth = label.implicitWidth
+    label.width = label.targetWidth / 2
+    const title = label.children[0]
+    verify(label.overflow > 0)
+    compare(label.scrolling, false)
+    compare(title.x + title.width / 2, label.width / 2)
+
+    label.width = label.targetWidth
+    label.text = "Short line"
+    label.targetWidth = label.implicitWidth
+    compare(title.x + title.width / 2, label.width / 2)
+    label.width = (label.width + label.targetWidth) / 2
+    compare(title.x + title.width / 2, label.width / 2)
+
+    label.targetWidth = 20
+    label.width = 20
+    verify(label.scrolling, "Lyrics wider than the available space must still scroll")
   }
   function test_render_fixture() {
     waitForRendering(scene)

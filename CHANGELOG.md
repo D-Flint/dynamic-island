@@ -1,3 +1,15 @@
+## 2026-11-19 — Smooth compact content changes
+
+`Osd.qml` uses one compact width animation across activities, keeping the
+glass visible while content switches. `CompactMediaTitle.qml` centers lyrics
+that fit the target width and starts the marquee only for text that exceeds
+that width. This reduces the appearance of a sudden cut at the right edge.
+
+Installed with a shell restart and backup `backups/20261119-163951/`.
+The isolated desktop checks covered width changes within and between compact
+activities in both appearances. Qt checks covered centered lyrics during
+resizing and the marquee. The live sample stayed centered on HDMI-A-1.
+
 ## 2026-11-19 — Keep compact pill resizing centered
 
 `Osd.qml` centers the compact pill using its current drawn width. When the

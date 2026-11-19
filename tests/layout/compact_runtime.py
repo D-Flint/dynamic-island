@@ -33,12 +33,20 @@ import qs.Commons
 import "fixture" as Plugin
 
 ShellRoot {
-  Plugin.Osd { id: island; barClockLabel: "12:00"; islandEnabled: false }
+  Plugin.Osd { id: island; barClockLabel: "0"; islandEnabled: false }
   Timer {
     running: true; repeat: true; interval: 16
-    property var appearances: ["island", "notch"]
+    readonly property var appearances: ["island", "notch"]
+    readonly property string longLabel: "A longer synthetic clock label ".repeat(12)
+    readonly property var steps: [
+      {kind: "clock", label: longLabel},
+      {kind: "clock", label: "0"},
+      {kind: "clock", label: longLabel},
+      {kind: "agents", label: longLabel},
+      {kind: "clock", label: "0"}
+    ]
     property int appearanceIndex: 0
-    property int direction: 0
+    property int stepIndex: -1
     property int intermediateFrames: 0
     property real startWidth: 0
     onTriggered: {
@@ -46,31 +54,31 @@ ShellRoot {
       try {
         const geometry = JSON.parse(IpcRegistry.call("island", "state", []).output)
         const width = geometry.clusterWidth
-        const targetWidth = geometry.compactWidths.clock
+        const kind = geometry.clusterKinds[0]
+        const targetWidth = geometry.compactWidths[kind]
         const center = geometry.clusterX + width / 2
-        if (geometry.expanded || geometry.clusterKinds[0] !== "clock") throw new Error("Expected compact clock")
+        if (geometry.expanded) throw new Error("Expected compact mode")
         if (Math.abs(center - geometry.surfaceWidth / 2) > 0.5) throw new Error("Compact center drifted: " + center)
-        if (direction === 0) {
-          if (!geometry.motionEnabled) throw new Error("Enable shell motion to run this check")
-          island.appearance = appearances[appearanceIndex]
-          island.barClockLabel = "A longer synthetic clock label ".repeat(12)
-          startWidth = width; direction = 1
-        } else if (Math.abs(width - targetWidth) < 0.01) {
-          if (intermediateFrames < 2) throw new Error("Expected intermediate widths")
-          if (direction === 1 && width <= startWidth || direction === -1 && width >= startWidth)
-            throw new Error("Unexpected settled width: " + width)
-          intermediateFrames = 0
-          if (direction === 1) {
-            island.barClockLabel = "12:00"
-            startWidth = width; direction = -1
-          } else {
-            console.log("COMPACT_RESIZE_PASS " + island.appearance)
-            direction = 0
-            if (++appearanceIndex === appearances.length) { stop(); Qt.quit() }
+        if (!geometry.motionEnabled) throw new Error("Enable shell motion to run this check")
+        if (stepIndex >= 0) {
+          if (kind !== steps[stepIndex].kind) throw new Error("Unexpected activity: " + kind)
+          if (Math.abs(width - targetWidth) >= 0.01) {
+            if (width > Math.min(startWidth, targetWidth) && width < Math.max(startWidth, targetWidth)) intermediateFrames++
+            return
           }
-        } else if (width > Math.min(startWidth, targetWidth) && width < Math.max(startWidth, targetWidth)) {
-          intermediateFrames++
+          if (intermediateFrames < 2) throw new Error("Expected intermediate widths at step " + stepIndex)
         }
+        if (++stepIndex === steps.length) {
+          console.log("COMPACT_RESIZE_PASS " + island.appearance)
+          if (++appearanceIndex === appearances.length) { stop(); Qt.quit(); return }
+          stepIndex = 0
+        }
+        const step = steps[stepIndex]
+        startWidth = width; intermediateFrames = 0
+        island.appearance = appearances[appearanceIndex]
+        island.barClockLabel = step.label
+        island.agentSnapshots = step.kind === "agents" ? [{provider: "codex", providerLabel: "Synthetic Codex",
+          sessionId: "compact-width-test", phase: "working"}] : []
       } catch (error) { stop(); console.error(error); Qt.exit(1) }
     }
   }
@@ -83,4 +91,4 @@ ShellRoot {
     output = result.stdout + result.stderr
     if result.returncode or not all(f"COMPACT_RESIZE_PASS {style}" in output for style in ("island", "notch")):
         raise AssertionError(output)
-    print("PASS: both compact appearances stay centered through animated growth and shrinkage")
+    print("PASS: compact resizing stays centered through label and activity changes in both appearances")

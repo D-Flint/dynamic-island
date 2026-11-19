@@ -1,3 +1,10 @@
+# Compact content changes — 2026-11-19
+
+The compact island uses a single centered width animation across activity
+switches. Fitting lyrics stay centered during resizing. Both changes are
+installed. `python tests/layout/compact_runtime.py` checks the activity handoff
+on the desktop, and `tests/music/tst_compact_media.qml` covers lyric alignment.
+
 # Compact pill resizing — 2026-11-19
 
 Both sides of the compact pill grow and shrink around a fixed midpoint as

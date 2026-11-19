@@ -858,7 +858,8 @@ Item {
     // ---- Compact cluster (independent pills) ----
     Item {
       id: cluster
-      readonly property Item activePill: clusterRow.children.find(pill => pill.kind === root.clusterKinds[0]) || null
+      property real drawnWidth: 0
+      property bool widthReady: false
       // Use the width drawn on this frame so both edges resize around the same midpoint.
       x: Island.placedX("center", window.width, width)
       y: Math.max(0, (Style.bar.sizeHorizontal - root.compactPillHeight) / 2)
@@ -867,8 +868,17 @@ Item {
       opacity: 1 - panel.amount
       implicitWidth: root.clusterModel.width
       implicitHeight: root.compactPillHeight
-      width: activePill ? activePill.width : implicitWidth
+      width: drawnWidth
       height: implicitHeight
+      CompactGeometryAnimation { id: clusterWidth; target: cluster; property: "drawnWidth" }
+      Component.onCompleted: { drawnWidth = implicitWidth; widthReady = true }
+      onImplicitWidthChanged: if (widthReady) root.moveCompactGeometry(clusterWidth, implicitWidth, root.compactMotionEnabled)
+      Connections {
+        target: root
+        function onCompactMotionEnabledChanged() {
+          if (!root.compactMotionEnabled) root.moveCompactGeometry(clusterWidth, cluster.implicitWidth, false)
+        }
+      }
       HoverHandler {
         id: clusterHover
         onHoveredChanged: root.syncHoverState()
@@ -924,7 +934,10 @@ Item {
           kind: "music"; accessibleName: strings.t("music") + ": " + (root.player ? root.player.trackTitle : "")
           accentColor: "#909090"
           onClicked: {}
-          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
+          Row {
+            id: musicRow
+            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
+            readonly property real controlWidth: 80
             Row {
               width: 18; height: Math.min(20, parent.height - 4); spacing: 2; anchors.verticalCenter: parent.verticalCenter
               Repeater { model: 5; delegate: Rectangle {
@@ -936,10 +949,11 @@ Item {
               Image { anchors.fill: parent; source: root.player && /^file:/.test(root.player.trackArtUrl) ? root.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true }
               Label { anchors.centerIn: parent; text: "󰝚"; visible: !parent.children[0] || parent.children[0].status !== Image.Ready; font.pixelSize: 11; color: root.mutedInk }
             }
-            Column { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 80); spacing: 2
+            Column { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - musicRow.controlWidth); spacing: 2
               CompactMediaTitle {
                 id: musicTitle
                 width: Math.max(0, parent.width); height: implicitHeight
+                targetWidth: Math.max(0, musicPill.targetWidth - musicRow.anchors.leftMargin - musicRow.anchors.rightMargin - musicRow.controlWidth)
                 text: root.hasMedia ? Music.compactMediaText(root.player.trackTitle, root.compactLyric) : ""
                 font.family: Style.font.family; font.pixelSize: 12; color: root.ink
                 motionEnabled: root.motionEnabled
@@ -1248,16 +1262,14 @@ Item {
     readonly property real targetX: root.clusterModel.positions[kind] || 0
     readonly property real targetWidth: root.clusterModel.widths[kind] || 36
     property real presentedX: 0
-    property real drawnWidth: 36
     property bool positionReady: false
     visible: participating
     enabled: participating
-    opacity: participating ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(160) : 0; easing.type: Easing.OutCubic } }
     signal clicked()
     x: presentedX
-    width: drawnWidth
+    width: participating ? cluster.width : targetWidth
     height: root.compactPillHeight; radius: height / 2
+    clip: true
     topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius
     gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
     border.width: activeFocus ? 2 : 1
@@ -1267,14 +1279,12 @@ Item {
     Accessible.description: strings.t("reorderHelp")
     Accessible.onPressAction: clicked()
     CompactGeometryAnimation { id: pillPosition; target: pill; property: "presentedX" }
-    CompactGeometryAnimation { id: pillWidth; target: pill; property: "drawnWidth" }
     function settlePosition() {
       if (!positionReady || dragging) return
       root.moveCompactGeometry(pillPosition, targetX, root.compactMotionEnabled && participating)
     }
-    Component.onCompleted: { presentedX = targetX; drawnWidth = targetWidth; positionReady = true }
+    Component.onCompleted: { presentedX = targetX; positionReady = true }
     onTargetXChanged: settlePosition()
-    onTargetWidthChanged: if (positionReady) root.moveCompactGeometry(pillWidth, targetWidth, root.compactMotionEnabled && participating)
     onParticipatingChanged: if (!participating) {
       if (dragging) root.draggedPill = null
       settlePosition()
@@ -1282,9 +1292,7 @@ Item {
     Connections {
       target: root
       function onCompactMotionEnabledChanged() {
-        if (root.compactMotionEnabled) return
-        root.moveCompactGeometry(pillWidth, pill.targetWidth, false)
-        pill.settlePosition()
+        if (!root.compactMotionEnabled) pill.settlePosition()
       }
     }
     Row {
