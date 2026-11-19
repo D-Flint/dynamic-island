@@ -1,5 +1,26 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Simplify the Keyboard RGB overview
+
+[HardwareView.qml](../src/hardware/HardwareView.qml) keeps the active effect,
+brightness, and color presets visible. Select the effect to reveal its choices.
+**Edit color** expands the [picker](../src/hardware/KeyboardColorPicker.qml),
+HEX field, RGB sliders and reset for the selected color. Escape returns focus to
+its disclosure button. Breathe can still edit both colors independently. See the
+[hardware guide](../HARDWARE.md) for the new control locations.
+
+Passed 68 Python tests, 12 Node suites and 98 Qt Quick checks, including the
+[effect, disclosure and color tests](../tests/hardware/tst_keyboard_color.qml).
+Installed with `python -B install.py --restart-shell`, backup
+`backups/20261120-065530/`. On eDP-2 the default panel measured 359 logical
+pixels high. The [live hardware checks](../tests/live_hardware.py) confirmed
+preset, HEX, picker, reset, continuous RGB slider and brightness writes. They
+also verified fan draft isolation, custom enable and BIOS restore on an
+inactive profile, and all three fan selectors. Both runs restored the original
+settings. See the [color readback](../review-assets/hardware-keyboard-layout-verification.json),
+[overview](../review-assets/hardware-keyboard-overview-live.png), and
+[expanded editor](../review-assets/hardware-keyboard-editor-live.png).
+
 ## 2026-11-19 — Add 10-second playback jumps
 
 [MusicView.qml](../src/music/MusicView.qml) adds rewind and forward beside

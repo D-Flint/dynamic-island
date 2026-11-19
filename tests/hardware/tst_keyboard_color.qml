@@ -17,7 +17,8 @@ TestCase {
     function tr(key) {
       const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
         hardwareSelectedPoint: "Point %1 of %2", hardwarePickColorName: "Pick %1",
-        hardwareResetColorName: "Reset %1", hardwarePickColor: "Pick color", hardwareResetColor: "Reset color"}
+        hardwareEffectChoice: "Lighting effect, %1",
+        hardwareResetColorName: "Reset %1", hardwarePickColor: "Edit color", hardwareResetColor: "Reset color"}
       return formats[key] || key
     }
     function revealFocus(item) {}
@@ -42,6 +43,7 @@ TestCase {
       activeProfile: "Balanced", profiles: {}
     }
     view.section = "keyboard"
+    view.effectChoicesOpen = false
     view.openColorPicker = -1
     view.send({action: "status"})
     reply()
@@ -73,6 +75,7 @@ TestCase {
     compare(primary.text, "#FF00FF")
     compare(secondary.text, "#1D54B6")
 
+    target("pickColor.0").activate()
     enterHex(primary, "#1a2b3c", Qt.Key_Return)
     var first = readWrite()
     compare(first.rgb, [26, 43, 60])
@@ -80,6 +83,7 @@ TestCase {
     compare(primary.text, "#1A2B3C")
     apply(first)
 
+    target("pickColor.1").activate()
     enterHex(secondary, "00ff80", Qt.Key_Tab)
     var second = readWrite()
     compare(second.rgb, [26, 43, 60])
@@ -88,6 +92,7 @@ TestCase {
     apply(second)
 
     // Invalid or canceled input keeps the active color and schedules no write.
+    target("pickColor.0").activate()
     enterHex(primary, "#11223344", Qt.Key_Return)
     compare(primary.text, "#1A2B3C")
     enterHex(primary, "#12345", Qt.Key_Tab)
@@ -95,6 +100,55 @@ TestCase {
     enterHex(primary, "#ABCDEF", Qt.Key_Escape)
     compare(primary.text, "#1A2B3C")
     verify(!view.busy)
+  }
+  function test_effect_choices_reveal_and_close_on_selection_or_escape() {
+    var effect = target("effect")
+    var pulse = target("effect.Pulse")
+    verify(effect.visible)
+    verify(!pulse.visible)
+    effect.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    verify(pulse.visible)
+    pulse.forceActiveFocus()
+    keyClick(Qt.Key_Escape)
+    verify(effect.activeFocus)
+    verify(!pulse.visible)
+    verify(!view.busy)
+
+    keyClick(Qt.Key_Space)
+    pulse.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(view.effect, "Pulse")
+    verify(effect.activeFocus)
+    verify(!pulse.visible)
+    apply(readWrite())
+  }
+  function test_custom_controls_follow_the_active_color_and_return_focus() {
+    var pick = target("pickColor.0")
+    var slider = target("slider.0.0")
+    var hex = target("picker.0.hex.input")
+    verify(!slider.visible && !hex.visible && !target("resetColor.0").visible)
+    var collapsedHeight = view.implicitHeight
+    var next = pick.nextItemInFocusChain()
+    verify(next === target("picker.0.preset.red"))
+
+    pick.activate()
+    verify(slider.visible && hex.visible && target("resetColor.0").visible)
+    verify(!target("picker.1.hex.input").visible)
+    tryVerify(() => view.implicitHeight > collapsedHeight)
+    target("color.0.0.input").forceActiveFocus()
+    keyClick(Qt.Key_Escape)
+    verify(pick.activeFocus)
+    verify(!slider.visible)
+    tryCompare(view, "implicitHeight", collapsedHeight)
+
+    // Changing tabs clears the editor while retaining the two current colors.
+    pick.activate()
+    view.section = "fans"
+    view.section = "keyboard"
+    verify(!hex.visible && !slider.visible)
+    compare(view.rgb, [255, 0, 255])
+    compare(view.rgb2, [29, 84, 182])
   }
   function test_presets_are_available_without_opening_the_picker() {
     var magenta = target("picker.0.preset.magenta")
@@ -179,6 +233,7 @@ TestCase {
     verify(pick.activeFocus)
 
     var reset = target("resetColor.1")
+    keyClick(Qt.Key_Return)
     reset.forceActiveFocus()
     keyClick(Qt.Key_Space)
     var restored = readWrite()

@@ -128,14 +128,14 @@ def main(color_only=False):
                 wait_for(lambda: ready() and Hardware.status()['rgb'] == preset, 'Preset color did not reach ASUS')
                 assert hw()['rgb'] == preset
                 results['presetRgb'] = preset
+                capture_color('hardware-keyboard-overview-live.png')
                 # Enter the code through real keyboard input and verify all three RGB bytes.
+                set_picker_open(True)
                 field('hardware.picker.0.hex', '#bb00ff')
                 entered_rgb = [187, 0, 255]
                 wait_for(lambda: ready() and Hardware.status()['rgb'] == entered_rgb, 'HEX color did not reach ASUS')
                 assert hw()['rgb'] == entered_rgb
                 results['enteredHexRgb'] = entered_rgb
-                capture_color('hardware-color-controls-live.png')
-                set_picker_open(True)
                 click('hardware.picker.0.hue')
                 click('hardware.picker.0.plane', .75, .25)
                 chosen = hw()['rgb']
@@ -144,7 +144,7 @@ def main(color_only=False):
                 results['pickerApplied'] = True
                 results['screen'] = state()['screenName']
                 results['pickedRgb'] = chosen
-                capture_color('hardware-color-picker-live.png')
+                capture_color('hardware-keyboard-editor-live.png')
                 click('hardware.resetColor.0')
                 wait_for(lambda: ready() and Hardware.status()['rgb'] == [255, 0, 0], 'Reset color did not reach ASUS')
                 assert hw()['rgb'] == [255, 0, 0]
@@ -162,6 +162,8 @@ def main(color_only=False):
             field('hardware.temp.0', temperature)
             fan_draft = hw()['points']
             click('hardware.keyboard')
+            # Precision controls share the inline editor with the graphical picker.
+            click('hardware.pickColor.0')
             # A real, held drag must apply before release and retain its latest
             # value after many moves, without disabling the pressed slider.
             slider_name = 'hardware.slider.0.1'
@@ -260,10 +262,12 @@ def main(color_only=False):
                 click('hardware.fan.' + selected_fan)
                 assert hw()['points'] == before['profiles'][profile][selected_fan]['points']
             results['allThreeFanEditors'] = True
-            # Reveal the top of the fan page for the review capture.
+            # Switching back closes the color editor, so reopen it to restore RGB.
             click('hardware.keyboard')
+            click('hardware.pickColor.0')
             field('hardware.color.0.1', before['rgb'][1])
             wait_for(lambda: ready() and Hardware.status()['rgb'] == before['rgb'], 'Keyboard restore failed')
+            # Reveal the top of the fan page for the review capture.
             click('hardware.fans')
             for _ in range(10): send('s -100')
             time.sleep(.3)
@@ -289,7 +293,7 @@ def main(color_only=False):
             send(f'm {cursor["x"]} {cursor["y"]}')
             pointer.stdin.close(); pointer.wait(timeout=3)
         focus(focused)
-        evidence = 'hardware-color-verification.json' if color_only else 'hardware-verification.json'
+        evidence = 'hardware-keyboard-layout-verification.json' if color_only else 'hardware-verification.json'
         (ROOT / 'review-assets' / evidence).write_text(json.dumps(results, indent=2) + '\n')
         assert results['originalHardwareRestored']
         print(json.dumps(results, indent=2))

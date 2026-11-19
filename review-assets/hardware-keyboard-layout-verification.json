@@ -1,0 +1,26 @@
+{
+  "presetRgb": [
+    128,
+    0,
+    255
+  ],
+  "enteredHexRgb": [
+    187,
+    0,
+    255
+  ],
+  "pickerApplied": true,
+  "screen": "eDP-2",
+  "pickedRgb": [
+    48,
+    192,
+    192
+  ],
+  "resetAppliedAndPreservedOtherSettings": true,
+  "resetRgb": [
+    255,
+    0,
+    0
+  ],
+  "originalHardwareRestored": true
+}

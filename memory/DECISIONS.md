@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-20 — Keep common keyboard lighting controls visible
+
+[HardwareView.qml](../src/hardware/HardwareView.qml) shows the active effect,
+brightness, and preset swatches on the overview. The effect selector reveals
+choices inline. **Edit color** expands the graphical picker and exact controls
+for one color at a time. This keeps common edits one click away and lets
+custom editing use the existing focus, scroll, and live-write handling.
+
 ## 2026-11-19 — Keep 10-second jumps within the current track
 
 [MusicView.qml](../src/music/MusicView.qml) clamps jump targets to the track

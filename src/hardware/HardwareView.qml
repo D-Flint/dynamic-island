@@ -27,6 +27,7 @@ Column {
   readonly property var defaultColors: [[255, 0, 0], [0, 0, 0]]
   property var rgb: defaultColors[0]
   property var rgb2: defaultColors[1]
+  property bool effectChoicesOpen: false
   property int openColorPicker: -1
   property int brightness: 2
   property string speed: "Med"
@@ -137,9 +138,15 @@ Column {
       origin: {x: origin.x, y: origin.y}, targets: targets}
   }
   onEffectChanged: openColorPicker = -1
-  onSectionChanged: openColorPicker = -1
+  onSectionChanged: {
+    effectChoicesOpen = false
+    openColorPicker = -1
+  }
   onVisibleChanged: {
-    if (!visible) openColorPicker = -1
+    if (!visible) {
+      effectChoicesOpen = false
+      openColorPicker = -1
+    }
     else if (!busy) send({action: "status"})
   }
   Component.onCompleted: if (visible) send({action: "status"})
@@ -244,7 +251,7 @@ Column {
   Row {
     width: parent.width; spacing: 8
     Caption { width: parent.width - 88; text: view.hub.tr("hardware"); font.pixelSize: 18; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-    IslandButton { hub: view.hub; width: 80; text: view.hub.tr(view.busy ? "hardwareLoading" : "hardwareReload"); enabled: !view.busy; onClicked: view.send({action: "status"}) }
+    IslandButton { hub: view.hub; width: 80; text: view.hub.tr("hardwareReload"); enabled: !view.busy; onClicked: view.send({action: "status"}) }
   }
   Row {
     width: parent.width; spacing: 8
@@ -262,12 +269,109 @@ Column {
     width: parent.width; spacing: 12; visible: view.ready && view.section === "keyboard"
     // Keep pointer capture and keyboard editing alive during RGB writes.
     enabled: !request.running || view.pendingAction === "rgb"
-    Caption { text: view.hub.tr("hardwareEffect"); color: view.hub.mutedInk }
-    Flow { width: parent.width; spacing: 6
-      Repeater { model: view.snapshot.effects || []
-        delegate: IslandButton { required property string modelData; hub: view.hub
-          text: view.hub.tr("hardwareEffect." + modelData); selected: view.effect === modelData; checkable: true
-          onClicked: { view.effect = modelData; view.queueKeyboard() }
+    Column {
+      width: parent.width; spacing: 6
+      // Reveal the alternatives inline so they share the hub's scroll and focus handling.
+      Keys.onEscapePressed: function(event) {
+        if (!view.effectChoicesOpen) { event.accepted = false; return }
+        view.hub.withoutPanelMotion(function() {
+          view.effectChoicesOpen = false
+          effectControl.forceActiveFocus()
+        })
+      }
+      RowLayout {
+        width: parent.width; spacing: 8
+        Caption {
+          Layout.fillWidth: true
+          text: view.hub.tr("hardwareEffect"); color: view.hub.mutedInk
+          wrapMode: Text.Wrap
+        }
+        IslandButton {
+          id: effectControl
+          objectName: "hardware.effect"
+          Layout.preferredWidth: 148
+          hub: view.hub
+          text: view.hub.tr("hardwareEffect." + view.effect)
+          accessibleName: view.hub.tr("hardwareEffectChoice").arg(text)
+          restColor: "#1c1c1c"
+          checkable: true; selected: view.effectChoicesOpen
+          instantActivation: true
+          onClicked: {
+            view.openColorPicker = -1
+            view.effectChoicesOpen = !view.effectChoicesOpen
+          }
+          Row {
+            anchors.right: parent.right; anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            rotation: effectControl.selected ? 180 : 0
+            Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
+            Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
+          }
+        }
+      }
+      Flow {
+        width: parent.width; spacing: 6; visible: view.effectChoicesOpen
+        Repeater { model: view.snapshot.effects || []
+          delegate: IslandButton {
+            id: option
+            required property string modelData
+            objectName: "hardware.effect." + modelData
+            hub: view.hub
+            text: view.hub.tr("hardwareEffect." + modelData)
+            selected: view.effect === modelData; checkable: true; instantActivation: true
+            onClicked: {
+              if (option.activeFocus) effectControl.forceActiveFocus()
+              view.effectChoicesOpen = false
+              if (view.effect !== modelData) {
+                view.effect = modelData
+                view.queueKeyboard()
+              }
+            }
+          }
+        }
+      }
+    }
+    RowLayout {
+      width: parent.width; spacing: 8
+      Caption {
+        Layout.fillWidth: true
+        text: view.hub.tr("hardwareBrightness"); color: view.hub.mutedInk
+        wrapMode: Text.Wrap
+      }
+      Row {
+        id: brightnessChoices
+        Layout.preferredWidth: Math.min(view.width * 0.72, 272)
+        spacing: 4
+        Repeater { model: ["hardwareOff", "hardwareLow", "hardwareMedium", "hardwareHigh"]
+          delegate: IslandButton {
+            required property int index
+            required property string modelData
+            hub: view.hub; width: (brightnessChoices.width - brightnessChoices.spacing * 3) / 4
+            text: view.hub.tr(modelData); selected: view.brightness === index; checkable: true
+            objectName: "hardware.brightness." + index
+            onClicked: { view.brightness = index; view.queueKeyboard() }
+          }
+        }
+      }
+    }
+    RowLayout {
+      width: parent.width; spacing: 8; visible: view.effect !== "Static"
+      Caption {
+        Layout.fillWidth: true
+        text: view.hub.tr("hardwareSpeed"); color: view.hub.mutedInk
+        wrapMode: Text.Wrap
+      }
+      Row {
+        id: speedChoices
+        Layout.preferredWidth: brightnessChoices.width
+        spacing: 4
+        Repeater { model: ["Low", "Med", "High"]
+          delegate: IslandButton {
+            required property string modelData
+            hub: view.hub; width: (speedChoices.width - speedChoices.spacing * 2) / 3
+            text: view.hub.tr("hardwareSpeed." + modelData); selected: view.speed === modelData; checkable: true
+            onClicked: { view.speed = modelData; view.queueKeyboard() }
+          }
         }
       }
     }
@@ -279,9 +383,24 @@ Column {
         readonly property var channels: view.colorChannels(index)
         readonly property var defaultChannels: view.defaultColors[index]
         readonly property string colorLabel: view.hub.tr(index === 0 ? "hardwareColor" : "hardwareColor2")
+        readonly property bool editing: view.openColorPicker === index
+        readonly property color currentColor: Qt.rgba(channels[0] / 255, channels[1] / 255, channels[2] / 255, 1)
         width: view.width; spacing: 6
+        // Escape from any custom control returns to the matching color's disclosure.
+        Keys.onEscapePressed: function(event) {
+          if (!editing) { event.accepted = false; return }
+          view.hub.withoutPanelMotion(function() {
+            view.openColorPicker = -1
+            pickColor.forceActiveFocus()
+          })
+        }
+        Rectangle { width: parent.width; height: 1; color: "#383838" }
         RowLayout {
-          width: parent.width; spacing: 6
+          width: parent.width; spacing: 8
+          Rectangle {
+            implicitWidth: 16; implicitHeight: 16; radius: 4
+            color: colorGroup.currentColor; border.color: "#808080"; border.width: 1
+          }
           Caption {
             Layout.fillWidth: true
             text: colorGroup.colorLabel; color: view.hub.mutedInk; elide: Text.ElideRight
@@ -291,69 +410,53 @@ Column {
             objectName: "hardware.pickColor." + colorGroup.index
             hub: view.hub; text: view.hub.tr("hardwarePickColor")
             accessibleName: view.hub.tr("hardwarePickColorName").arg(colorGroup.colorLabel)
-            checkable: true; selected: view.openColorPicker === colorGroup.index
+            checkable: true; selected: colorGroup.editing
+            restColor: "#1c1c1c"
             instantActivation: true
-            onClicked: view.openColorPicker = selected ? -1 : colorGroup.index
+            onClicked: {
+              view.effectChoicesOpen = false
+              view.openColorPicker = selected ? -1 : colorGroup.index
+            }
+          }
+        }
+        KeyboardColorPicker {
+          objectName: "hardware.picker." + colorGroup.index
+          hub: view.hub; width: parent.width; expanded: colorGroup.editing
+          selectedColor: colorGroup.currentColor
+          onColorEdited: function(choice) {
+            view.setColor(colorGroup.index, [Math.round(choice.r * 255), Math.round(choice.g * 255), Math.round(choice.b * 255)])
+          }
+        }
+        Column {
+          width: parent.width; spacing: 6; visible: colorGroup.editing
+          Repeater { model: ["hardwareRed", "hardwareGreen", "hardwareBlue"]
+            delegate: Row {
+              required property int index
+              required property string modelData
+              width: colorGroup.width; spacing: 8
+              Caption { width: 48; text: view.hub.tr(modelData); anchors.verticalCenter: parent.verticalCenter }
+              Slider { objectName: "hardware.slider." + colorGroup.index + "." + index
+                width: parent.width - 128; value: colorGroup.channels[index]
+                Accessible.name: view.hub.tr(modelData)
+                onMoved: view.editChannel(colorGroup.index, index, Math.round(value))
+              }
+              Field { objectName: "hardware.color." + colorGroup.index + "." + index
+                value: colorGroup.channels[index]; label: view.hub.tr(modelData)
+                onEdited: function(number) { view.editChannel(colorGroup.index, index, number) }
+              }
+            }
           }
           IslandButton {
             objectName: "hardware.resetColor." + colorGroup.index
+            anchors.right: parent.right
             hub: view.hub; text: view.hub.tr("hardwareResetColor")
             accessibleName: view.hub.tr("hardwareResetColorName").arg(colorGroup.colorLabel)
             enabled: colorGroup.channels.some((value, channel) => value !== colorGroup.defaultChannels[channel])
             onClicked: view.setColor(colorGroup.index, colorGroup.defaultChannels)
           }
         }
-        KeyboardColorPicker {
-          objectName: "hardware.picker." + colorGroup.index
-          hub: view.hub; width: parent.width; expanded: pickColor.selected
-          selectedColor: Qt.rgba(colorGroup.channels[0] / 255, colorGroup.channels[1] / 255, colorGroup.channels[2] / 255, 1)
-          onColorEdited: function(choice) {
-            view.setColor(colorGroup.index, [Math.round(choice.r * 255), Math.round(choice.g * 255), Math.round(choice.b * 255)])
-          }
-          onDismissed: view.hub.withoutPanelMotion(function() {
-            view.openColorPicker = -1
-            pickColor.forceActiveFocus()
-          })
-        }
-        Repeater { model: ["hardwareRed", "hardwareGreen", "hardwareBlue"]
-          delegate: Row {
-            required property int index
-            required property string modelData
-            width: colorGroup.width; spacing: 8
-            Caption { width: 48; text: view.hub.tr(modelData); anchors.verticalCenter: parent.verticalCenter }
-            Slider { objectName: "hardware.slider." + colorGroup.index + "." + index
-              width: parent.width - 128; value: colorGroup.channels[index]
-              Accessible.name: view.hub.tr(modelData)
-              onMoved: view.editChannel(colorGroup.index, index, Math.round(value))
-            }
-            Field { objectName: "hardware.color." + colorGroup.index + "." + index
-              value: colorGroup.channels[index]; label: view.hub.tr(modelData)
-              onEdited: function(number) { view.editChannel(colorGroup.index, index, number) }
-            }
-          }
-        }
       }
     }
-    Caption { text: view.hub.tr("hardwareBrightness"); color: view.hub.mutedInk }
-    Row { width: parent.width; spacing: 6
-      Repeater { model: ["hardwareOff", "hardwareLow", "hardwareMedium", "hardwareHigh"]
-        delegate: IslandButton { required property int index; required property string modelData
-          hub: view.hub; width: (view.width - 18) / 4; text: view.hub.tr(modelData); selected: view.brightness === index; checkable: true
-          objectName: "hardware.brightness." + index
-          onClicked: { view.brightness = index; view.queueKeyboard() }
-        }
-      }
-    }
-    Row { width: parent.width; spacing: 6; visible: view.effect !== "Static"
-      Caption { width: 48; text: view.hub.tr("hardwareSpeed"); anchors.verticalCenter: parent.verticalCenter }
-      Repeater { model: ["Low", "Med", "High"]
-        delegate: IslandButton { required property string modelData; hub: view.hub; width: (view.width - 66) / 3
-          text: view.hub.tr("hardwareSpeed." + modelData); selected: view.speed === modelData; checkable: true
-          onClicked: { view.speed = modelData; view.queueKeyboard() }
-        }
-      }
-    }
-    Caption { width: parent.width; text: view.hub.tr("hardwareKeyboardLive"); wrapMode: Text.Wrap; color: view.hub.mutedInk }
     IslandButton { objectName: "hardware.applyRgb"; hub: view.hub; width: parent.width; primary: true
       visible: !!view.error; enabled: !view.busy; text: view.hub.tr("hardwareApplyRgb")
       onClicked: view.queueKeyboard()

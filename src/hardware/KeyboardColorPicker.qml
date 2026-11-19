@@ -13,7 +13,6 @@ Column {
   property real saturation: 0
   property real level: 0
   signal colorEdited(color choice)
-  signal dismissed()
   spacing: 6
 
   function colorAtCursor() { return Qt.hsva((hue % 360) / 360, saturation, level, 1) }
@@ -31,58 +30,6 @@ Column {
   }
   onSelectedColorChanged: syncColor()
   Component.onCompleted: syncColor()
-  Keys.onPressed: function(event) {
-    if (expanded && event.key === Qt.Key_Escape) {
-      event.accepted = true
-      dismissed()
-    }
-  }
-
-  RowLayout {
-    width: parent.width; spacing: 8
-    Text {
-      Layout.fillWidth: true
-      text: picker.hub.tr("hardwareColorPresets")
-      textFormat: Text.PlainText
-      color: picker.hub.mutedInk; font.family: Style.font.family; font.pixelSize: 12
-    }
-    Text {
-      text: picker.hub.tr("hardwareHex")
-      textFormat: Text.PlainText
-      color: picker.hub.mutedInk; font.family: Style.font.family; font.pixelSize: 12
-    }
-    Rectangle {
-      implicitWidth: 84; implicitHeight: 32; radius: 8; color: "#1c1c1c"
-      border.width: hexInput.activeFocus ? 1 : 0; border.color: picker.hub.ink
-      TextInput {
-        id: hexInput
-        objectName: picker.objectName + ".hex.input"
-        anchors.fill: parent; anchors.margins: 5
-        text: picker.hexCode; color: picker.hub.ink
-        font.family: Style.font.family; font.pixelSize: 12; font.features: {"tnum": 1}
-        horizontalAlignment: TextInput.AlignHCenter; verticalAlignment: TextInput.AlignVCenter
-        selectionColor: "#cacaca"; selectedTextColor: "#090909"
-        activeFocusOnTab: true; selectByMouse: true
-        Accessible.name: picker.hub.tr("hardwareHex")
-        Accessible.description: picker.hub.tr("hardwareHexFormat")
-        onActiveFocusChanged: if (activeFocus) picker.hub.revealFocus(this)
-
-        function restoreColor() { text = Qt.binding(() => picker.hexCode) }
-        onEditingFinished: {
-          // Only commit a complete RGB value, then resume showing the current color.
-          const code = text.trim()
-          if (visible && /^#?[0-9a-f]{6}$/i.test(code)) picker.colorEdited("#" + code.slice(-6))
-          restoreColor()
-        }
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Escape && text !== picker.hexCode) {
-            restoreColor()
-            event.accepted = true
-          }
-        }
-      }
-    }
-  }
   Flow {
     id: presets
     width: parent.width; spacing: 6
@@ -219,6 +166,47 @@ Column {
         anchors.fill: parent; anchors.margins: -2; radius: 7
         visible: hueSlider.activeFocus; color: "transparent"
         border.width: 1; border.color: picker.hub.ink
+      }
+    }
+  }
+
+  RowLayout {
+    width: parent.width; spacing: 8; visible: picker.expanded
+    Text {
+      Layout.fillWidth: true
+      text: picker.hub.tr("hardwareHex")
+      textFormat: Text.PlainText
+      color: picker.hub.mutedInk; font.family: Style.font.family; font.pixelSize: 12
+    }
+    Rectangle {
+      implicitWidth: 84; implicitHeight: 32; radius: 8; color: "#1c1c1c"
+      border.width: hexInput.activeFocus ? 1 : 0; border.color: picker.hub.ink
+      TextInput {
+        id: hexInput
+        objectName: picker.objectName + ".hex.input"
+        anchors.fill: parent; anchors.margins: 5
+        text: picker.hexCode; color: picker.hub.ink
+        font.family: Style.font.family; font.pixelSize: 12; font.features: {"tnum": 1}
+        horizontalAlignment: TextInput.AlignHCenter; verticalAlignment: TextInput.AlignVCenter
+        selectionColor: "#cacaca"; selectedTextColor: "#090909"
+        activeFocusOnTab: true; selectByMouse: true
+        Accessible.name: picker.hub.tr("hardwareHex")
+        Accessible.description: picker.hub.tr("hardwareHexFormat")
+        onActiveFocusChanged: if (activeFocus) picker.hub.revealFocus(this)
+
+        function restoreColor() { text = Qt.binding(() => picker.hexCode) }
+        onEditingFinished: {
+          // Only commit a complete RGB value, then resume showing the current color.
+          const code = text.trim()
+          if (visible && /^#?[0-9a-f]{6}$/i.test(code)) picker.colorEdited("#" + code.slice(-6))
+          restoreColor()
+        }
+        Keys.onPressed: function(event) {
+          if (event.key === Qt.Key_Escape && text !== picker.hexCode) {
+            restoreColor()
+            event.accepted = true
+          }
+        }
       }
     }
   }

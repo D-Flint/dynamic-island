@@ -3,13 +3,14 @@
 Hover the island, then choose **Hardware**. Keyboard RGB and fan curves are
 independent; no temperature-to-color automation is installed.
 
-**Keyboard RGB:** choose a swatch in **Presets** for a quick color, or select
-**Pick color** to open the inline picker. Choose a hue on the spectrum, then
-adjust saturation and brightness in the color area. Tab to these controls and
-use the arrow keys to adjust them. Escape inside the picker closes it and
-returns focus to **Pick color**. The **HEX** field beside **Presets** shows the
-current color. Type or paste six hexadecimal digits with an optional leading
-`#`, then press Enter or leave the field to apply. Escape cancels the edit.
+**Keyboard RGB:** select the current **Lighting effect** to see the available
+effects. Set **Brightness** or choose a preset swatch directly. Select
+**Edit color** to open the inline picker and exact color controls. Choose a hue
+on the spectrum, then adjust saturation and brightness in the color area. Tab
+to these controls and use the arrow keys to adjust them. The **HEX** field
+shows the current color. Type or paste six hexadecimal digits with an optional
+leading `#`, then press Enter or leave the field to apply. Escape cancels a
+pending HEX edit. Escape from the color editor returns focus to **Edit color**.
 The RGB sliders and number fields also let you enter exact values (0–255).
 **Reset color** restores the island's default for that color (red for the first,
 black for the second) and preserves the effect, speed, and keyboard brightness.
