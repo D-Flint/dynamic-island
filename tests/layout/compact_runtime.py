@@ -1,0 +1,86 @@
+"""Check compact content resizing in an isolated Quickshell on the desktop."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
+    base = Path(directory)
+    fixture = base / "fixture"
+    fixture.mkdir()
+    for path in (*ROOT.glob("*.qml"), *ROOT.glob("*.js")):
+        if path.name != "Notifications.qml":
+            shutil.copy2(path, fixture)
+    shutil.copytree(ROOT / "i18n", fixture / "i18n")
+    state = base / "state"
+    state.mkdir()
+    (state / "island.json").write_text('{"islandEnabled":false}\n')
+    for name in ("Osd.qml", "TimerState.qml"):
+        path = fixture / name
+        path.write_text(path.read_text().replace(
+            'Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state}/'))
+    (fixture / "AgentStatus.py").write_text("import time\ntime.sleep(15)\n")
+    (base / "Commons").symlink_to("/usr/share/omarchy/shell/Commons")
+    config = base / "shell.qml"
+    config.write_text('''import QtQuick
+import Quickshell
+import qs.Commons
+import "fixture" as Plugin
+
+ShellRoot {
+  Plugin.Osd { id: island; barClockLabel: "12:00"; islandEnabled: false }
+  Timer {
+    running: true; repeat: true; interval: 16
+    property var appearances: ["island", "notch"]
+    property int appearanceIndex: 0
+    property int direction: 0
+    property int intermediateFrames: 0
+    property real startWidth: 0
+    onTriggered: {
+      if (!island.preferencesReady) return
+      try {
+        const geometry = JSON.parse(IpcRegistry.call("island", "state", []).output)
+        const width = geometry.clusterWidth
+        const targetWidth = geometry.compactWidths.clock
+        const center = geometry.clusterX + width / 2
+        if (geometry.expanded || geometry.clusterKinds[0] !== "clock") throw new Error("Expected compact clock")
+        if (Math.abs(center - geometry.surfaceWidth / 2) > 0.5) throw new Error("Compact center drifted: " + center)
+        if (direction === 0) {
+          if (!geometry.motionEnabled) throw new Error("Enable shell motion to run this check")
+          island.appearance = appearances[appearanceIndex]
+          island.barClockLabel = "A longer synthetic clock label ".repeat(12)
+          startWidth = width; direction = 1
+        } else if (Math.abs(width - targetWidth) < 0.01) {
+          if (intermediateFrames < 2) throw new Error("Expected intermediate widths")
+          if (direction === 1 && width <= startWidth || direction === -1 && width >= startWidth)
+            throw new Error("Unexpected settled width: " + width)
+          intermediateFrames = 0
+          if (direction === 1) {
+            island.barClockLabel = "12:00"
+            startWidth = width; direction = -1
+          } else {
+            console.log("COMPACT_RESIZE_PASS " + island.appearance)
+            direction = 0
+            if (++appearanceIndex === appearances.length) { stop(); Qt.quit() }
+          }
+        } else if (width > Math.min(startWidth, targetWidth) && width < Math.max(startWidth, targetWidth)) {
+          intermediateFrames++
+        }
+      } catch (error) { stop(); console.error(error); Qt.exit(1) }
+    }
+  }
+}''')
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    wayland = runtime / os.environ["WAYLAND_DISPLAY"]
+    env = dict(os.environ, WAYLAND_DISPLAY=str(wayland), XDG_RUNTIME_DIR=directory)
+    result = subprocess.run(["dbus-run-session", "--", "qs", "-p", str(config), "--no-color"],
+                            env=env, capture_output=True, text=True, timeout=10)
+    output = result.stdout + result.stderr
+    if result.returncode or not all(f"COMPACT_RESIZE_PASS {style}" in output for style in ("island", "notch")):
+        raise AssertionError(output)
+    print("PASS: both compact appearances stay centered through animated growth and shrinkage")

@@ -745,7 +745,7 @@ Item {
   }
   ShellIpc {
     target: "island"
-    function clockHostState(): string { return JSON.stringify({enabled: root.islandEnabled, width: cluster.width, screen: window.screen ? window.screen.name : ""}) }
+    function clockHostState(): string { return JSON.stringify({enabled: root.islandEnabled, width: cluster.implicitWidth, screen: window.screen ? window.screen.name : ""}) }
     function clockLabel(label: string): string { root.barClockLabel = label.slice(0, 100); return "ok" }
     function setNotificationQuiet(value: string): string { root.notificationQuiet = value === "on"; return "ok" }
     function expand(): string {
@@ -858,26 +858,17 @@ Item {
     // ---- Compact cluster (independent pills) ----
     Item {
       id: cluster
-      readonly property real targetX: Island.placedX("center", window.width, width)
-      property real drawnX: 0
-      property bool positionReady: false
-      x: Math.max(8, Math.min(window.width - width - 8, drawnX))
+      readonly property Item activePill: clusterRow.children.find(pill => pill.kind === root.clusterKinds[0]) || null
+      // Use the width drawn on this frame so both edges resize around the same midpoint.
+      x: Island.placedX("center", window.width, width)
       y: Math.max(0, (Style.bar.sizeHorizontal - root.compactPillHeight) / 2)
       visible: root.islandEnabled && panel.amount < 1
       enabled: !root.expandedAny
       opacity: 1 - panel.amount
       implicitWidth: root.clusterModel.width
       implicitHeight: root.compactPillHeight
-      width: implicitWidth; height: implicitHeight
-      CompactGeometryAnimation { id: clusterPosition; target: cluster; property: "drawnX" }
-      Component.onCompleted: { drawnX = targetX; positionReady = true }
-      onTargetXChanged: if (positionReady) root.moveCompactGeometry(clusterPosition, targetX, root.compactMotionEnabled)
-      Connections {
-        target: root
-        function onCompactMotionEnabledChanged() {
-          if (!root.compactMotionEnabled) root.moveCompactGeometry(clusterPosition, cluster.targetX, false)
-        }
-      }
+      width: activePill ? activePill.width : implicitWidth
+      height: implicitHeight
       HoverHandler {
         id: clusterHover
         onHoveredChanged: root.syncHoverState()

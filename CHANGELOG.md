@@ -1,3 +1,16 @@
+## 2026-11-19 — Keep compact pill resizing centered
+
+`Osd.qml` centers the compact pill using its current drawn width. When the
+content needs more or less room, both edges move equally and the midpoint
+stays fixed. The clock host reserves the target width so nearby bar widgets
+settle once per change.
+
+Installed with a shell restart. The original files are in
+`backups/20261119-163048/`. The desktop regression uses an isolated Quickshell
+with synthetic clock labels and checks intermediate widths in both island and
+notch appearances. Shared Surface, compact lyric sizing, Island model, and
+Python regression checks passed.
+
 ## 2026-11-19 — Slow and smooth Dynamic Island transitions
 
 `HubSurface.qml` now eases into and out of a 360 ms expansion and 300 ms

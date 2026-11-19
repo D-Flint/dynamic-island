@@ -1,3 +1,10 @@
+# Compact pill resizing — 2026-11-19
+
+Both sides of the compact pill grow and shrink around a fixed midpoint as
+content width changes. The update is installed with a shell restart. Run
+`python tests/layout/compact_runtime.py` from the desktop session to verify
+intermediate widths in both appearances with synthetic clock labels.
+
 # Dynamic Island easing — 2026-11-19
 
 Slower transitions are installed with a shell restart. The hub takes 360 ms to
