@@ -2,22 +2,20 @@
 
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tools.layout import copy_plugin
 
 with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
     base = Path(directory)
     fixture = base / "fixture"
-    fixture.mkdir()
-    for path in (*ROOT.glob("*.qml"), *ROOT.glob("*.js")):
-        if path.name != "Notifications.qml":
-            shutil.copy2(path, fixture)
-    shutil.copytree(ROOT / "i18n", fixture / "i18n")
-    shutil.copytree(ROOT / "bar-state", fixture / "bar-state")
+    # Stage the install's QML and resources, leaving helpers isolated from the desktop.
+    copy_plugin(fixture, include_helpers=False)
     state = base / "state"
     state.mkdir()
     (state / "island.json").write_text('{"islandEnabled":false}\n')

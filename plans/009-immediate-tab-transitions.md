@@ -51,7 +51,7 @@ Keep the fixed Wayland allocation, `HubSurface` springs, input masks, hover dela
 
 ## Verification
 
-- From the project directory, run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` and `node test_island_model.mjs`.
+- From the project directory, run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` and `node tests/unit/node/test_island_model.mjs`.
 - Run `python tests/live_input.py` from the live desktop. In both appearances, record pointer selection sequences among Agents, Music when available, Hardware, History and Settings. Inspect frame by frame. The header remains readable, each destination appears on the selection frame or the next render frame, and rapid reversals leave the last destination visible. Repeat after scrolling the old view, with keyboard and accessible activation, and with each reduced-motion setting enabled independently. Confirm stable surface dimensions via `omarchy-shell island state` and check that focus stays on the selected tab.
 - Use current hover and click behavior for the live scenario. The historical `verify_layout.py` includes older interaction assertions.
 - Complete when the current source passes the mechanical checks and a live recording confirms every requested transition, including rapid reversals.

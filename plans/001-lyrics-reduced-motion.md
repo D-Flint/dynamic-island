@@ -35,5 +35,5 @@ Keep synced lyric timing, typography, media transport, viewport dimensions and c
 
 ## Verification
 
-- From the project directory, run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/music -import tests/music/imports MusicView::test_timed_lyric_scroll`. The selected case should pass with no generated screenshot. Use a disposable copy if running the entire Music suite, which regenerates fixtures.
+- From the project directory, run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/python tools/check.py qml music MusicView::test_timed_lyric_scroll`. The selected case should pass with no generated screenshot. Use a disposable copy if running the entire Music suite, which regenerates fixtures.
 - With synced lyrics available, advance a line and seek backward in ordinary motion. Repeat with island reduced motion and global reduced motion independently. Toggle each setting while a line is moving. The text selection and viewport settle on the correct line, and ordinary playback retains the existing brief scroll.

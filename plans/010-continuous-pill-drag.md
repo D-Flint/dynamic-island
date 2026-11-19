@@ -38,6 +38,6 @@ Keep the persisted category-order format, accepted drag range, model reorder rul
 
 ## Verification
 
-- Run `node test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory.
+- Run `node tests/unit/node/test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory.
 - With at least two reorderable activities visibly present, use the virtual-pointer helper from `tests/live_input.py` or physical input. Record left and right reorders, below-threshold release, cancellation, and a re-grab before the spring settles. Inspect the first frame after release. The pill begins from the held position, reaches the correct slot, and remains under the pointer during the next drag. Check with island and notch appearances, both reduced-motion settings separately, and a dwell longer than `180` ms during the drag. Tap an input gap with `python tests/live_input.py` after settling and confirm it still passes through. Verify the saved category order and restore the original preferences.
 - Complete when recordings show continuous release and re-grab, and the saved order and click-through checks pass.

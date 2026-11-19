@@ -14,7 +14,7 @@ def inner(directory):
     root = HERE.parents[1]
     config = Path(directory) / "config"
     config.mkdir()
-    for path in (HERE / "shell.qml", root / "MusicView.qml", root / "MusicModel.js", root / "IslandButton.qml"):
+    for path in (HERE / "shell.qml", root / "src/music/MusicView.qml", root / "src/music/MusicModel.js", root / "src/shell/IslandButton.qml"):
         shutil.copy2(path, config)
     imports = config / "imports/qs/Commons"
     imports.parent.mkdir(parents=True)

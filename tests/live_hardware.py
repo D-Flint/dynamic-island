@@ -13,7 +13,7 @@ import time
 
 from live_bar_controls import ROOT, focus, ipc, state, wait_for
 
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src/hardware"))
 import Hardware
 
 

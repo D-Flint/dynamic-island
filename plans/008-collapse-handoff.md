@@ -59,7 +59,7 @@ Qt Quick, two-space indentation, camelCase properties. HubSurface already expose
 
 ## Verification
 
-- **Mechanical**: from /home/d-flint/Work/dynamic-island run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/layout` and `node test_island_model.mjs`. Expect all passing; report unavailable Qt imports rather than calling them passes.
+- **Mechanical**: from /home/d-flint/Work/dynamic-island run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/layout` and `node tests/unit/node/test_island_model.mjs`. Expect all passing; report unavailable Qt imports rather than calling them passes.
 - **Feel check**: record full and interrupted hover collapse with one and multiple pills, left/center/right placement and notch mode. Inspect frame-by-frame: no lateral jump on exit, no dark rim popping off at completion, no compact background blinking, and no reappearance after settling. Reverse direction rapidly at least ten times. Repeat with island reduced motion and global reduced motion independently; both must land immediately and remain usable. Keep fixed Wayland surface dimensions throughout.
 - **Done when**: regression coverage passes and the user's reported compact flicker cannot be reproduced in live capture. Source-only reasoning is insufficient to mark this DONE.
 

@@ -33,8 +33,8 @@ following can be restored explicitly. External bridge selection is inherited unt
 an explicit UI following choice. UI choices last for the current shell instance;
 the bridge's existing persisted selection contract remains supported.
 
-Validation: `node test_agent_capacity.mjs`, `node test_agent_indicators.mjs`,
-`node test_harnesses.mjs`, `node --check IslandModel.js`, and 26 Python agent/Codex
+Validation: `node tests/unit/node/test_agent_capacity.mjs`, `node tests/unit/node/test_agent_indicators.mjs`,
+`node tests/unit/node/test_harnesses.mjs`, `node --check IslandModel.js`, and 26 Python agent/Codex
 regressions passed. New regressions cover timestamps surviving heartbeats, Codex
 log event times, conflicting/legacy/expired reports, multiple providers, honest
 percentages, duplicate names, deterministic state ordering and missing followers.
@@ -103,7 +103,7 @@ was not changed independently.
 Screenshots use real telemetry unless their filename and content say SYNTHETIC.
 Only Codex had live telemetry during this review; other providers were fixtures.
 
-The pre-existing `node test_island_model.mjs` suite fails at line 27: it expects an
+The pre-existing `node tests/unit/node/test_island_model.mjs` suite fails at line 27: it expects an
 `actions` array to set notification priority to `action`, while the existing model
 returns `important`. The same assertion fails against the saved original model.
 Notification policy was left unchanged; the independent agent/model checks above

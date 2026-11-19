@@ -32,7 +32,7 @@ checks = []
 with tempfile.TemporaryDirectory(prefix="island-display-test-") as tmp:
     base = Path(tmp)
     for name in ("DisplayWindow.qml", "DisplayModel.js"):
-        shutil.copy2(ROOT / name, base / name)
+        shutil.copy2(ROOT / "src/display" / name, base / name)
     (base / "shell.qml").write_text('''import QtQuick
 import Quickshell
 import Quickshell.Io

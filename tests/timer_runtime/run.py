@@ -28,7 +28,7 @@ try:
         for directory in (config, runtime, binary, home / ".local/state/omarchy"):
             directory.mkdir(parents=True)
         runtime.chmod(0o700)
-        shutil.copy2(ROOT / "TimerState.qml", config)
+        shutil.copy2(ROOT / "src/timer/TimerState.qml", config)
         shutil.copy2(ROOT / "tests/timer_runtime/shell.qml", config)
         wrapper = binary / "notify-send"
         wrapper.write_text('#!/bin/sh\nprintf "sent\\n" >> "$ISLAND_TIMER_TEST_LOG"\nexec /usr/bin/notify-send --transient "$@"\n')

@@ -72,8 +72,8 @@ or depend on that application's window.
 Verification:
 
 ```bash
-python -m unittest -v test_hardware.py test_install_manifest.py
-node test_island_model.mjs
+python tools/check.py python test_hardware test_install_manifest
+node tests/unit/node/test_island_model.mjs
 python tests/live_hardware.py
 python tests/live_hardware_transfer.py
 ```

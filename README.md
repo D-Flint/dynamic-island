@@ -1,3 +1,9 @@
+# Dynamic Island for Omarchy
+
+Use the [file tree and element map](FILE_TREE.md) to find the source for a panel,
+control, or helper. The [project memory](memory/README.md) links the current
+handoff, implementation history, and decisions.
+
 ## Hardware controls — revision 35
 
 Hover the island and choose **Hardware** for independent graphical keyboard RGB
@@ -108,15 +114,14 @@ label is restored in the bar. Clock text also remains in the expanded hub. Both
 rounded and square-top appearances remain available. Category changes retain a
 single surface that resizes smoothly, with immediate keyboard and reduced-motion paths.
 
-Session 2 verification: `node test_island_model.mjs`, `python -m unittest -v
-test_shortcut.py`, Qt Quick tests in `tests/layout`, and `python verify_layout.py`.
+Session 2 verification: `node tests/unit/node/test_island_model.mjs`, `python tools/check.py python test_shortcut`, Qt Quick tests in `tests/layout`, and `python tools/verify_layout.py`.
 The live verifier uses a test-only Wayland virtual pointer (built with `cc` and
 `wayland-scanner`) to check real compositor dismissal and dragging. It restores
 preferences, pointer, monitor focus and shortcuts and leaves the island collapsed.
 See `review-assets/layout-session-verification.json` for recorded evidence.
 
 The older capsule behavior described below is being replaced according to the
-[final design specification](../desktop_dynamic_island_design_spec.md). The
+[design guidance](DESIGN.md). The
 sequential handoff remains authoritative for completed and remaining scope.
 
 Installed as user-owned Omarchy shell plugins, loaded automatically with the desktop:
@@ -254,10 +259,10 @@ rule is in `glass.lua`; global blur settings retain your existing terminal look.
 the previous files under `backups/`, appends its scoped rule to your Hyprland
 appearance configuration, validates it, and hot-reloads the plugin.
 
-Run `python -m unittest -v test_agent_status.py test_codex_status.py test_lyrics.py`
-and `node test_harnesses.mjs` for lifecycle, malformed input, stale reporters,
+Run `python tools/check.py python test_agent_status test_codex_status test_lyrics`
+and `node tests/unit/node/test_harnesses.mjs` for lifecycle, malformed input, stale reporters,
 session isolation, permission overlap, cleanup, and installer-preservation checks.
-`python check_opencode.py` additionally exercises the native OpenCode plugin,
+`python tools/check_opencode.py` additionally exercises the native OpenCode plugin,
 local bridge and live island using an empty temporary session and form. It makes
 no model request and deletes its test session and snapshot afterward.
 
@@ -265,13 +270,29 @@ The Wayland window stays at its maximum size while the pill animates inside it. 
 
 The redesigned expanded panel gives the clock its own header region, separates session status and its wrapped title from the player, and derives height from visible content. With no track, the player is absent. Media includes artwork, title, artist, lyrics and a clear primary play/pause control. Notification actions share equal widths beneath wrapped content. The footer gives pin state a visible selected outline. `PRODUCT.md`, `DESIGN.md` and `.impeccable/design.json` record the product constraints and implemented visual system.
 
-## Source
+## Source and verification
 
-`Osd.qml`, `OsdModel.js` and `i18n/en.json` are the island source. `Notifications.qml` snapshots the customized notification service (installed as `Service.qml`, alongside the clone's other existing files). Packaged Omarchy files were not modified.
+Editable source lives under [src/](src/). The [install map](tools/layout.py)
+keeps the shipped Omarchy layout intact. The customized notification daemon
+under [src/notifications/](src/notifications/) installs as `Service.qml` in the
+existing notifications plugin. The [clock host](clock-host/) is a separate plugin.
 
-## Verify
+From `dynamic-island/`, run the offline suites:
 
-Run `python /home/d-flint/Work/dynamic-island/verify.py` in the desktop session. This checks that compositor surface geometry stays fixed during expansion and collapse, the pill moves monotonically to its target size, and OSD progress, expiry, notification delivery, and DND still work. It restores DND and collapses the island afterward. All island text is explicitly plain text, including notification content.
+```bash
+python tools/check.py python
+python tools/check.py node
+python tools/check.py qml
+```
+
+Run a narrower suite with `python tools/check.py python test_lyrics test_codex_status`,
+`python tools/check.py node test_music_model.mjs`, or `python tools/check.py qml music`.
+The Qt checks stage a temporary copy of the shipped plugin. Set `QMLTESTRUNNER`
+if the Qt 6 test runner is installed outside the default search paths.
+
+Run `python tools/verify.py` from the desktop session to check compositor
+geometry, motion, OSD progress, notification delivery, and DND. This check
+restores DND and collapses the island afterward.
 
 Useful commands:
 
@@ -310,11 +331,11 @@ scrolls in the compact bar while playing, and appears in the expanded player.
 No match or instrumental gap falls back to the title in the compact bar.
 The compact capsule remains within the bar's reserved height. Lyrics add no
 microphone recording, audio capture, or playback commands.
-Run `python -m unittest -v test_lyrics.py test_codex_status.py` for parser,
+Run `python tools/check.py python test_lyrics test_codex_status` for parser,
 recording matching and session lifecycle coverage.
-Run `node test_display.mjs` for display selection, disconnect/reconnect fallback,
+Run `node tests/unit/node/test_display.mjs` for display selection, disconnect/reconnect fallback,
 and preference migration and validation.
-Run `python verify_display.py` in the desktop session for tab navigation,
+Run `python tools/verify_display.py` in the desktop session for tab navigation,
 appearance and monitor selection by keyboard, event expiry while configuring,
 monitor placement, saved settings, and tab captures. It temporarily moves
 monitor focus and restores the original display choice and focus afterward.

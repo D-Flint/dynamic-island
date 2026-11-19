@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import time
 
+from tools.layout import CLOCK_HOST, GLASS_RULE, NOTIFICATION_SERVICE, PLUGIN_FILES, ROOT, copy_plugin
+
 
 def replace_panel_entries(layout):
     replacements = {
@@ -50,7 +52,6 @@ def prepare_panel_host(builtin, target, replacement, island_dir):
     (target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
-source = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--restart-shell", action="store_true")
 parser.add_argument("--clock-format", help="Set the clock host format")
@@ -62,14 +63,9 @@ try:
 except Exception:
     original_state = {"style": "island", "display": "follow"}
 appearance = Path.home() / ".config/hypr/looknfeel.lua"
-backup = source / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
+backup = ROOT / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
 backup.mkdir(parents=True)
-files = ("Lyrics.py", "CodexStatus.py", "AgentStatus.py", "codex-session.json", "i18n/en.json", "agent-logos/codex.svg", "agent-logos/agy.svg", "agent-logos/opencode.svg", "agent-logos/claude.svg", "agent-logos/agent.svg", "DisplayModel.js", "IslandModel.js", "OsdModel.js", "IslandButton.qml", "HubSurface.qml", "ConfigureShortcut.py", "MusicModel.js", "MusicView.qml", "CompactMediaTitle.qml", "AgentIcon.qml", "AgentProviderIcon.qml", "AgentView.qml", "NotificationView.qml", "PinnedPanel.qml", "TimerState.qml", "TimerView.qml", "TimerCompact.qml", "Hardware.py", "HardwareView.qml", "Osd.qml")
-files += ("DisplayWindow.qml",)
-files += ("AgentActivityRing.qml",)
-files += ("SettingsView.qml",)
-files += ("bar-state/qmldir", "bar-state/IslandBarState.qml", "bar-state/HideOnIslandScreen.qml")
-for name in files:
+for name in PLUGIN_FILES:
     target = plugin / name
     if target.exists():
         saved = backup / name
@@ -83,7 +79,7 @@ clock_host = plugin.parent / "d-flint.island-clock"
 shutil.copy2(shell_config, backup / "shell.json")
 if clock_host.exists():
     shutil.copytree(clock_host, backup / "clock-host")
-shutil.copytree(source / "clock-host", clock_host, dirs_exist_ok=True)
+shutil.copytree(CLOCK_HOST, clock_host, dirs_exist_ok=True)
 config = json.loads(shell_config.read_text())
 center = config["bar"]["layout"]["center"]
 for index, entry in enumerate(center):
@@ -98,7 +94,7 @@ panel_replacements = replace_panel_entries(config["bar"]["layout"])
 begin = "-- BEGIN dynamic-island glass"
 end = "-- END dynamic-island glass"
 text = appearance.read_text()
-block = begin + "\n" + (source / "glass.lua").read_text() + end
+block = begin + "\n" + GLASS_RULE.read_text() + end
 if begin in text and end in text:
     start = text.index(begin)
     finish = text.index(end, start) + len(end)
@@ -114,10 +110,8 @@ if errors:
     raise RuntimeError("Hyprland rejected glass rule; restored config: " + errors)
 
 # Supporting files first; QML is copied last and hot-reloads the plugin.
-for name in files:
-    (plugin / name).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source / name, plugin / name)
-shutil.copy2(source / "Notifications.qml", notification_service)
+copy_plugin(plugin)
+shutil.copy2(NOTIFICATION_SERVICE, notification_service)
 if panel_replacements:
     catalog = json.loads(subprocess.check_output(["omarchy-plugin-catalog"], text=True))
     builtins = {entry["id"]: entry for entry in catalog if entry["firstParty"]}
@@ -160,7 +154,7 @@ else:
         shutil.rmtree(host, ignore_errors=True)
         if (backup / replacement).exists():
             shutil.copytree(backup / replacement, host)
-    for name in files:
+    for name in PLUGIN_FILES:
         if (backup / name).exists():
             shutil.copy2(backup / name, plugin / name)
         else:

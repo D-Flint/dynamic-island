@@ -1,0 +1,56 @@
+# Dynamic Island file tree
+
+```text
+dynamic-island/
+├── src/
+│   ├── shell/          Shell entry, pill, hub, shared buttons and event models
+│   ├── display/        Monitor selection, windows and pinned panels
+│   ├── agents/         Agent UI, provider logos, status bridge and harnesses
+│   ├── music/          Music UI, compact title, lyrics and audio levels
+│   ├── notifications/ Notification history UI and daemon service
+│   ├── timer/          Countdown state and compact and expanded controls
+│   ├── hardware/       RGB, telemetry and fan controls
+│   ├── settings/       Settings panel and shortcut setup
+│   ├── bar-state/      Bar-widget visibility on the island's display
+│   └── i18n/           Translation strings
+├── clock-host/         Separate clock and calendar plugin
+├── tests/
+│   ├── unit/python/    Helper and install tests
+│   ├── unit/node/      JavaScript model and harness tests
+│   ├── agents/        Qt Quick provider and panel suites
+│   ├── layout/        Qt Quick geometry and compositor fixtures
+│   ├── music/         Qt Quick compact media and player suites
+│   ├── notifications/ Qt Quick notification history suite
+│   ├── settings/      Qt Quick preferences suite
+│   ├── timer/         Qt Quick countdown suites
+│   ├── *_runtime/     Isolated display, MPRIS and timer integration fixtures
+│   └── live_*.py      Desktop feature checks
+├── tools/              Install map, regression runner and desktop utilities
+├── memory/             Current state, decisions, implementation and history
+├── plans/              Motion implementation plans
+├── review-assets/      Captures and verification evidence
+├── backups/            Installation snapshots and historical copies
+├── install.py          Desktop plugin installer
+└── install_harnesses.py  Harness adapter installer
+```
+
+## Where to edit an element
+
+| Element | Source | Relevant checks |
+| --- | --- | --- |
+| Compact pill, chip ordering, overflow, hover, and shared hub | [Osd.qml](src/shell/Osd.qml), [IslandModel.js](src/shell/IslandModel.js), [HubSurface.qml](src/shell/HubSurface.qml) | [Geometry suite](tests/layout/), [island model](tests/unit/node/test_island_model.mjs) |
+| Shared button styling and text labels | [IslandButton.qml](src/shell/IslandButton.qml), [English strings](src/i18n/en.json) | Qt Quick suite for the affected panel |
+| Expanded Music, progress, and playback buttons | [MusicView.qml](src/music/MusicView.qml), [MusicModel.js](src/music/MusicModel.js) | [Music suite](tests/music/), [MPRIS transport](tests/mpris_runtime/run.py) |
+| Compact media title and lyrics | [CompactMediaTitle.qml](src/music/CompactMediaTitle.qml), [Lyrics.py](src/music/Lyrics.py), [compact bindings in Osd.qml](src/shell/Osd.qml) | [Compact media](tests/music/tst_compact_media.qml), [lyrics helper](tests/unit/python/test_lyrics.py) |
+| Audio activity | [AudioLevels.py](src/music/AudioLevels.py), [audio bindings in Osd.qml](src/shell/Osd.qml) | [Audio helper](tests/unit/python/test_audio_levels.py), [live audio](tests/live_audio.py) |
+| Agents list, session details, and capacity | [AgentView.qml](src/agents/AgentView.qml), [IslandModel.js](src/shell/IslandModel.js), [Osd.qml](src/shell/Osd.qml) | [Agents suite](tests/agents/), [capacity model](tests/unit/node/test_agent_capacity.mjs) |
+| Agent icons, ring, and provider status | [AgentIcon.qml](src/agents/AgentIcon.qml), [AgentProviderIcon.qml](src/agents/AgentProviderIcon.qml), [AgentActivityRing.qml](src/agents/AgentActivityRing.qml), [status bridge and adapters](src/agents/) | [Provider motion](tests/agents/tst_provider_motion.qml), [agent helper](tests/unit/python/test_agent_status.py), [harness tests](tests/unit/node/test_harnesses.mjs) |
+| Notification bell, history, delivery, and DND | [NotificationView.qml](src/notifications/NotificationView.qml), [daemon service](src/notifications/Notifications.qml), [queue policy](src/shell/IslandModel.js) | [History suite](tests/notifications/), [live notifications](tests/live_notification.py), [live DND](tests/live_dnd.py) |
+| Volume, brightness, and battery previews | [Osd.qml](src/shell/Osd.qml), [OsdModel.js](src/shell/OsdModel.js) | [OSD model](tests/unit/node/test_osd_model.mjs), [live OSD](tests/live_osd.py) |
+| Timer chip, setup, countdown, and persistence | [TimerCompact.qml](src/timer/TimerCompact.qml), [TimerView.qml](src/timer/TimerView.qml), [TimerState.qml](src/timer/TimerState.qml) | [Timer suite](tests/timer/), [isolated runtime](tests/timer_runtime/) |
+| Hardware tab, RGB, telemetry, and fan curves | [HardwareView.qml](src/hardware/HardwareView.qml), [Hardware.py](src/hardware/Hardware.py), [hardware guide](HARDWARE.md) | [Hardware helper](tests/unit/python/test_hardware.py) |
+| Settings and show/hide keyboard shortcut | [SettingsView.qml](src/settings/SettingsView.qml), [ConfigureShortcut.py](src/settings/ConfigureShortcut.py) | [Settings suite](tests/settings/), [shortcut helper](tests/unit/python/test_shortcut.py) |
+| Monitor placement and pinned Music or Agents | [DisplayModel.js](src/display/DisplayModel.js), [DisplayWindow.qml](src/display/DisplayWindow.qml), [PinnedPanel.qml](src/display/PinnedPanel.qml) | [Display model](tests/unit/node/test_display.mjs), [display runtime](tests/display_runtime/run.py), [pin geometry](tests/live_pin_geometry.py) |
+| Clock, calendar, Globe, Weather, and bar visibility | [Clock host](clock-host/), [bar state](src/bar-state/), [installer](install.py) | [Clock model](tests/unit/node/test_clock_model.mjs), [calendar](tests/live_calendar.py), [bar visibility](tests/live_bar_visibility.py) |
+
+The [install mapping](tools/layout.py) connects these editable paths to the flat island plugin used by Omarchy. [Project memory](memory/README.md) links design constraints, current work, historical changes, and verification details.

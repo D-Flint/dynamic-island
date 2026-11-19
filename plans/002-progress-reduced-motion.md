@@ -39,5 +39,5 @@ Keep the OSD numeric value, colors, clamping, expiry and DND behavior. Playback 
 
 ## Verification
 
-- Run `node test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory. These suites cover the model and shared surface. Verify the OSD fill live.
+- Run `node tests/unit/node/test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory. These suites cover the model and shared surface. Verify the OSD fill live.
 - Use the existing `osd show` IPC with synthetic values `0`, `20`, `90`, `35`, and `100`, using the `value` and `max` payload and an empty or omitted `message`. Check the first value, repeat updates within 140 ms, reverse direction, and resize the containing pill while the fill is moving. Record both compact and expanded results frame by frame. The animation starts at the displayed fraction and the fill stays proportional to its current container width. Repeat with island and global reduced motion separately and toggle each setting mid-update. Check transient expiry and restore preferences.

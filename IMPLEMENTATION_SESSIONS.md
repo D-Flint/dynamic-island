@@ -53,12 +53,12 @@ Status: implemented and installed, UI revision **17**, 9 November 2026. Final re
 Verification:
 
 ```bash
-node test_music_model.mjs
-node test_island_model.mjs
-node test_display.mjs
-python -m unittest -v test_lyrics.py test_codex_status.py test_agent_status.py
-QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/music -import tests/music/imports
-python verify_music.py
+node tests/unit/node/test_music_model.mjs
+node tests/unit/node/test_island_model.mjs
+node tests/unit/node/test_display.mjs
+python tools/check.py python test_lyrics test_codex_status test_agent_status
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/python tools/check.py qml music
+python tools/verify_music.py
 ```
 
 Python: 21 passed. Qt Quick: 10 passed (including setup/cleanup). JavaScript checks passed. Qt tests use an isolated player object and test-only shell typography / MPRIS loop enums because the installed service plugin is linked into Quickshell; the live check uses the actual shell. Playback was not changed by the live check.
@@ -83,15 +83,15 @@ Status: **complete and installed**, UI revision **18**, 9 November 2026. Impleme
 Verification completed:
 
 ```bash
-node test_island_model.mjs
-node test_music_model.mjs
-node test_display.mjs
-node test_harnesses.mjs
-python -m unittest -v test_shortcut.py test_lyrics.py test_codex_status.py test_agent_status.py
+node tests/unit/node/test_island_model.mjs
+node tests/unit/node/test_music_model.mjs
+node tests/unit/node/test_display.mjs
+node tests/unit/node/test_harnesses.mjs
+python tools/check.py python test_shortcut test_lyrics test_codex_status test_agent_status
 QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/layout
-QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/qmltestrunner -input tests/music -import tests/music/imports
-python verify_layout.py
-python verify_music.py
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic /usr/lib/qt6/bin/python tools/check.py qml music
+python tools/verify_layout.py
+python tools/verify_music.py
 ```
 
 Python: **24 passed**. Qt Quick: **15 passed** including setup/cleanup (5 layout, 10 music). All JavaScript checks passed, including 4 harness lifecycle cases. QML parser passed. No island QML/runtime-focus warnings appeared in the final shell log; pre-existing multi-monitor IPC/icon warnings remain outside this increment.

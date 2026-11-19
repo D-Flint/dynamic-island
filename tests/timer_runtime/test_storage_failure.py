@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory(prefix="island-timer-failure-") as temporary:
     runtime.mkdir(mode=0o700)
     # Block creation of the state directory even if FileView makes parents.
     (home / ".local").write_text("not a directory")
-    shutil.copy2(ROOT / "TimerState.qml", config)
+    shutil.copy2(ROOT / "src/timer/TimerState.qml", config)
     shutil.copy2(ROOT / "tests/timer_runtime/shell.qml", config)
     env = dict(os.environ, HOME=temporary, XDG_RUNTIME_DIR=str(runtime),
                QT_QPA_PLATFORM="offscreen", ISLAND_TIMER_TEST_STAGE="storage_failure")

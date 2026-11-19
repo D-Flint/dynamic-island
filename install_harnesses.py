@@ -6,12 +6,11 @@ from pathlib import Path
 import shlex
 import shutil
 
-
-SOURCE = Path(__file__).resolve().parent
+from tools.layout import AGENTS_SOURCE, ROOT
 
 
 def install(home, opencode_version=2):
-    backup = SOURCE / "backups" / ("harnesses-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    backup = ROOT / "backups" / ("harnesses-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     backup.mkdir(parents=True)
     shared = home / ".local/share/dynamic-island"
     changes = []
@@ -33,9 +32,9 @@ def install(home, opencode_version=2):
         raise ValueError("Antigravity hooks must be an object")
     try:
         for name in ("AgentStatus.py", "CodexStatus.py", "Reporter.mjs"):
-            write(shared / name, (SOURCE / name).read_text())
+            write(shared / name, (AGENTS_SOURCE / name).read_text())
         for name in ("opencode", "commandcode"):
-            write(shared / "harnesses" / (name + ".mjs"), (SOURCE / "harnesses" / (name + ".mjs")).read_text())
+            write(shared / "harnesses" / (name + ".mjs"), (AGENTS_SOURCE / "harnesses" / (name + ".mjs")).read_text())
         # Thin entry points keep the common reporter outside auto-discovery.
         opencode_import = (shared / "harnesses/opencode.mjs").as_uri()
         if opencode_version == 1:

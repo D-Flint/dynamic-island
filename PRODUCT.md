@@ -23,4 +23,4 @@ A single bar capsule for the desktop clock, coding-session status, local media c
 
 ## Evidence on Hand
 
-Existing source, README.md, HANDOFF.md, lifecycle and lyric unit tests, and live review captures in review-assets/. Product facts above reflect the installed project's behavior; no new product claims were added.
+Existing source, README.md, memory/HANDOFF.md, lifecycle and lyric unit tests, and live review captures in review-assets/. Product facts above reflect the installed project's behavior; no new product claims were added.

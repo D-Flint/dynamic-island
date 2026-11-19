@@ -49,7 +49,7 @@ Keep shortcut bindings, focus policy, accessible names, selected state, drag thr
 
 ## Verification
 
-- Run `node test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory.
+- Run `node tests/unit/node/test_island_model.mjs` and `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=basic QML_DISABLE_DISK_CACHE=1 /usr/lib/qt6/bin/qmltestrunner -input tests/layout` from the project directory.
 - From a pointer-opened panel, focus a tab and try Left/Right and Return/Space with both persistent preferences off. Confirm immediate target content and geometry, selected-tab focus, and correct right-to-left direction when applicable. Check accessible activation and Escape during a pointer opening. Confirm unrelated status and media motion does not restart when it remains eligible after a keypress.
 - With two compact activities, use Alt+Left/Right on a focused pill and keyboard-activate a Settings reorder. Verify immediate positions and persisted order, including keyboard input during an in-flight pointer reorder. Try another pointer reorder and check the spring returns. Run `python tests/live_input.py` and `python tests/live_bar_controls.py` for hover, click-through and native panel handoffs.
 - Complete when immediate actions reach their endpoints on the first rendered frame and the live pointer paths still pass.
