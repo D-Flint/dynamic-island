@@ -1,3 +1,15 @@
+## 2026-11-19 — Fix the expanded island width at 440px
+
+The shared hub in `Osd.qml` settles at 440 logical pixels in Island and Notch
+appearances. Height still follows the active view. Hover placement keeps the
+pointer inside the panel when the compact pill is wider than the hub.
+
+Installed with a shell restart and backup `backups/20261119-203409/`. The
+isolated layout regression and live checks on eDP-2 confirmed 440px across all
+seven hub views in both appearances. The cropped Hardware views were reviewed
+at the live display scale. Qt surface tests, three Node suites, and 16 Python
+checks passed.
+
 ## 2026-11-19 — Release the island after urgent notification previews
 
 Closing the expanded island clears the active urgent preview while keeping its

@@ -1,3 +1,10 @@
+# Expanded island width — 2026-11-19
+
+The shared expanded hub targets 440 logical pixels. Live checks covered all
+seven hub views in both appearances on eDP-2. The original appearance was
+restored and the hub was collapsed. Run `python tests/layout/compact_runtime.py`
+to verify the expanded width, clock label fit, and centered compact resizing.
+
 # Island notification previews — 2026-11-19
 
 Closing the island releases the current urgent preview. Queued urgent previews

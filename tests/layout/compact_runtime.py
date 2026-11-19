@@ -1,4 +1,4 @@
-"""Check compact resizing and clock header sizing in an isolated Quickshell."""
+"""Check compact resizing and expanded geometry in an isolated Quickshell."""
 
 import os
 from pathlib import Path
@@ -65,6 +65,27 @@ ShellRoot {
         throw new Error("Expanded header clips the clock: " + clockLabelWidth + "px available")
       island.close()
     }
+    function checkExpandedWidth() {
+      island.barClockLabel = longLabel
+      island.withoutPanelMotion(() => {
+        const views = [
+          ["agents", () => island.openCategory("agents")],
+          ["music", () => island.openCategory("music")],
+          ["hardware", () => island.openCategory("hardware")],
+          ["configuration", () => island.selectTab("configuration")],
+          ["notifications", () => island.bell()],
+          ["timer", () => island.openTimerSetup()],
+          ["overflow", () => island.openOverflow()]
+        ]
+        for (const [view, open] of views) {
+          open()
+          const expanded = JSON.parse(IpcRegistry.call("island", "state", []).output)
+          if (!expanded.expanded || expanded.contentView !== view || expanded.width !== 440 || expanded.targetWidth !== 440)
+            throw new Error(view + " should open at 440px, got " + expanded.contentView + " at " + expanded.width + "px")
+        }
+        island.close()
+      })
+    }
     onTriggered: {
       if (!island.preferencesReady) return
       try {
@@ -86,6 +107,7 @@ ShellRoot {
         }
         if (++stepIndex === steps.length) {
           checkClockHeader()
+          checkExpandedWidth()
           console.log("COMPACT_RESIZE_PASS " + island.appearance)
           if (++appearanceIndex === appearances.length) { stop(); Qt.quit(); return }
           stepIndex = 0
@@ -121,4 +143,4 @@ ShellRoot {
     output = result.stdout + result.stderr
     if result.returncode or not all(f"COMPACT_RESIZE_PASS {style}" in output for style in ("island", "notch")):
         raise AssertionError(output)
-    print("PASS: compact resizing stays centered and expanded clock text fits in both appearances")
+    print("PASS: compact resizing, expanded clock fit, and fixed 440px width in both appearances")

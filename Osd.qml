@@ -435,6 +435,7 @@ Item {
   property string surfaceOrigin: "agents"
   property real openingX: 0
   property real openingWidth: 280
+  property real openingPointerX: 0
   function captureOrigin(kind) {
     surfaceOrigin = kind
     openingX = cluster.x + (clusterModel.positions[kind] || 0)
@@ -718,6 +719,7 @@ Item {
     id: hoverEnter; interval: 180
     onTriggered: {
       if (root.expandedAny || !root.clusterHovered || !root.islandEnabled || root.barPanelHandoff || root.draggedPill) return
+      root.openingPointerX = cluster.x + clusterHover.point.position.x
       var category = root.hoverCategory
       if (category === "clock" || category === "event") { root.captureOrigin(category); root.chooseDefaultCategory(); root.hoverPreview = true; return }
       if (category === "notification") { root.captureOrigin("notification"); root.hoverPreview = true; root.notificationCenterOpen = true; return }
@@ -1034,15 +1036,17 @@ Item {
       compactX: root.expandedAny ? root.openingX : cluster.x + (root.clusterModel.positions[root.surfaceOrigin] || 0)
       compactWidth: root.expandedAny ? root.openingWidth : root.clusterModel.widths[root.surfaceOrigin] || 280
       compactHeight: root.compactPillHeight
-      // Grow around the trigger. Recentering must not move a hovered pill out
-      // from under a stationary pointer, including the outer pills in a pair.
-      expandedX: root.hoverPreview ? Math.max(8, Math.min(window.width - expandedWidth - 8,
-        Math.max(root.openingX + root.openingWidth - expandedWidth,
-          Math.min(root.openingX, Island.placedX(root.placement, window.width, expandedWidth))))) :
-        Island.placedX(root.placement, window.width, expandedWidth)
-      expandedWidth: Math.min(window.width - 16, Math.max(
-        root.openingWidth, panelClock.implicitWidth + desktopControls.trailingWidth + root.inset * 2,
-        root.contentView === "music" ? Math.max(280, Math.min(410, musicTitle.implicitWidth + 150)) : root.contentView === "hardware" ? 420 : root.contentView === "agents" ? Math.max(280, Math.min(440, agentLabel.implicitWidth + 180)) : 360))
+      expandedX: {
+        const preferredX = Island.placedX(root.placement, window.width, expandedWidth)
+        if (!root.hoverPreview) return preferredX
+        // Keep the trigger covered, or keep the pointer inside when the pill is wider.
+        const fitsTrigger = root.openingWidth <= expandedWidth
+        const left = fitsTrigger ? root.openingX : root.openingPointerX
+        const right = fitsTrigger ? root.openingX + root.openingWidth : root.openingPointerX + 1
+        return Math.max(8, Math.min(window.width - expandedWidth - 8,
+          Math.max(right - expandedWidth, Math.min(left, preferredX))))
+      }
+      expandedWidth: 440
       expandedHeight: Math.min(window.height - y - 8,
         Math.min(460, panelContent.implicitHeight + 24))
       gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }

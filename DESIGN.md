@@ -93,11 +93,10 @@ the island does not expand it, and volume or brightness adjustments do not
 trigger expansion. This supersedes the click-to-open behavior in the earlier
 preview and is implemented in revision 28 as a design preview.
 
-**Current expanded-panel direction:** When opened as a hover preview, the island
-sizes itself to fit its visible content, with 12px of padding on every side
-inside the border. This supersedes the older fixed width and 20px inset guidance;
-it is implemented in revision 28 with screen and usability limits. Media appears only when a real
-track exists, and notification actions share the available width equally.
+**Current expanded-panel direction:** The shared hub is 440px wide in both
+appearances. Its height follows the visible content within the display, with
+12px of padding on each side. Media appears when a real track exists, and
+notification actions share the available width equally.
 
 In the older capsule layout, the clock remains centered, media uses the left region and the harness name plus session status uses the right, including Ready while music plays. Transparent margins remain click-through.
 
