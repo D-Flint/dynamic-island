@@ -23,7 +23,11 @@ TestCase {
     property string opened: ""
     property int finishes: 0
     function tr(key) {
-      const formats = {noticeUnreadWithCount: "Unread %1", noticeUnreadFrom: "Unread from %1"}
+      const formats = {
+        noticeUnreadWithCount: "Unread %1", noticeUnreadFrom: "Unread from %1",
+        noticeSourceTotal: "%1 total", noticeSourceUnread: "%1 unread",
+        noticeAttentionWithCount: "Attention %1"
+      }
       return formats[key] || key
     }
     function notificationColor(priority) { return accent }
@@ -49,6 +53,7 @@ TestCase {
     hub.transientNotificationKey = ""
     view.historyOpen = false
     view.expandedKey = ""
+    view.collapsedSources = ({})
     hub.notificationQueue = [
       {key: "normal", app: "Example", summary: "<b>literal</b>", detail: "Details", priority: "informational", read: false, acknowledged: false, persistent: false},
       {key: "urgent", app: "Example", summary: "Needs attention", priority: "critical", read: false, acknowledged: false, persistent: true}
@@ -58,6 +63,7 @@ TestCase {
   function test_filters_and_mark_all() {
     compare(view.rows.length, 2)
     mouseClick(target("filter.urgent")); compare(view.rows.length, 1)
+    compare(target("filter.urgent").text, "Attention 1")
     compare(view.rows[0].key, "urgent")
     mouseClick(target("filter.unread")); compare(view.rows.length, 2)
     compare(target("filter.unread").text, "Unread 2")
@@ -69,6 +75,48 @@ TestCase {
     verify(!markAll.visible)
     verify(target("filter.unread").activeFocus)
     mouseClick(target("filter.urgent")); compare(view.rows.length, 1)
+  }
+  function test_notifications_are_grouped_and_source_groups_collapse() {
+    hub.notificationQueue = [
+      {key: "normal", app: "Example", summary: "First", read: false},
+      {key: "urgent", app: "Example", summary: "Second", read: true, persistent: true},
+      {key: "other", app: "Another", summary: "Third", read: false}
+    ]
+    wait(50)
+    compare(target("source.Another").Accessible.description, "1 total, 1 unread")
+    compare(target("source.Example").Accessible.description, "2 total, 1 unread, Attention 1")
+    verify(target("sourceUnread.Example").visible)
+    verify(target("sourceAttention.Example").visible)
+    verify(target("row.normal")); verify(target("row.urgent")); verify(target("row.other"))
+
+    mouseClick(target("source.Example"))
+    tryVerify(() => !target("row.normal") && !target("row.urgent"))
+    verify(target("row.other"))
+    verify(target("source.Example").activeFocus)
+    keyClick(Qt.Key_Return)
+    tryVerify(() => !!target("row.normal") && !!target("row.urgent"))
+  }
+  function test_source_identity_uses_the_raw_app() {
+    // An app named like the fallback still needs its own group. Object keys are valid app labels.
+    hub.notificationQueue = [
+      {key: "fallback", app: "", summary: "No source"},
+      {key: "named", app: "notification", summary: "Real app"},
+      {key: "prototype", app: "__proto__", summary: "Unusual app name"}
+    ]
+    compare(view.sourceGroups.length, 3)
+    verify(target("row.prototype"))
+    target("source.__proto__").forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    verify(!target("row.prototype"))
+    verify(target("row.fallback"))
+    verify(target("row.named"))
+  }
+  function test_source_disappears_while_focused() {
+    mouseClick(target("filter.unread"))
+    target("source.Example").forceActiveFocus()
+    hub.markAllNotificationsRead()
+    verify(!target("source.Example"))
+    verify(target("filter.unread").activeFocus)
   }
   function test_acknowledge_and_open() {
     verify(!target("open.normal").visible)
@@ -122,6 +170,9 @@ TestCase {
     verify(target("filter.unread").activeFocus)
   }
   function test_opening_history_expands_active_urgent_notice() {
+    // A closed group must not hide the active alert or its acknowledgement action.
+    mouseClick(target("source.Example"))
+    verify(!target("row.urgent"))
     hub.transientNotificationKey = "urgent"
     view.historyOpen = true
     verify(target("mark.urgent").visible)
@@ -131,7 +182,9 @@ TestCase {
     view.historyOpen = true
     verify(!target("mark.urgent").visible)
 
-    mouseClick(target("row.normal"))
+    target("row.normal").forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    verify(target("body.normal").visible)
     hub.transientNotificationKey = "urgent"
     verify(!target("mark.urgent").visible)
     verify(target("body.normal").visible)

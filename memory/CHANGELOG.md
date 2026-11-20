@@ -1,5 +1,24 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Rework the Notifications tab
+
+[Notification history](../src/notifications/NotificationView.qml) shows the
+total, unread count, and attention count on collapsible app headers. Message
+rows align titles and timestamps under their app. Select a message to read the
+body and use its actions. Opening history reveals the active urgent message
+even if its app was collapsed. The Attention filter shows the total awaiting
+acknowledgement.
+
+All 105 Qt Quick checks passed, including the [history suite](../tests/notifications/tst_notification_view.qml).
+The [queue check](../tests/unit/node/test_notification_queue.mjs) and English
+catalog parsing also passed. Reviewed the [sample overview](../review-assets/notifications-source-overview-SYNTHETIC.png)
+and [expanded message](../review-assets/notifications-source-detail-SYNTHETIC.png)
+with synthetic data rendered in Qt Quick. Installed with
+`python -B install.py --restart-shell`, with backup `backups/20261120-075714/`.
+Confirmed the installed view and catalog match source. Opened the 440 px live
+tab on eDP-2 with 40 retained rows and collapsed it again. Group clicks,
+keyboard focus, and acknowledgement were exercised in Qt Quick.
+
 ## 2026-11-20 — Reserve button outlines for emphasis
 
 [Shared buttons](../src/shell/IslandButton.qml) and

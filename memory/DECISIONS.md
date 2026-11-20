@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-20 — Put app context on notification group headers
+
+[Notification history](../src/notifications/NotificationView.qml) puts app
+identity and counts on the group header, leaving titles and timestamps easy to
+scan in the child rows. Group identity uses the raw source so an app matching
+the translated fallback label keeps a separate group. The active urgent alert
+can reopen its group when history opens to keep acknowledgement available.
+
 ## 2026-11-20 — Keep secondary island controls flat at rest
 
 Reserve resting outlines for selected controls, primary actions, and the

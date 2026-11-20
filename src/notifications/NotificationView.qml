@@ -20,9 +20,54 @@ Column {
     for (const row of displayed) notices[row.key] = row
     return notices
   }
+  readonly property var sourceGroups: {
+    const groups = Object.create(null)
+    const ordered = []
+    for (const row of displayed) {
+      const sourceKey = sourceIdentity(row)
+      if (!groups[sourceKey]) {
+        groups[sourceKey] = {key: sourceKey, label: row.app || hub.tr("notification"), rows: [], unread: 0, attention: 0}
+        ordered.push(groups[sourceKey])
+      }
+      const group = groups[sourceKey]
+      group.rows.push(row)
+      if (!row.read) group.unread++
+      if (needsAttention(row)) group.attention++
+    }
+    return ordered
+  }
+  readonly property int attentionCount: hub.notificationQueue.filter(needsAttention).length
+  property var collapsedSources: ({})
+  function needsAttention(notice) { return !!notice.persistent && !notice.acknowledged }
 
-  // Incoming events and read-state updates must keep existing rows and keyboard focus alive.
+  // Use the raw source for identity so translated fallback labels cannot merge with app names.
+  function sourceIdentity(notice) { return "source:" + (notice.app || "") }
+  function setSourceCollapsed(sourceKey, collapsed) {
+    const next = Object.assign({}, collapsedSources)
+    if (collapsed) {
+      if (expandedKey && noticesByKey[expandedKey] && sourceIdentity(noticesByKey[expandedKey]) === sourceKey)
+        expandedKey = ""
+      next[sourceKey] = true
+    } else {
+      delete next[sourceKey]
+    }
+    collapsedSources = next
+  }
+
+  // Keep source headers and notification rows keyed so new arrivals preserve open rows and focus.
   ListModel { id: identities }
+  function desiredIdentities() {
+    const result = []
+    for (const group of sourceGroups) {
+      if (!compact) result.push({identity: group.key, rowType: "source", source: group.label,
+        noticeKey: "", count: group.rows.length, unread: group.unread, attention: group.attention})
+      if (compact || !collapsedSources[group.key]) {
+        for (const row of group.rows) result.push({identity: "notice:" + row.key,
+          rowType: "notice", noticeKey: row.key, source: group.label, count: 0, unread: 0, attention: 0})
+      }
+    }
+    return result
+  }
   function focusFilter() {
     const index = ["all", "unread", "urgent"].indexOf(hub.notificationFilter)
     const button = filters.itemAt(Math.max(0, index))
@@ -30,18 +75,26 @@ Column {
   }
   function syncRows() {
     if (expandedKey && !noticesByKey[expandedKey]) expandedKey = ""
+    const desired = desiredIdentities()
+    const wanted = Object.create(null)
+    for (const item of desired) wanted[item.identity] = true
     for (let i = identities.count - 1; i >= 0; i--) {
-      if (!noticesByKey[identities.get(i).noticeKey]) {
+      const item = identities.get(i)
+      if (!wanted[item.identity]) {
         if (!compact && entries.itemAt(i)?.activeFocus) focusFilter()
         identities.remove(i)
       }
     }
-    for (let i = 0; i < displayed.length; i++) {
-      const key = displayed[i].key
+    for (let i = 0; i < desired.length; i++) {
+      const identity = desired[i].identity
       let index = i
-      while (index < identities.count && identities.get(index).noticeKey !== key) index++
-      if (index === identities.count) identities.insert(i, {noticeKey: key})
-      else if (index !== i) identities.move(index, i, 1)
+      while (index < identities.count && identities.get(index).identity !== identity) index++
+      if (index === identities.count) {
+        identities.insert(i, desired[i])
+      } else {
+        if (index !== i) identities.move(index, i, 1)
+        identities.set(i, desired[i])
+      }
     }
   }
   Connections {
@@ -55,6 +108,10 @@ Column {
       if (view.historyOpen && !view.expandedKey) view.expandActiveNotice()
     }
   }
+  Connections {
+    target: view
+    function onCollapsedSourcesChanged() { view.syncRows() }
+  }
   Component.onCompleted: syncRows()
   onHistoryOpenChanged: if (historyOpen) {
     expandedKey = ""
@@ -63,7 +120,10 @@ Column {
   function expandActiveNotice() {
     // Surface a critical alert's actions without interrupting a row the user is reading.
     const active = hub.activeNotice
-    if (active.persistent && !active.acknowledged && noticesByKey[active.key]) expandedKey = active.key
+    if (!needsAttention(active) || !noticesByKey[active.key]) return
+    const sourceKey = sourceIdentity(active)
+    if (collapsedSources[sourceKey]) setSourceCollapsed(sourceKey, false)
+    expandedKey = active.key
   }
 
   component Caption: Text {
@@ -74,10 +134,16 @@ Column {
     wrapMode: Text.Wrap
   }
   component Button: IslandButton { hub: view.hub }
+  component Chevron: Row {
+    width: 9; height: 2; spacing: -1
+    Accessible.ignored: true
+    Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
+    Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
+  }
 
   RowLayout {
     visible: !view.compact
-    width: parent.width; spacing: 8
+    width: parent.width; height: 34; spacing: 8
     Caption {
       Layout.fillWidth: true
       text: view.hub.tr("notificationsBell")
@@ -103,9 +169,14 @@ Column {
         required property string modelData
         objectName: "notice.filter." + modelData
         width: (view.width - 12) / 3
-        text: modelData === "unread" && view.hub.unreadCount > 0
-          ? view.hub.tr("noticeUnreadWithCount").arg(view.hub.unreadCount)
-          : view.hub.tr(modelData === "all" ? "noticeAll" : modelData === "unread" ? "noticeUnread" : "noticeUrgent")
+        text: {
+          if (modelData === "all") return view.hub.tr("noticeAll")
+          const unreadFilter = modelData === "unread"
+          const count = unreadFilter ? view.hub.unreadCount : view.attentionCount
+          if (count > 0) return view.hub.tr(unreadFilter ? "noticeUnreadWithCount" : "noticeAttentionWithCount")
+            .arg(Commons.I18n.formatNumber(count))
+          return view.hub.tr(unreadFilter ? "noticeUnread" : "noticeUrgent")
+        }
         checkable: true; selected: view.hub.notificationFilter === modelData
         instantActivation: true
         onClicked: view.hub.notificationFilter = modelData
@@ -133,16 +204,30 @@ Column {
       model: identities
       delegate: FocusScope {
         id: entry
+        required property string identity
+        required property string rowType
+        required property string source
         required property string noticeKey
+        required property int count
+        required property int unread
+        required property int attention
+        readonly property bool sourceHeader: rowType === "source"
         readonly property var notice: view.noticesByKey[noticeKey] || ({})
-        readonly property bool expanded: view.compact || view.expandedKey === noticeKey
-        readonly property bool needsAttention: !!notice.persistent && !notice.acknowledged
+        readonly property bool expanded: !sourceHeader && (view.compact || view.expandedKey === noticeKey)
+        readonly property bool needsAttention: view.needsAttention(notice)
         readonly property color noticeAccent: view.hub.notificationColor(notice.priority)
         readonly property string appName: notice.app || view.hub.tr("notification")
+        readonly property string clockTime: notice.ts
+          ? new Date(notice.ts * 1000).toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm") : ""
         readonly property string priorityLabel: notice.persistent || notice.priority === "important"
           ? view.hub.tr("noticePriority." + notice.priority) : ""
+        readonly property string totalLabel: view.hub.tr("noticeSourceTotal").arg(Commons.I18n.formatNumber(count))
+        readonly property string unreadLabel: unread > 0
+          ? view.hub.tr("noticeSourceUnread").arg(Commons.I18n.formatNumber(unread)) : ""
+        readonly property string attentionLabel: attention > 0
+          ? view.hub.tr("noticeAttentionWithCount").arg(Commons.I18n.formatNumber(attention)) : ""
         width: view.width
-        height: content.implicitHeight
+        height: sourceHeader ? sourceHeading.height + 8 : content.implicitHeight
 
         Keys.onEscapePressed: function(event) {
           if (view.compact || !entry.expanded) { event.accepted = false; return }
@@ -151,9 +236,60 @@ Column {
             view.expandedKey = ""
           })
         }
+        Button {
+          id: sourceHeading
+          objectName: "notice.source." + entry.source
+          visible: entry.sourceHeader
+          y: 8
+          width: parent.width
+          height: 34
+          accessibleName: entry.source
+          Accessible.description: [entry.totalLabel, entry.unreadLabel, entry.attentionLabel].filter(Boolean).join(", ")
+          checkable: true
+          selected: !view.collapsedSources[entry.identity]
+          // The arrow shows disclosure state. Keep resting outlines for actual selection.
+          border.width: activeFocus || hover.hovered ? 1 : 0
+          border.color: activeFocus ? view.hub.ink : "#8a8a8a"
+          instantActivation: true
+          onClicked: {
+            forceActiveFocus()
+            view.setSourceCollapsed(entry.identity, selected)
+          }
+          HoverHandler { id: hover }
+          RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 8; anchors.rightMargin: 9
+            spacing: 8
+            Accessible.ignored: true
+            Chevron { rotation: sourceHeading.selected ? 0 : -90 }
+            Caption {
+              Layout.fillWidth: true
+              text: entry.source
+              font.pixelSize: 13; font.bold: true
+              wrapMode: Text.NoWrap; elide: Text.ElideRight
+            }
+            Caption {
+              objectName: "notice.sourceUnread." + entry.source
+              visible: !!entry.unreadLabel
+              text: entry.unreadLabel
+              color: view.hub.mutedInk
+            }
+            Caption {
+              objectName: "notice.sourceAttention." + entry.source
+              visible: !!entry.attentionLabel
+              text: entry.attentionLabel
+              font.bold: true
+            }
+            Caption {
+              text: entry.totalLabel
+              color: view.hub.mutedInk
+            }
+          }
+        }
         Column {
           id: content
           width: parent.width
+          visible: !entry.sourceHeader
           Item {
             width: parent.width
             height: heading.implicitHeight + (view.compact ? 0 : 16)
@@ -166,7 +302,7 @@ Column {
               accessibleName: entry.notice.summary || entry.appName
               Accessible.description: [
                 entry.notice.read ? entry.appName : view.hub.tr("noticeUnreadFrom").arg(entry.appName),
-                entry.priorityLabel
+                entry.priorityLabel, entry.clockTime
               ].filter(Boolean).join(", ")
               // The outline marks an open disclosure while its content stays on the glass.
               checkable: true; selected: entry.expanded
@@ -175,11 +311,12 @@ Column {
             }
             Column {
               id: heading
-              x: view.compact ? 0 : 8; y: view.compact ? 0 : 8
-              width: parent.width - (view.compact ? 0 : 36)
+              x: view.compact ? 0 : 27; y: view.compact ? 0 : 8
+              width: parent.width - (view.compact ? 0 : 54)
               spacing: 4
               Accessible.ignored: !view.compact
               RowLayout {
+                visible: view.compact
                 width: parent.width; spacing: 7
                 Rectangle {
                   implicitWidth: 6; implicitHeight: 6; radius: 3
@@ -197,33 +334,50 @@ Column {
                   font.pixelSize: 11; font.bold: true; color: entry.noticeAccent
                 }
                 Caption {
-                  text: entry.notice.ts ? new Date(entry.notice.ts * 1000).toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm") : ""
+                  text: entry.clockTime
+                  font.pixelSize: 11; color: view.hub.mutedInk
+                }
+              }
+              RowLayout {
+                width: parent.width; spacing: 8
+                Caption {
+                  objectName: "notice.title." + entry.noticeKey
+                  Layout.fillWidth: true
+                  text: entry.notice.summary || ""
+                  font.pixelSize: 14; font.bold: !entry.notice.read || entry.expanded
+                  maximumLineCount: entry.expanded ? 3 : 2
+                  elide: Text.ElideRight
+                }
+                Caption {
+                  Layout.alignment: Qt.AlignTop
+                  visible: !view.compact && !!entry.clockTime
+                  text: entry.clockTime
                   font.pixelSize: 11; color: view.hub.mutedInk
                 }
               }
               Caption {
-                objectName: "notice.title." + entry.noticeKey
-                width: parent.width
-                text: entry.notice.summary || ""
-                font.pixelSize: 14; font.bold: !entry.notice.read || entry.expanded
-                maximumLineCount: entry.expanded ? 3 : 1
-                elide: Text.ElideRight
+                visible: !view.compact && !!entry.priorityLabel
+                text: entry.priorityLabel
+                font.pixelSize: 11; color: entry.noticeAccent
               }
             }
-            Row {
+            Rectangle {
+              visible: !view.compact && !entry.notice.read
+              x: 12; y: 14
+              width: 6; height: 6; radius: 3
+              color: entry.noticeAccent
+            }
+            Chevron {
               visible: !view.compact
               anchors.right: parent.right; anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
-              spacing: -1
-              rotation: entry.expanded ? 180 : 0
-              Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
-              Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
+              rotation: entry.expanded ? 0 : -90
             }
           }
           Column {
             visible: entry.expanded
-            x: view.compact ? 0 : 8
-            width: parent.width - (view.compact ? 0 : 16)
+            x: view.compact ? 0 : 27
+            width: parent.width - (view.compact ? 0 : 36)
             spacing: 8; bottomPadding: view.compact ? 0 : 8
             Caption {
               objectName: "notice.body." + entry.noticeKey
@@ -263,7 +417,11 @@ Column {
             }
           }
           // A quiet divider separates history entries while their disclosures are idle.
-          Rectangle { width: parent.width; height: 1; color: "#20ffffff" }
+          Rectangle {
+            x: view.compact ? 0 : 27
+            width: parent.width - x
+            height: 1; color: "#20ffffff"
+          }
         }
       }
     }
