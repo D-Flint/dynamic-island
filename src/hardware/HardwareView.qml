@@ -255,8 +255,27 @@ Column {
   }
   Row {
     width: parent.width; spacing: 8
-    IslandButton { objectName: "hardware.keyboard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareKeyboard"); selected: view.section === "keyboard"; checkable: true; onClicked: view.section = "keyboard" }
-    IslandButton { objectName: "hardware.fans"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareFans"); selected: view.section === "fans"; checkable: true; onClicked: view.section = "fans" }
+    // Keep the panel glass visible through both tabs, including on hover.
+    IslandButton {
+      objectName: "hardware.keyboard"
+      hub: view.hub
+      width: (parent.width - 8) / 2
+      text: view.hub.tr("hardwareKeyboard")
+      color: "transparent"
+      selected: view.section === "keyboard"
+      checkable: true
+      onClicked: view.section = "keyboard"
+    }
+    IslandButton {
+      objectName: "hardware.fans"
+      hub: view.hub
+      width: (parent.width - 8) / 2
+      text: view.hub.tr("hardwareFans")
+      color: "transparent"
+      selected: view.section === "fans"
+      checkable: true
+      onClicked: view.section = "fans"
+    }
   }
   Caption {
     width: parent.width; visible: !!view.error; text: view.error

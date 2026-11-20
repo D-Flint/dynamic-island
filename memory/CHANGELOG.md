@@ -1,5 +1,19 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Use outlines for the Hardware tabs
+
+[HardwareView.qml](../src/hardware/HardwareView.qml) keeps both Hardware tab
+backgrounds transparent at rest, on hover, and when selected. The existing
+selected and keyboard focus outlines give the tabs their visible boundaries.
+
+Passed all nine [Hardware Qt checks](../tests/hardware/tst_keyboard_color.qml).
+Installed with the project installer and restarted Omarchy Shell. Backup
+`backups/20261120-070326/`. The installed Hardware view matched source.
+Clicked both tabs on eDP-2 and inspected the captures with the pointer over
+Fan curves in both states. The pointer was restored and the preview collapsed.
+See [Keyboard RGB selected](../review-assets/hardware-tabs-keyboard-selected.png)
+and [Fan curves selected](../review-assets/hardware-tabs-fans-selected.png).
+
 ## 2026-11-20 — Simplify the Keyboard RGB overview
 
 [HardwareView.qml](../src/hardware/HardwareView.qml) keeps the active effect,
