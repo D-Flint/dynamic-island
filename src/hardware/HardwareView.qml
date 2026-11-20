@@ -248,6 +248,17 @@ Column {
     }
   }
 
+  component HardwareTab: IslandButton {
+    id: tab
+    hub: view.hub
+    width: (parent.width - parent.spacing) / 2
+    checkable: true
+    // Keep both tabs outlined with clear emphasis for selection and keyboard focus.
+    color: "transparent"
+    border.width: 1
+    border.color: tab.activeFocus ? tab.hub.ink : tab.selected ? tab.accent : "#777777"
+  }
+
   Row {
     width: parent.width; spacing: 8
     Caption { width: parent.width - 88; text: view.hub.tr("hardware"); font.pixelSize: 18; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
@@ -255,25 +266,16 @@ Column {
   }
   Row {
     width: parent.width; spacing: 8
-    // Keep the panel glass visible through both tabs, including on hover.
-    IslandButton {
+    HardwareTab {
       objectName: "hardware.keyboard"
-      hub: view.hub
-      width: (parent.width - 8) / 2
       text: view.hub.tr("hardwareKeyboard")
-      color: "transparent"
       selected: view.section === "keyboard"
-      checkable: true
       onClicked: view.section = "keyboard"
     }
-    IslandButton {
+    HardwareTab {
       objectName: "hardware.fans"
-      hub: view.hub
-      width: (parent.width - 8) / 2
       text: view.hub.tr("hardwareFans")
-      color: "transparent"
       selected: view.section === "fans"
-      checkable: true
       onClicked: view.section = "fans"
     }
   }

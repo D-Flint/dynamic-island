@@ -1,5 +1,19 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Outline both Hardware tabs
+
+[HardwareView.qml](../src/hardware/HardwareView.qml) gives both tabs a
+one-pixel outline. The unselected tab uses gray, the selected tab uses a
+brighter rim, and keyboard focus uses the panel's brightest ink. Both
+interiors stay transparent on hover and selection.
+
+All 10 [Hardware Qt checks](../tests/hardware/tst_keyboard_color.qml) passed,
+including the new outline, hover, and keyboard activation check. Installed
+with the project installer and restarted Omarchy Shell, with backup
+`backups/20261120-070829/`. Verified both tab switches live on eDP-2 and
+collapsed the preview. See [Keyboard RGB selected](../review-assets/hardware-tabs-both-outlined-keyboard.png)
+and [Fan curves selected](../review-assets/hardware-tabs-both-outlined-fans.png).
+
 ## 2026-11-20 — Use outlines for the Hardware tabs
 
 [HardwareView.qml](../src/hardware/HardwareView.qml) keeps both Hardware tab

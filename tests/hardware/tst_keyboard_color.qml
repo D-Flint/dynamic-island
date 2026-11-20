@@ -69,6 +69,35 @@ TestCase {
     for (const character of value) keyClick(character)
     keyClick(finish)
   }
+  function test_tabs_keep_their_outline_without_a_fill() {
+    const keyboard = target("keyboard")
+    const fans = target("fans")
+    view.forceActiveFocus()
+
+    const inactiveOutline = String(fans.border.color)
+    compare(keyboard.border.width, 1)
+    compare(fans.border.width, 1)
+    compare(keyboard.border.color, hub.accent)
+    verify(fans.border.color.a > 0)
+    verify(inactiveOutline !== String(hub.accent))
+    compare(keyboard.color.a, 0)
+
+    // Hover and selection preserve the glass through the tab interior.
+    mouseMove(fans)
+    compare(fans.color.a, 0)
+    mouseClick(fans)
+    compare(view.section, "fans")
+    compare(fans.color.a, 0)
+    compare(fans.border.color, hub.accent)
+    compare(String(keyboard.border.color), inactiveOutline)
+    compare(keyboard.border.width, 1)
+
+    keyboard.forceActiveFocus()
+    compare(keyboard.border.color, hub.ink)
+    keyClick(Qt.Key_Return)
+    compare(view.section, "keyboard")
+    compare(keyboard.color.a, 0)
+  }
   function test_hex_reads_and_sets_both_colors() {
     var primary = target("picker.0.hex.input")
     var secondary = target("picker.1.hex.input")
