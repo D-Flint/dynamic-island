@@ -219,8 +219,7 @@ Column {
       contentHeight: rowsContent.height; contentWidth: width; clip: true; boundsBehavior: Flickable.StopAtBounds
       HoverHandler { id: listHover }
       Column {
-        // A gap keeps adjacent row outlines from reading as a double border.
-        id: rowsContent; width: parent.width; spacing: 4
+        id: rowsContent; width: parent.width
         Repeater {
           id: agentRows; model: identities
           delegate: Rectangle {
@@ -229,9 +228,10 @@ Column {
             readonly property var modelData: Island.agentDetail(view.hub.agentCluster, identity.split("\0")[0], identity.split("\0")[1])
             objectName: "agentRow-" + modelData.sessionId
             width: rowsContent.width; height: 58; radius: 6
+            // Draw an outline only around the row receiving pointer or keyboard input.
             color: "transparent"
-            border.width: 1
-            border.color: activeFocus ? view.hub.ink : pointer.containsMouse ? "#8a8a8a" : "#777777"
+            border.width: activeFocus || pointer.containsMouse ? 1 : 0
+            border.color: activeFocus ? view.hub.ink : "#8a8a8a"
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: modelData.providerLabel + "; " + view.label(modelData) + "; " + modelData.sessionId + "; " + view.phaseText(modelData) + (modelData.action ? "; " + modelData.action : "")

@@ -43,7 +43,7 @@ spacing:
   inset: "20px"
 components:
   action:
-    borderColor: "{colors.button-outline}"
+    borderColor: "transparent"
     textColor: "{colors.ink}"
     rounded: "{rounded.action}"
     height: "34px"
@@ -112,7 +112,7 @@ The small island capsule has semicircular ends; expansion settles into rounded p
 
 ## Components
 
-Buttons and tabs have transparent backgrounds and thin gray outlines. Hover brightens the outline and selection or primary emphasis uses the control accent. Keyboard focus uses a bright outline. Disabled controls have muted outlines and stay out of the keyboard path. Switches use an outlined track and a visible thumb. The glass surface, RGB color samples and slider indicators retain their display colors.
+Buttons and tabs have transparent backgrounds. Secondary actions sit flat at rest and show a thin outline on hover or keyboard focus. Selection and primary actions use the control accent for their outline. Both Hardware tabs keep their outlines to mark the pair. Disabled controls stay out of the keyboard path. Switches use an outlined track and a visible thumb. The glass surface, RGB color samples and slider indicators retain their display colors.
 
 The gear opens Settings on the hub surface. Appearance groups shape, position,
 compact width and display. Activities groups preference and ordering. Controls

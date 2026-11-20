@@ -9,6 +9,7 @@ Rectangle {
   property bool selected: false
   property bool checkable: false
   property bool primary: false
+  property bool outlined: false
   property bool instantActivation: false
   property int textSize: 12
   property color accent: hub.accent
@@ -16,9 +17,9 @@ Rectangle {
   implicitWidth: Math.max(34, caption.implicitWidth + 22)
   implicitHeight: 32
   radius: 10
-  // Keep the glass visible and communicate button states through the outline.
+  // Ordinary buttons stay flat at rest. Paired tabs can opt into a resting outline.
   color: "transparent"
-  border.width: 1
+  border.width: outlined || selected || primary || activeFocus || pointer.containsMouse ? 1 : 0
   border.color: activeFocus ? hub.ink : selected || primary ? accent : pointer.containsMouse ? "#8a8a8a" : "#777777"
   opacity: enabled ? 1 : 0.35
   activeFocusOnTab: true

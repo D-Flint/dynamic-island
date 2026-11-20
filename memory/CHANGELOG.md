@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Reserve button outlines for emphasis
+
+[Shared buttons](../src/shell/IslandButton.qml) and
+[shell controls](../src/shell/Osd.qml) stay transparent. Secondary controls sit
+flat at rest. Selection, primary actions, hover, and keyboard focus use outlines. The paired
+[Hardware tabs](../src/hardware/HardwareView.qml) keep their resting outlines.
+[Agent rows](../src/agents/AgentView.qml) and
+[notification history](../src/notifications/NotificationView.qml) return to a
+flat list. Hover, keyboard focus, and open notification disclosures show outlines.
+
+All 102 Qt Quick checks passed, including the [transport hover regression](../tests/music/tst_music.qml).
+The [isolated layout check](../tests/layout/compact_runtime.py) passed for both
+appearances. Installed and restarted Omarchy Shell with backup
+`backups/20261120-072614/`. Visually checked all seven views on eDP-2 and
+collapsed the island. See the [desktop capture](../review-assets/island-selective-outlines-live.png).
+
 ## 2026-11-20 — Outline buttons across the island
 
 [IslandButton.qml](../src/shell/IslandButton.qml) uses transparent fills and

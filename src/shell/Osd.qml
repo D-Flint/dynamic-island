@@ -1415,11 +1415,11 @@ Item {
     signal clicked()
     implicitWidth: actionLabel.implicitWidth + 12
     width: 120; height: 32; radius: 9
-    // Match the panel buttons while preserving the shell action layout and activation.
+    // Keep the header flat between interactions and outline active controls.
     color: "transparent"
     opacity: enabled ? 1 : 0.45
-    border.width: 1
-    border.color: activeFocus ? root.ink : selected || primary ? root.accent : actionPointer.containsMouse ? "#8a8a8a" : "#777777"
+    border.width: activeFocus || selected || primary || actionPointer.containsMouse ? 1 : 0
+    border.color: activeFocus ? root.ink : selected || primary ? root.accent : "#8a8a8a"
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
     function activateImmediately() { if (enabled) root.withoutPanelMotion(() => clicked()) }
@@ -1444,8 +1444,8 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: accessibleName; Accessible.onPressAction: activateImmediately()
     Keys.onReturnPressed: activateImmediately()
     Keys.onSpacePressed: activateImmediately()
-    border.width: activeFocus ? 2 : 1
-    border.color: activeFocus ? root.ink : primary ? root.accent : pointer.containsMouse ? "#8a8a8a" : "#777777"
+    border.width: activeFocus ? 2 : primary || pointer.containsMouse ? 1 : 0
+    border.color: activeFocus ? root.ink : primary ? root.accent : "#8a8a8a"
     Label { anchors.centerIn: parent; text: parent.text; font.pixelSize: 18; scale: pointer.pressed && root.motionEnabled ? 0.88 : 1
       Behavior on scale { NumberAnimation { duration: root.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } } }
     MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }

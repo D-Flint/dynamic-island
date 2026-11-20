@@ -251,6 +251,8 @@ Column {
   component HardwareTab: IslandButton {
     hub: view.hub
     width: (parent.width - parent.spacing) / 2
+    // Outline both tabs so the keyboard and fan sections read as a pair.
+    outlined: true
     checkable: true
   }
 

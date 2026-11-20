@@ -85,11 +85,20 @@ TestCase {
   }
   function test_transport_and_modes() {
     const playPause = button("playPause")
+    const previous = button("previous")
+    // Secondary transport actions get a border only during interaction.
+    compare(previous.color.a, 0)
+    compare(previous.border.width, 0)
+    mouseMove(previous)
+    tryVerify(() => previous.border.width === 1)
+    compare(previous.color.a, 0)
+
     // A primary action keeps its transparent background even when hovered.
     compare(playPause.color.a, 0)
     compare(playPause.border.width, 1)
     compare(playPause.border.color, playPause.accent)
     mouseMove(playPause)
+    tryVerify(() => previous.border.width === 0)
     compare(playPause.color.a, 0)
     mouseClick(playPause); compare(fakePlayer.toggles, 1)
     mouseClick(button("previous")); compare(fakePlayer.previousCalls, 1)

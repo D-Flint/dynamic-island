@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-20 — Keep secondary island controls flat at rest
+
+Reserve resting outlines for selected controls, primary actions, and the
+paired Hardware tabs. Secondary actions use their text or icon at rest and
+an outline on hover or keyboard focus. This preserves emphasis where it
+helps the user read the current state. See the [design guidance](../DESIGN.md)
+and [shared button](../src/shell/IslandButton.qml).
+
 ## 2026-11-20 — Use outlines to show button states throughout the island
 
 Buttons keep the island glass visible. Gray outlines mark their boundaries.

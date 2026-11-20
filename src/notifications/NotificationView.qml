@@ -127,7 +127,7 @@ Column {
     color: view.hub.mutedInk
   }
   Column {
-    width: parent.width; spacing: 4
+    width: parent.width
     Repeater {
       id: entries
       model: identities
@@ -262,7 +262,8 @@ Column {
               }
             }
           }
-          Rectangle { visible: view.compact; width: parent.width; height: 1; color: "#20ffffff" }
+          // A quiet divider separates history entries while their disclosures are idle.
+          Rectangle { width: parent.width; height: 1; color: "#20ffffff" }
         }
       }
     }
