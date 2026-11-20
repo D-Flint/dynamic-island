@@ -1,5 +1,26 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Simplify the Notifications tab
+
+[NotificationView.qml](../src/notifications/NotificationView.qml) shows app,
+time, unread or priority status, and title in each row. Select a row to reveal
+its message and actions. Filters use the shared outline treatment, and the
+Unread filter carries the count. The active urgent alert opens with its actions
+visible when included by the filter. [Osd.qml](../src/shell/Osd.qml) gives long
+history lists the hub's scrollbar.
+
+Passed 68 Python tests, 12 Node suites, the notification policy check, and
+102 Qt Quick checks. The [notification view suite](../tests/notifications/tst_notification_view.qml)
+covers disclosure, plain-text titles, filters, read actions, urgent alerts, and
+keyboard focus during new arrivals. The [live delivery](../tests/live_notification.py)
+and [live DND](../tests/live_dnd.py) checks passed.
+
+Installed with `python -B install.py --restart-shell`, backup
+`backups/20261120-071220/`. Verified on eDP-2 that expanding a row kept it unread
+and **Mark read** updated it. The temporary sample rows were removed after
+capturing the [overview](../review-assets/notifications-overview-SYNTHETIC-live.png)
+and [expanded row](../review-assets/notifications-expanded-SYNTHETIC-live.png).
+
 ## 2026-11-20 — Outline both Hardware tabs
 
 [HardwareView.qml](../src/hardware/HardwareView.qml) gives both tabs a

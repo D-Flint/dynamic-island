@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-20 — Make notification history scannable before expanding a message
+
+[NotificationView.qml](../src/notifications/NotificationView.qml) uses a
+compact row with app, time, title and status. It expands one message at a time
+for the body and actions. Opening history makes the active urgent alert's
+actions available immediately when the filter includes it. Stable row identities
+keep the active message and keyboard focus in place as new notifications arrive.
+
 ## 2026-11-20 — Keep common keyboard lighting controls visible
 
 [HardwareView.qml](../src/hardware/HardwareView.qml) shows the active effect,

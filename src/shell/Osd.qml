@@ -1103,7 +1103,8 @@ Item {
         }
         clip: true; boundsBehavior: Flickable.StopAtBounds
         Controls.ScrollBar.vertical: Controls.ScrollBar {
-          policy: (root.contentView === "hardware" || root.contentView === "configuration") && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+          // The history uses the same scroll and keyboard reveal path as the other long panels.
+          policy: ["hardware", "configuration", "notifications"].indexOf(root.contentView) >= 0 && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
           width: 3
           contentItem: Rectangle { implicitWidth: 3; radius: 1; color: "#929292" }
           background: Item {}
@@ -1230,6 +1231,7 @@ Item {
         NotificationView {
           hub: root
           visible: root.contentView === "notifications"
+          historyOpen: root.notificationCenterOpen
           opacity: panelScroll.pageOpacity
           width: parent.width
         }

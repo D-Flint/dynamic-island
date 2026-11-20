@@ -12,8 +12,8 @@ TestCase {
     property var notificationQueue: []
     property string notificationFilter: "all"
     property bool notificationQuiet: false
-    property var activeNotice: notificationQueue[1] || ({})
-    property string transientNotificationKey: "urgent"
+    property string transientNotificationKey: ""
+    property var activeNotice: notificationQueue.find(n => n.key === transientNotificationKey) || ({})
     property int unreadCount: notificationQueue.filter(n => !n.read).length
     property color ink: "white"
     property color mutedInk: "gray"
@@ -22,8 +22,12 @@ TestCase {
     property bool motionEnabled: false
     property string opened: ""
     property int finishes: 0
-    function tr(key) { return key === "unreadCount" ? "%1 unread" : key }
+    function tr(key) {
+      const formats = {noticeUnreadWithCount: "Unread %1", noticeUnreadFrom: "Unread from %1"}
+      return formats[key] || key
+    }
     function notificationColor(priority) { return accent }
+    function withoutPanelMotion(change) { change() }
     function markAllNotificationsRead() { notificationQueue = notificationQueue.map(n => Object.assign({}, n, {read: true})) }
     function openNotificationFromHistory(key) { opened = key }
     function updateNotice(key, read, acknowledged) {
@@ -39,8 +43,12 @@ TestCase {
     for (let child of item.children || []) result = result.concat(controls(child, name))
     return result
   }
+  function target(name) { return findChild(view, "notice." + name) }
   function init() {
     hub.notificationFilter = "all"; hub.notificationQuiet = false; hub.opened = ""; hub.finishes = 0
+    hub.transientNotificationKey = ""
+    view.historyOpen = false
+    view.expandedKey = ""
     hub.notificationQueue = [
       {key: "normal", app: "Example", summary: "<b>literal</b>", detail: "Details", priority: "informational", read: false, acknowledged: false, persistent: false},
       {key: "urgent", app: "Example", summary: "Needs attention", priority: "critical", read: false, acknowledged: false, persistent: true}
@@ -49,26 +57,92 @@ TestCase {
   }
   function test_filters_and_mark_all() {
     compare(view.rows.length, 2)
-    mouseClick(controls(view, "noticeUrgent")[0]); compare(view.rows.length, 1)
+    mouseClick(target("filter.urgent")); compare(view.rows.length, 1)
     compare(view.rows[0].key, "urgent")
-    mouseClick(controls(view, "noticeUnread")[0]); compare(view.rows.length, 2)
-    mouseClick(controls(view, "markAllRead")[0]); compare(view.rows.length, 0)
+    mouseClick(target("filter.unread")); compare(view.rows.length, 2)
+    compare(target("filter.unread").text, "Unread 2")
+    const markAll = controls(view, "markAllRead")[0]
+    markAll.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(view.rows.length, 0)
     compare(hub.unreadCount, 0)
-    mouseClick(controls(view, "noticeUrgent")[0]); compare(view.rows.length, 1)
+    verify(!markAll.visible)
+    verify(target("filter.unread").activeFocus)
+    mouseClick(target("filter.urgent")); compare(view.rows.length, 1)
   }
   function test_acknowledge_and_open() {
-    let open = controls(view, "openNotification")
-    compare(open.length, 2); mouseClick(open[0]); compare(hub.opened, "normal")
-    mouseClick(controls(view, "noticeAcknowledge")[0])
+    verify(!target("open.normal").visible)
+    mouseClick(target("row.normal"))
+    tryCompare(target("open.normal"), "visible", true)
+    waitForRendering(target("open.normal"))
+    mouseClick(target("open.normal")); compare(hub.opened, "normal")
+
+    hub.transientNotificationKey = "urgent"
+    mouseClick(target("row.urgent"))
+    tryCompare(target("mark.urgent"), "visible", true)
+    verify(!target("open.normal").visible)
+    waitForRendering(target("mark.urgent"))
+    mouseClick(target("mark.urgent"))
     verify(hub.notificationQueue[1].read); verify(hub.notificationQueue[1].acknowledged)
     compare(hub.finishes, 1)
-    wait(50)
-    mouseClick(controls(view, "noticeUrgent")[0]); compare(view.rows.length, 0)
+    mouseClick(target("filter.urgent")); compare(view.rows.length, 0)
+  }
+  function test_keyboard_disclosure_survives_incoming_rows() {
+    const row = target("row.normal")
+    verify(!target("body.normal").visible)
+    compare(target("title.normal").textFormat, Text.PlainText)
+    row.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    verify(target("body.normal").visible)
+    keyClick(Qt.Key_Tab)
+    verify(target("open.normal").activeFocus)
+
+    // A new arrival inserts ahead of the open row without rebuilding its controls.
+    hub.notificationQueue = [
+      {key: "new", app: "Example", summary: "New arrival", priority: "informational"},
+      ...hub.notificationQueue
+    ]
+    compare(target("row.normal"), row)
+    verify(target("open.normal").activeFocus)
+    verify(target("body.normal").visible)
+    keyClick(Qt.Key_Escape)
+    verify(row.activeFocus)
+    verify(!target("body.normal").visible)
+    verify(!hub.notificationQueue[1].read)
+  }
+  function test_mark_read_from_unread_returns_focus_to_filter() {
+    mouseClick(target("filter.unread"))
+    const row = target("row.normal")
+    row.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    target("mark.normal").forceActiveFocus()
+    keyClick(Qt.Key_Space)
+    verify(hub.notificationQueue[0].read)
+    verify(!target("row.normal"))
+    verify(target("filter.unread").activeFocus)
+  }
+  function test_opening_history_expands_active_urgent_notice() {
+    hub.transientNotificationKey = "urgent"
+    view.historyOpen = true
+    verify(target("mark.urgent").visible)
+    verify(!target("open.normal").visible)
+    view.historyOpen = false
+    hub.transientNotificationKey = ""
+    view.historyOpen = true
+    verify(!target("mark.urgent").visible)
+
+    mouseClick(target("row.normal"))
+    hub.transientNotificationKey = "urgent"
+    verify(!target("mark.urgent").visible)
+    verify(target("body.normal").visible)
   }
   function test_compact_notice() {
-    view.compact = true; wait(0)
+    hub.transientNotificationKey = "urgent"
+    view.compact = true
     compare(controls(view, "markAllRead").filter(c => c.visible).length, 0)
     compare(controls(view, "noticeAcknowledge").length, 1)
-    mouseClick(controls(view, "noticeAcknowledge")[0]); compare(hub.finishes, 1)
+    const acknowledge = target("mark.urgent")
+    waitForRendering(acknowledge)
+    mouseClick(acknowledge); compare(hub.finishes, 1)
   }
 }
