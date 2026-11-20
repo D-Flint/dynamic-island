@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-11-20 — Open notification app groups only on request
+
+[Notification history](../src/notifications/NotificationView.qml) remembers
+which groups the user opens for the life of the shell. Urgent arrivals respect
+that choice. Collapsed app headers still show their attention counts.
+
 ## 2026-11-20 — Put app context on notification group headers
 
 [Notification history](../src/notifications/NotificationView.qml) puts app

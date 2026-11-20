@@ -37,21 +37,22 @@ Column {
     return ordered
   }
   readonly property int attentionCount: hub.notificationQueue.filter(needsAttention).length
-  property var collapsedSources: ({})
+  // Store only sources explicitly opened by the user, so new sources start collapsed.
+  property var expandedSources: ({})
   function needsAttention(notice) { return !!notice.persistent && !notice.acknowledged }
 
   // Use the raw source for identity so translated fallback labels cannot merge with app names.
   function sourceIdentity(notice) { return "source:" + (notice.app || "") }
-  function setSourceCollapsed(sourceKey, collapsed) {
-    const next = Object.assign({}, collapsedSources)
-    if (collapsed) {
+  function toggleSource(sourceKey) {
+    const next = Object.assign({}, expandedSources)
+    if (next[sourceKey]) {
       if (expandedKey && noticesByKey[expandedKey] && sourceIdentity(noticesByKey[expandedKey]) === sourceKey)
         expandedKey = ""
-      next[sourceKey] = true
-    } else {
       delete next[sourceKey]
+    } else {
+      next[sourceKey] = true
     }
-    collapsedSources = next
+    expandedSources = next
   }
 
   // Keep source headers and notification rows keyed so new arrivals preserve open rows and focus.
@@ -61,7 +62,7 @@ Column {
     for (const group of sourceGroups) {
       if (!compact) result.push({identity: group.key, rowType: "source", source: group.label,
         noticeKey: "", count: group.rows.length, unread: group.unread, attention: group.attention})
-      if (compact || !collapsedSources[group.key]) {
+      if (compact || expandedSources[group.key]) {
         for (const row of group.rows) result.push({identity: "notice:" + row.key,
           rowType: "notice", noticeKey: row.key, source: group.label, count: 0, unread: 0, attention: 0})
       }
@@ -110,7 +111,7 @@ Column {
   }
   Connections {
     target: view
-    function onCollapsedSourcesChanged() { view.syncRows() }
+    function onExpandedSourcesChanged() { view.syncRows() }
   }
   Component.onCompleted: syncRows()
   onHistoryOpenChanged: if (historyOpen) {
@@ -118,12 +119,10 @@ Column {
     expandActiveNotice()
   }
   function expandActiveNotice() {
-    // Surface a critical alert's actions without interrupting a row the user is reading.
+    // Surface critical actions only inside groups the user has opened.
     const active = hub.activeNotice
-    if (!needsAttention(active) || !noticesByKey[active.key]) return
-    const sourceKey = sourceIdentity(active)
-    if (collapsedSources[sourceKey]) setSourceCollapsed(sourceKey, false)
-    expandedKey = active.key
+    if (needsAttention(active) && noticesByKey[active.key] && expandedSources[sourceIdentity(active)])
+      expandedKey = active.key
   }
 
   component Caption: Text {
@@ -246,14 +245,14 @@ Column {
           accessibleName: entry.source
           Accessible.description: [entry.totalLabel, entry.unreadLabel, entry.attentionLabel].filter(Boolean).join(", ")
           checkable: true
-          selected: !view.collapsedSources[entry.identity]
+          selected: !!view.expandedSources[entry.identity]
           // The arrow shows disclosure state. Keep resting outlines for actual selection.
           border.width: activeFocus || hover.hovered ? 1 : 0
           border.color: activeFocus ? view.hub.ink : "#8a8a8a"
           instantActivation: true
           onClicked: {
             forceActiveFocus()
-            view.setSourceCollapsed(entry.identity, selected)
+            view.toggleSource(entry.identity)
           }
           HoverHandler { id: hover }
           RowLayout {

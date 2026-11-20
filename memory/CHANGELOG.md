@@ -1,5 +1,17 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Start notification app groups collapsed
+
+[Notification history](../src/notifications/NotificationView.qml) keeps app
+groups closed until the user opens them. Open groups stay open across filters
+and tab visits until manually closed or the shell restarts. A critical alert
+in a collapsed group contributes to its Attention count.
+
+All 12 [notification Qt checks](../tests/notifications/tst_notification_view.qml)
+passed. Installed with `python -B install.py --restart-shell`, backup
+`backups/20261120-080531/`. Inspected the live panel on eDP-2 with 40
+notifications across three collapsed app groups, then collapsed the island.
+
 ## 2026-11-20 — Rework the Notifications tab
 
 [Notification history](../src/notifications/NotificationView.qml) shows the
