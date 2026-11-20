@@ -106,7 +106,6 @@ Column {
         text: modelData === "unread" && view.hub.unreadCount > 0
           ? view.hub.tr("noticeUnreadWithCount").arg(view.hub.unreadCount)
           : view.hub.tr(modelData === "all" ? "noticeAll" : modelData === "unread" ? "noticeUnread" : "noticeUrgent")
-        color: "transparent"
         checkable: true; selected: view.hub.notificationFilter === modelData
         instantActivation: true
         onClicked: view.hub.notificationFilter = modelData
@@ -128,7 +127,7 @@ Column {
     color: view.hub.mutedInk
   }
   Column {
-    width: parent.width
+    width: parent.width; spacing: 4
     Repeater {
       id: entries
       model: identities
@@ -169,8 +168,8 @@ Column {
                 entry.notice.read ? entry.appName : view.hub.tr("noticeUnreadFrom").arg(entry.appName),
                 entry.priorityLabel
               ].filter(Boolean).join(", ")
-              Accessible.checkable: true
-              Accessible.checked: entry.expanded
+              // The outline marks an open disclosure while its content stays on the glass.
+              checkable: true; selected: entry.expanded
               instantActivation: true
               onClicked: view.expandedKey = entry.expanded ? "" : entry.noticeKey
             }
@@ -263,7 +262,7 @@ Column {
               }
             }
           }
-          Rectangle { width: parent.width; height: 1; color: "#20ffffff" }
+          Rectangle { visible: view.compact; width: parent.width; height: 1; color: "#20ffffff" }
         }
       }
     }

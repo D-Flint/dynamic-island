@@ -84,7 +84,14 @@ TestCase {
     wait(0)
   }
   function test_transport_and_modes() {
-    mouseClick(button("playPause")); compare(fakePlayer.toggles, 1)
+    const playPause = button("playPause")
+    // A primary action keeps its transparent background even when hovered.
+    compare(playPause.color.a, 0)
+    compare(playPause.border.width, 1)
+    compare(playPause.border.color, playPause.accent)
+    mouseMove(playPause)
+    compare(playPause.color.a, 0)
+    mouseClick(playPause); compare(fakePlayer.toggles, 1)
     mouseClick(button("previous")); compare(fakePlayer.previousCalls, 1)
     mouseClick(button("next")); compare(fakePlayer.nextCalls, 1)
     mouseClick(button("shuffle")); compare(fakePlayer.shuffle, true)

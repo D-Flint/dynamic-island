@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-11-20 — Use outlines to show button states throughout the island
+
+Buttons keep the island glass visible. Gray outlines mark their boundaries.
+Selection and primary actions use brighter outlines, and keyboard focus uses
+the brightest outline. The settings switch also uses thumb position to show
+its state. RGB samples and slider markers retain their colors because those
+colors carry the control values. See [DESIGN.md](../DESIGN.md) and the
+[shared button](../src/shell/IslandButton.qml).
+
 ## 2026-11-20 — Make notification history scannable before expanding a message
 
 [NotificationView.qml](../src/notifications/NotificationView.qml) uses a

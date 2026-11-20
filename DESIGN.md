@@ -8,8 +8,8 @@ colors:
   hairline: "rgba(216,223,239,0.141)"
   glass-top: "rgba(32,35,41,0.863)"
   glass-bottom: "rgba(12,14,19,0.753)"
-  transport-primary: "#e1e5ed"
-  transport-ink: "#151820"
+  button-outline: "#777777"
+  transport-outline: "#909090"
 typography:
   headline:
     fontSize: "18px"
@@ -43,12 +43,14 @@ spacing:
   inset: "20px"
 components:
   action:
+    borderColor: "{colors.button-outline}"
     textColor: "{colors.ink}"
     rounded: "{rounded.action}"
     height: "34px"
   transport-primary:
-    backgroundColor: "{colors.transport-primary}"
-    textColor: "{colors.transport-ink}"
+    backgroundColor: "transparent"
+    borderColor: "{colors.transport-outline}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.transport}"
     width: "44px"
     height: "36px"
@@ -110,7 +112,7 @@ The small island capsule has semicircular ends; expansion settles into rounded p
 
 ## Components
 
-Actions use a quiet translucent fill, stronger on hover; pinned state has a visible selected rim. Focus is an explicit bright outline. Transport has a light primary play/pause button and quiet secondary controls. Disabled controls retain visible boundaries and do not enter the keyboard path.
+Buttons and tabs have transparent backgrounds and thin gray outlines. Hover brightens the outline and selection or primary emphasis uses the control accent. Keyboard focus uses a bright outline. Disabled controls have muted outlines and stay out of the keyboard path. Switches use an outlined track and a visible thumb. The glass surface, RGB color samples and slider indicators retain their display colors.
 
 The gear opens Settings on the hub surface. Appearance groups shape, position,
 compact width and display. Activities groups preference and ordering. Controls

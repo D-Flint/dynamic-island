@@ -1,5 +1,23 @@
 # Dynamic Island changelog
 
+## 2026-11-20 — Outline buttons across the island
+
+[IslandButton.qml](../src/shell/IslandButton.qml) uses transparent fills and
+thin outlines for actions, tabs, and media transport. [Osd.qml](../src/shell/Osd.qml)
+applies the same styling to the header, compact controls, and overflow.
+[Agent rows](../src/agents/AgentView.qml),
+[notification disclosures](../src/notifications/NotificationView.qml), and the
+[Settings switch](../src/settings/SettingsView.qml) also use outlines.
+[Hardware tabs](../src/hardware/HardwareView.qml) now inherit the shared style.
+
+All 102 Qt Quick checks passed, including the updated [Music transport check](../tests/music/tst_music.qml).
+The [isolated layout check](../tests/layout/compact_runtime.py) passed for both
+appearances. Installed with the project installer and restarted Omarchy Shell.
+Backup `backups/20261120-072046/`. Visually reviewed Music, Hardware, Settings,
+Timer, Notifications, Agents, and overflow on eDP-2 and collapsed the island.
+See the [Hardware](../review-assets/island-outline-buttons-hardware.png) and
+[Timer](../review-assets/island-outline-buttons-timer.png) captures.
+
 ## 2026-11-20 — Simplify the Notifications tab
 
 [NotificationView.qml](../src/notifications/NotificationView.qml) shows app,

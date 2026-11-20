@@ -249,14 +249,9 @@ Column {
   }
 
   component HardwareTab: IslandButton {
-    id: tab
     hub: view.hub
     width: (parent.width - parent.spacing) / 2
     checkable: true
-    // Keep both tabs outlined with clear emphasis for selection and keyboard focus.
-    color: "transparent"
-    border.width: 1
-    border.color: tab.activeFocus ? tab.hub.ink : tab.selected ? tab.accent : "#777777"
   }
 
   Row {
@@ -314,7 +309,6 @@ Column {
           hub: view.hub
           text: view.hub.tr("hardwareEffect." + view.effect)
           accessibleName: view.hub.tr("hardwareEffectChoice").arg(text)
-          restColor: "#1c1c1c"
           checkable: true; selected: view.effectChoicesOpen
           instantActivation: true
           onClicked: {
@@ -432,7 +426,6 @@ Column {
             hub: view.hub; text: view.hub.tr("hardwarePickColor")
             accessibleName: view.hub.tr("hardwarePickColorName").arg(colorGroup.colorLabel)
             checkable: true; selected: colorGroup.editing
-            restColor: "#1c1c1c"
             instantActivation: true
             onClicked: {
               view.effectChoicesOpen = false

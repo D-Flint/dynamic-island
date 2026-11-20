@@ -1415,10 +1415,11 @@ Item {
     signal clicked()
     implicitWidth: actionLabel.implicitWidth + 12
     width: 120; height: 32; radius: 9
-    color: !enabled ? "#10ffffff" : actionPointer.containsMouse ? (primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.28) : "#34ffffff") : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18) : selected ? "#24ffffff" : "#12ffffff"
+    // Match the panel buttons while preserving the shell action layout and activation.
+    color: "transparent"
     opacity: enabled ? 1 : 0.45
-    border.width: activeFocus || selected || primary ? 1 : 0
-    border.color: activeFocus ? root.ink : primary ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.32) : "#5cd4d4d4"
+    border.width: 1
+    border.color: activeFocus ? root.ink : selected || primary ? root.accent : actionPointer.containsMouse ? "#8a8a8a" : "#777777"
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
     function activateImmediately() { if (enabled) root.withoutPanelMotion(() => clicked()) }
@@ -1435,7 +1436,7 @@ Item {
     property bool primary: false
     signal clicked()
     width: 40; height: 32; radius: 11
-    color: !enabled ? "#10ffffff" : pointer.containsMouse ? (primary ? "#f3f3f3" : "#34ffffff") : primary ? "#e8e8e8" : "#13ffffff"
+    color: "transparent"
     opacity: enabled ? 1 : 0.35
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
@@ -1443,8 +1444,9 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: accessibleName; Accessible.onPressAction: activateImmediately()
     Keys.onReturnPressed: activateImmediately()
     Keys.onSpacePressed: activateImmediately()
-    border.width: activeFocus ? 2 : 0; border.color: root.accent
-    Label { anchors.centerIn: parent; text: parent.text; color: parent.primary ? "#181818" : root.ink; font.pixelSize: 18; scale: pointer.pressed && root.motionEnabled ? 0.88 : 1
+    border.width: activeFocus ? 2 : 1
+    border.color: activeFocus ? root.ink : primary ? root.accent : pointer.containsMouse ? "#8a8a8a" : "#777777"
+    Label { anchors.centerIn: parent; text: parent.text; font.pixelSize: 18; scale: pointer.pressed && root.motionEnabled ? 0.88 : 1
       Behavior on scale { NumberAnimation { duration: root.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } } }
     MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }

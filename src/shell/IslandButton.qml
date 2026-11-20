@@ -11,15 +11,15 @@ Rectangle {
   property bool primary: false
   property bool instantActivation: false
   property int textSize: 12
-  property color restColor: "transparent"
   property color accent: hub.accent
   signal clicked()
   implicitWidth: Math.max(34, caption.implicitWidth + 22)
   implicitHeight: 32
   radius: 10
-  color: primary ? accent : pointer.containsMouse ? "#1c1c1c" : selected ? "#262626" : restColor
-  border.width: activeFocus || selected ? 1 : 0
-  border.color: activeFocus ? hub.ink : accent
+  // Keep the glass visible and communicate button states through the outline.
+  color: "transparent"
+  border.width: 1
+  border.color: activeFocus ? hub.ink : selected || primary ? accent : pointer.containsMouse ? "#8a8a8a" : "#777777"
   opacity: enabled ? 1 : 0.35
   activeFocusOnTab: true
   onActiveFocusChanged: if (activeFocus && typeof hub.revealFocus === "function") hub.revealFocus(this)
@@ -44,7 +44,7 @@ Rectangle {
     font.family: Style.font.family
     font.pixelSize: button.textSize
     font.bold: button.primary || button.selected
-    color: button.primary ? "#090909" : button.hub.ink
+    color: button.hub.ink
     scale: pointer.pressed && button.hub.motionEnabled ? 0.88 : 1
     Behavior on scale { NumberAnimation { duration: button.hub.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } }
     elide: Text.ElideRight

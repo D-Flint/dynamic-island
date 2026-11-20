@@ -71,7 +71,6 @@ Column {
     implicitHeight: 30
     textSize: 11
     radius: 7
-    restColor: "#12ffffff"
     instantActivation: true
     checkable: true
     enabled: view.hub.preferencesReady
@@ -282,16 +281,17 @@ Column {
           height: 18
           y: (motionSwitch.height - height) / 2
           radius: height / 2
-          color: motionSwitch.checked ? view.hub.accent : motionSwitch.hovered ? "#30ffffff" : "#18ffffff"
+          // The thumb position and brighter outline indicate the checked state.
+          color: "transparent"
           border.width: 1
-          border.color: motionSwitch.activeFocus ? view.hub.ink : "#62d4d4d4"
+          border.color: motionSwitch.activeFocus ? view.hub.ink : motionSwitch.checked ? view.hub.accent : motionSwitch.hovered ? "#8a8a8a" : "#777777"
           Rectangle {
             x: motionSwitch.visualPosition === 1 ? parent.width - width - 3 : 3
             anchors.verticalCenter: parent.verticalCenter
             width: 12
             height: 12
             radius: width / 2
-            color: motionSwitch.checked ? "#181818" : view.hub.ink
+            color: view.hub.ink
           }
         }
       }
