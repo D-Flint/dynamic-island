@@ -6,10 +6,11 @@ handoff, implementation history, and decisions.
 
 ## EasyEffects output presets
 
-Hover the island and open **Audio** with the speaker button. Wheel or drag the
-presets in either direction to loop through them. When scrolling settles, the
-center preset applies automatically. Click a preset to center and apply it, or
-use Tab to focus it and Enter or Space to apply it. Audio is available without
+Hover the island and open **Audio** with the speaker button. The strip shows
+the centered preset and one neighbor on either side. Wheel or drag to loop
+through the presets as they fade in and out at the edges. When scrolling settles,
+the center preset applies automatically. Click a preset to center and apply it,
+or use Tab to focus it and Enter or Space to apply it. Audio is available without
 music, and the picker stays open after switching. The outline marks the last
 preset EasyEffects reports loading. EasyEffects starts hidden when needed.
 

@@ -45,6 +45,14 @@ TestCase {
   function verifyCentered(index) {
     tryVerify(() => Math.abs(midpoint(index) - strip().width / 2) < 0.5)
   }
+  function visiblePresets() {
+    const names = []
+    for (let index = 0; index < view.presets.length; index++) {
+      const button = row(index)
+      if (button.opacity > 0) names.push(button.text)
+    }
+    return names
+  }
   function wheel(steps, horizontal) {
     const area = strip()
     const angle = -steps * 120
@@ -126,6 +134,49 @@ TestCase {
     tryCompare(audioTab, "activeFocus", true)
   }
 
+  function test_three_slot_window_fades_each_side_across_the_seam() {
+    const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
+    reply({presets: presets, active: presets[0]})
+    const area = strip()
+    verifyCentered(0)
+    compare(visiblePresets(), [presets[0], presets[1], presets[5]])
+    fuzzyCompare(midpoint(1) - midpoint(0), area.width / 3, 0.5)
+    fuzzyCompare(midpoint(0) - midpoint(5), area.width / 3, 0.5)
+
+    // Sample the handoff around a half-slot as the last preset leaves and the next enters.
+    area.position = 0.3
+    verify(row(5).opacity > 0 && row(5).opacity < 1)
+    compare(row(2).opacity, 0)
+    compare(row(2).pointerEnabled, false)
+    area.position = 0.5
+    compare(visiblePresets(), [presets[0], presets[1]])
+    area.position = 0.7
+    compare(row(5).opacity, 0)
+    verify(row(2).opacity > 0 && row(2).opacity < 1)
+    compare(visiblePresets(), presets.slice(0, 3))
+
+    area.position = 1
+    view.width = 288
+    verifyCentered(1)
+    compare(visiblePresets(), presets.slice(0, 3))
+  }
+
+  function test_short_lists_fill_only_the_available_slots() {
+    reply({presets: ["Clear Bass", "Warm"], active: "Warm"})
+    verifyCentered(1)
+    const copy = findChild(view, "audioPresetCopy.0")
+    verify(copy.opacity > 0)
+    verify(!copy.activeFocusOnTab)
+    compare(findChild(view, "audioPresetCopy.1").opacity, 0)
+
+    view.visible = false
+    view.visible = true
+    reply({presets: ["Warm"], active: "Warm"})
+    verifyCentered(0)
+    compare(visiblePresets(), ["Warm"])
+    verify(!findChild(view, "audioPresetCopy.0"))
+  }
+
   function test_wheel_wraps_both_ways_and_commits_only_after_settling() {
     const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
     reply({presets: presets, active: presets[0]})
@@ -159,7 +210,7 @@ TestCase {
     reply({presets: presets, active: presets[0]})
     verifyCentered(0)
     const area = strip()
-    const step = row(1).parent.center - row(0).parent.center
+    const step = area.slotWidth
     mouseDrag(area, area.width / 2, 16, step + 15, 0, Qt.LeftButton)
     tryCompare(request, "running", true)
     compare(request.command[4], presets[2])

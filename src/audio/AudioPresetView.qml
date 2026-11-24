@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import Quickshell.Io
 import qs.Commons
 
@@ -116,24 +117,25 @@ Column {
     id: presetStrip
     objectName: "audioPresetStrip"
     width: view.width
-    height: presetRow.implicitHeight
+    height: 32
     visible: view.presets.length > 0
     clip: true
     property real position: 0
     property real lastDragX: 0
     property real wheelTarget: NaN
     property string snapPreset: ""
-    readonly property real cycleWidth: presetRow.implicitWidth + presetRow.spacing
+    // Measure scroll position in slots so resizing cannot move the selected preset.
+    readonly property real slotWidth: Math.max(1, width / 3)
+    readonly property int cycleLength: Math.max(1, view.presets.length)
     readonly property bool scrolling: drag.active || wheelSettle.running || snap.running
     readonly property bool canSelect: visible && !view.refreshPending
       && view.operation !== "status" && view.statusError !== "audioMissing"
-    readonly property int extraCopies: view.presets.length > 1 ? Math.ceil(width / (2 * cycleWidth)) : 0
 
     function wrap(value) {
-      return ((value % cycleWidth) + cycleWidth) % cycleWidth
+      return ((value % cycleLength) + cycleLength) % cycleLength
     }
-    function distance(center, origin) {
-      return wrap(center - origin + cycleWidth / 2) - cycleWidth / 2
+    function distance(index) {
+      return wrap(index - position + cycleLength / 2) - cycleLength / 2
     }
     function stopScrolling() {
       wheelSettle.stop()
@@ -146,10 +148,7 @@ Column {
       view.queuedPreset = ""
     }
     function centerActive() {
-      if (!visible) return
-      presetRow.forceLayout()
-      const slot = presetButtons.itemAt(Math.max(0, view.presets.indexOf(view.activePreset)))
-      if (slot) position = slot.center
+      if (visible) position = Math.max(0, view.presets.indexOf(view.activePreset))
     }
     function finishSnap() {
       if (wheelSettle.running) return
@@ -160,11 +159,11 @@ Column {
       if (name && canSelect) view.selectPreset(name)
     }
     function settle(slot, offset, animate) {
-      moveTo(position + slot.distance + offset, slot.modelData, animate)
+      moveTo(Math.round(position + slot.distance + offset), slot.modelData, animate)
     }
     function moveTo(target, name, animate) {
       snapPreset = name
-      if (animate && view.hub.motionEnabled && Math.abs(target - position) > 0.5) {
+      if (animate && view.hub.motionEnabled && Math.abs(target - position) * slotWidth > 0.5) {
         snap.from = position
         snap.to = target
         snap.start()
@@ -174,18 +173,10 @@ Column {
         finishSnap()
       }
     }
-    function nearestSlot(origin) {
-      let nearest = presetButtons.itemAt(0)
-      for (let index = 1; index < presetButtons.count; index++) {
-        const slot = presetButtons.itemAt(index)
-        if (Math.abs(distance(slot.center, origin)) < Math.abs(distance(nearest.center, origin))) nearest = slot
-      }
-      return nearest
-    }
     function settleNearest() {
       if (!canSelect) return
-      const nearest = nearestSlot(position)
-      if (nearest) settle(nearest, 0, true)
+      const center = Math.round(position)
+      moveTo(center, view.presets[wrap(center)], true)
     }
     function scrollByWheel(pixels, angle) {
       if (!pixels && !angle) return
@@ -195,18 +186,12 @@ Column {
       wheelSettle.restart()
       if (detents) {
         // Count ticks from the pending destination, then glide from the current frame.
-        const count = presetButtons.count
-        const start = nearestSlot(origin)
-        const steps = (-angle / 120) % count
-        const index = start.index + steps
-        const next = presetButtons.itemAt(((index % count) + count) % count)
-        const advance = steps < 0 ? -wrap(start.center - next.center) : wrap(next.center - start.center)
-        wheelTarget = origin + distance(start.center, origin) + advance
-        moveTo(wheelTarget, next.modelData, true)
+        wheelTarget = Math.round(origin) - (angle / 120) % cycleLength
+        moveTo(wheelTarget, view.presets[wrap(wheelTarget)], true)
       }
       else {
         // Preserve pixel scrolling for trackpads and fractional mouse-wheel steps.
-        position = wrap(position - (pixels || angle * cycleWidth / (120 * presetButtons.count)))
+        position = wrap(position - (pixels ? pixels / slotWidth : angle / 120))
       }
     }
 
@@ -244,7 +229,8 @@ Column {
       }
       onActiveTranslationChanged: {
         if (!active) return
-        presetStrip.position = presetStrip.wrap(presetStrip.position - (activeTranslation.x - presetStrip.lastDragX))
+        const movement = (activeTranslation.x - presetStrip.lastDragX) / presetStrip.slotWidth
+        presetStrip.position = presetStrip.wrap(presetStrip.position - movement)
         presetStrip.lastDragX = activeTranslation.x
       }
     }
@@ -263,37 +249,40 @@ Column {
         presetStrip.scrollByWheel(wheelTick ? 0 : pixelDelta, angleDelta)
       }
     }
-    Row {
-      id: presetRow
-      spacing: 6
-      onPositioningComplete: if (!presetStrip.scrolling && !view.queuedPreset && !view.operation)
-        presetStrip.centerActive()
+    Rectangle {
+      id: edgeMask
+      anchors.fill: parent
+      visible: false
+      layer.enabled: stripContent.layer.enabled
+      gradient: Gradient {
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0; color: "transparent" }
+        GradientStop { position: 0.12; color: "white" }
+        GradientStop { position: 0.88; color: "white" }
+        GradientStop { position: 1; color: "transparent" }
+      }
+    }
+    Item {
+      id: stripContent
+      anchors.fill: parent
+      // Mask the text and outlines together so the glass shows through at each edge.
+      layer.enabled: visible && view.presets.length > 1 && GraphicsInfo.api !== GraphicsInfo.Software
+      layer.effect: MultiEffect {
+        maskEnabled: true
+        maskSource: edgeMask
+      }
 
       Repeater {
-        id: presetButtons
         model: view.presets
         delegate: Item {
           id: slot
           required property string modelData
           required property int index
-          width: Math.min(presetStrip.width, Math.max(34, label.advanceWidth + 22))
-          height: button.implicitHeight
-          readonly property real center: x + width / 2
-          readonly property real distance: presetStrip.distance(center, presetStrip.position)
+          width: presetStrip.width
+          height: presetStrip.height
+          readonly property real distance: presetStrip.distance(index)
 
-          TextMetrics {
-            id: label
-            text: slot.modelData
-            font.family: Style.font.family
-            font.pixelSize: button.textSize
-            // Use the selected weight for sizing so readback never shifts the strip.
-            font.bold: true
-          }
-
-          // Wrap each real button around the center. Copies fill viewport edges
-          // on short lists while the real button keeps its keyboard identity.
           CarouselButton {
-            id: button
             objectName: "audioPreset." + slot.index
             host: slot
             selected: slot.modelData === view.activePreset
@@ -301,15 +290,16 @@ Column {
             onActiveFocusChanged: {
               if (!activeFocus || !presetStrip.canSelect) return
               presetStrip.stopScrolling()
-              presetStrip.position = slot.center
+              presetStrip.position = slot.index
             }
           }
           Repeater {
-            model: 2 * presetStrip.extraCopies
+            // Two presets share a neighbor on both sides. Only its real button takes focus.
+            model: view.presets.length === 2 ? 1 : 0
             delegate: CarouselButton {
-              required property int index
+              objectName: "audioPresetCopy." + slot.index
               host: slot
-              offset: (index < presetStrip.extraCopies ? -index - 1 : index - presetStrip.extraCopies + 1) * presetStrip.cycleWidth
+              offset: slot.distance < 0 ? presetStrip.cycleLength : -presetStrip.cycleLength
               Accessible.ignored: true
               activeFocusOnTab: false
             }
@@ -335,10 +325,15 @@ Column {
     id: presetButton
     required property Item host
     property real offset: 0
+    readonly property real slotOffset: host ? host.distance + offset : 0
+    // Fade the whole button to zero before its center crosses the three-slot window.
+    readonly property real edgeOpacity: Math.max(0, Math.min(1, (1.5 - Math.abs(slotOffset)) / 0.4))
     hub: view.hub
-    x: host ? presetStrip.width / 2 + host.distance - host.center + offset : 0
-    width: host ? host.width : 0
+    x: (presetStrip.width - width) / 2 + slotOffset * presetStrip.slotWidth
+    width: Math.max(0, Math.min(presetStrip.slotWidth - 3, implicitWidth))
     height: implicitHeight
+    opacity: edgeOpacity * (enabled ? 1 : 0.35)
+    pointerEnabled: edgeOpacity > 0
     text: host ? host.modelData : ""
     enabled: view.statusError !== "audioMissing"
     instantActivation: true

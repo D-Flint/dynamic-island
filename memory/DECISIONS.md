@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-25 — Use three equally spaced slots for the Audio picker
+
+The [carousel](../src/audio/AudioPresetView.qml) keeps its position in slot
+units so the centered preset survives resizing. Buttons fade out as their
+centers reach the viewport edges. The Qt Quick alpha mask feathers the text
+and outlines over the existing glass. One accessible tab stop per saved
+preset stays available throughout scrolling.
+
 ## 2026-11-25 — Apply the centered Audio preset after scrolling settles
 
 The [carousel](../src/audio/AudioPresetView.qml) uses one period of measured

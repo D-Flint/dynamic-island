@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-25 — Show three Audio presets with fading edges
+
+The [Audio picker](../src/audio/AudioPresetView.qml) shows the centered preset
+and one neighbor on each side. Button opacity follows its scroll position,
+and a horizontal alpha gradient feathers text and outlines into the glass.
+Software rendering uses the button fade. The [shared button](../src/shell/IslandButton.qml)
+keeps faded presets reachable by Tab while hiding their pointer targets.
+
+All eight Qt Quick suites, both installer manifest checks, and all 12 Node
+test files passed. The [Audio tests](../tests/audio/tst_audio_presets.qml) cover
+the three-slot limit through the seam, the fade handoff, short lists, and a
+width change. Installed revision 41 with backup `backups/20261125-003123/`.
+Confirmed on eDP-2 in Island mode [at rest](../review-assets/audio-presets-three-at-rest.png)
+and [during a virtual-pointer drag](../review-assets/audio-presets-three-fading.png).
+The live check preserved the confirmed EasyEffects preset.
+
 ## 2026-11-25 — Loop and smooth the EasyEffects preset carousel
 
 The [Audio picker](../src/audio/AudioPresetView.qml) loops in both directions with

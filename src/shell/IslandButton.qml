@@ -11,6 +11,8 @@ Rectangle {
   property bool primary: false
   property bool outlined: false
   property bool instantActivation: false
+  // A clipped carousel button can stay in the tab order while its pointer area is offscreen.
+  property alias pointerEnabled: pointer.enabled
   property int textSize: 12
   property color accent: hub.accent
   signal clicked()
