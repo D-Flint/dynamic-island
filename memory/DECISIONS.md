@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-11-25 — Apply the centered Audio preset after scrolling settles
+
+The [carousel](../src/audio/AudioPresetView.qml) uses one period of measured
+button widths for wrapping. Copies fill the sides of the strip while each
+preset keeps one accessible keyboard stop. Presets switch only after motion
+settles, since loading each passing preset would change live audio. An in-flight
+apply finishes before the latest queued choice is sent. The outline follows
+EasyEffects readback, and brief switches keep the panel geometry stable.
+
 ## 2026-11-24 — Use EasyEffects output socket commands for the Audio picker
 
 [The preset helper](../src/audio/EasyEffectsPresets.py) uses the EasyEffects 8.3

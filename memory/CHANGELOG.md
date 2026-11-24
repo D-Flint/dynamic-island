@@ -1,5 +1,23 @@
 # Dynamic Island changelog
 
+## 2026-11-25 — Loop and smooth the EasyEffects preset carousel
+
+The [Audio picker](../src/audio/AudioPresetView.qml) loops in both directions with
+the wheel or a drag. It centers the nearest preset and applies it after scrolling
+settles. Mouse-wheel ticks glide from the current position and accumulate during
+quick scrolling. Click to center and apply a preset, or use Tab and Enter or
+Space. Apply feedback sits below the strip and appears only for slower switches.
+
+All eight Qt Quick suites passed, including the [Audio tests](../tests/audio/tst_audio_presets.qml)
+for both wrap directions, drag, wheel animation, reduced motion, keyboard focus,
+readback failures, and queued switches. All 77 Python checks and 12 Node test
+files passed. Installed revision 40 with `python -B install.py --restart-shell`
+and backup `backups/20261125-000153/`. On HDMI-A-1, Wayland wheel input switched
+and restored a real preset with EasyEffects readback in both
+[Island](../review-assets/audio-presets-loop-island.png) and
+[Notch](../review-assets/audio-presets-loop-notch.png). The original appearance,
+preset, and pointer were restored. The live check used a virtual wheel.
+
 ## 2026-11-24 — Scroll EasyEffects presets horizontally
 
 The [Audio picker](../src/audio/AudioPresetView.qml) now lays out presets in one

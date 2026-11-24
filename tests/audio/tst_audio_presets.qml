@@ -28,6 +28,7 @@ TestCase {
   }
 
   function init() {
+    testHub.motionEnabled = false
     view = createTemporaryObject(fixture, test)
     verify(view)
     request = findChild(view, "audioPresetsRequest")
@@ -36,11 +37,26 @@ TestCase {
     compare(request.command[2], "status")
   }
   function row(index) { return findChild(view, "audioPreset." + index) }
+  function strip() { return findChild(view, "audioPresetStrip") }
+  function midpoint(index) {
+    const button = row(index)
+    return button.mapToItem(strip(), button.width / 2, button.height / 2).x
+  }
+  function verifyCentered(index) {
+    tryVerify(() => Math.abs(midpoint(index) - strip().width / 2) < 0.5)
+  }
+  function wheel(steps, horizontal) {
+    const area = strip()
+    const angle = -steps * 120
+    mouseWheel(area, area.width / 2, 16, horizontal ? angle : 0, horizontal ? 0 : angle, Qt.NoButton)
+  }
   function reply(result) {
     // The collector delivers JSON before the process exit, as Quickshell does.
     request.stdout.text = JSON.stringify(result)
     request.running = false
     request.exited(0, 0)
+    view.forceLayout()
+    wait(0)
   }
 
   function test_keyboard_switch_waits_for_confirmation_and_keeps_focus() {
@@ -64,7 +80,6 @@ TestCase {
 
     keyClick(Qt.Key_Tab)
     tryCompare(second, "activeFocus", true)
-    keyClick(Qt.Key_Space)
     compare(request.command[4], markup)
     reply({active: markup})
     verify(first.selected)
@@ -72,6 +87,10 @@ TestCase {
     verify(view.visible)
     verify(second.activeFocus)
     compare(view.messageKey, "")
+    keyClick(Qt.Key_Space)
+    compare(request.command[4], "Warm")
+    reply({active: "Warm"})
+    verify(second.selected)
   }
 
   function test_reopen_refreshes_list_and_uses_new_readback() {
@@ -85,46 +104,154 @@ TestCase {
     verify(row(1).selected)
   }
 
-  function test_horizontal_strip_reveals_selection_and_keyboard_focus() {
+  function test_carousel_centers_selection_and_keeps_one_tab_stop_per_preset() {
     const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
     reply({presets: presets, active: "Warm Voice"})
-    const strip = findChild(view, "audioPresetStrip")
     const first = row(0)
     const last = row(presets.length - 1)
-    tryCompare(strip, "overflow", true)
-    // A confirmed preset beyond the viewport is shown when the picker opens.
-    tryCompare(strip, "contentX", strip.scrollLimit)
-    compare(first.y, last.y)
+    verifyCentered(presets.length - 1)
     verify(last.selected)
+    verify(!request.running)
 
     audioTab.forceActiveFocus()
     keyClick(Qt.Key_Tab)
     tryCompare(first, "activeFocus", true)
-    compare(strip.contentX, 0)
+    verifyCentered(0)
     for (let index = 1; index < presets.length; index++) keyClick(Qt.Key_Tab)
     tryCompare(last, "activeFocus", true)
-    compare(strip.contentX, strip.scrollLimit)
+    verifyCentered(presets.length - 1)
     keyClick(Qt.Key_Return)
-    compare(request.command[4], "Warm Voice")
-    reply({active: "Warm Voice"})
+    verify(!request.running)
+    keyClick(Qt.Key_Tab)
+    tryCompare(audioTab, "activeFocus", true)
   }
 
-  function test_wheel_and_drag_scroll_presets_without_switching() {
-    reply({presets: ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"], active: "Clear Bass"})
-    const strip = findChild(view, "audioPresetStrip")
-    tryCompare(strip, "overflow", true)
-    view.forceLayout()
-    wait(0)
-    tryCompare(strip, "contentX", 0)
-    mouseMove(strip, 200, 16)
-    mouseWheel(strip, 200, 16, 0, -120, Qt.NoButton)
-    tryVerify(() => strip.contentX > 0)
-    mouseWheel(strip, 200, 16, 0, 240, Qt.NoButton)
-    tryCompare(strip, "contentX", 0)
-    mouseDrag(strip, 300, 16, -200, 0, Qt.LeftButton)
-    tryVerify(() => strip.contentX > 0)
+  function test_wheel_wraps_both_ways_and_commits_only_after_settling() {
+    const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
+    reply({presets: presets, active: presets[0]})
+    verifyCentered(0)
+    wheel(-1, false)
     verify(!request.running)
     verify(row(0).selected)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[5])
+    verifyCentered(5)
+    reply({active: presets[5]})
+    verify(row(5).selected)
+
+    wheel(1, true)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[0])
+    verifyCentered(0)
+    reply({active: presets[0]})
+
+    // A full turn crossing the seam must never load the passing presets.
+    wheel(9, false)
+    wheel(3, false)
+    verify(!request.running)
+    tryCompare(strip(), "scrolling", false)
+    verifyCentered(0)
+    verify(!request.running)
+  }
+
+  function test_drag_applies_nearest_preset_and_click_centers_a_neighbor() {
+    const presets = ["Preset 1", "Preset 2", "Preset 3"]
+    reply({presets: presets, active: presets[0]})
+    verifyCentered(0)
+    const area = strip()
+    const step = row(1).parent.center - row(0).parent.center
+    mouseDrag(area, area.width / 2, 16, step + 15, 0, Qt.LeftButton)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[2])
+    verifyCentered(2)
+    reply({active: presets[2]})
+
+    mouseClick(area, midpoint(0), 16)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[0])
+    verifyCentered(0)
+    reply({active: presets[0]})
+  }
+
+  function test_slow_apply_only_sends_the_latest_settled_preset() {
+    const presets = ["Preset 1", "Preset 2", "Preset 3", "Preset 4"]
+    reply({presets: presets, active: presets[0]})
+    verifyCentered(0)
+    wheel(1, false)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[1])
+    wheel(1, false)
+    tryCompare(view, "queuedPreset", presets[2])
+    wheel(1, false)
+    tryCompare(view, "queuedPreset", presets[3])
+    compare(request.command[4], presets[1])
+    reply({active: presets[1]})
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[3])
+    verifyCentered(3)
+    reply({active: presets[3]})
+  }
+
+  function test_apply_error_reselects_the_confirmed_preset() {
+    reply({presets: ["Preset 1", "Preset 2"], active: "Preset 1"})
+    verifyCentered(0)
+    wheel(1, true)
+    tryCompare(request, "running", true)
+    verifyCentered(1)
+    reply({error: "timeout"})
+    verifyCentered(0)
+    compare(view.messageKey, "audioTimeout")
+    verify(row(0).selected)
+  }
+
+  function test_wheel_interrupts_an_in_progress_click_snap() {
+    testHub.motionEnabled = true
+    const presets = ["Preset 1", "Preset 2", "Preset 3", "Preset 4"]
+    reply({presets: presets, active: presets[0]})
+    verifyCentered(0)
+    const area = strip()
+    mouseClick(area, midpoint(1), 16)
+    verify(area.scrolling)
+    verify(!request.running)
+
+    // A new wheel gesture replaces the snap before it can load the clicked name.
+    wheel(-1, false)
+    tryCompare(area, "scrolling", false)
+    verifyCentered(3)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[3])
+    reply({active: presets[3]})
+  }
+
+  function test_animated_wheel_accumulates_ticks_and_keeps_feedback_below_the_strip() {
+    testHub.motionEnabled = true
+    const presets = ["Preset 1", "Preset 2", "Preset 3", "Preset 4"]
+    reply({presets: presets, active: presets[0]})
+    verifyCentered(0)
+    const area = strip()
+    const stripY = area.y
+    const stripCenter = area.width / 2
+    const targetStart = midpoint(1)
+    const feedback = findChild(view, "audioPresetsMessage")
+    wheel(1, false)
+    verify(midpoint(1) > stripCenter)
+    tryVerify(() => midpoint(1) < targetStart)
+    wheel(1, false)
+    wheel(1, false)
+    verify(!request.running)
+    tryCompare(request, "running", true)
+    compare(request.command[4], presets[3])
+    verifyCentered(3)
+
+    // Fast readbacks never make the control jump, and slow feedback sits below it.
+    verify(!feedback.visible)
+    compare(area.y, stripY)
+    tryCompare(feedback, "visible", true)
+    tryVerify(() => feedback.y >= area.y + area.height)
+    compare(area.y, stripY)
+    reply({active: presets[3]})
+    verify(!feedback.visible)
+    compare(area.y, stripY)
   }
 
   function test_reopen_during_switch_queues_status_and_preserves_feedback() {
