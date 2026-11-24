@@ -2,7 +2,7 @@
 
 Updated 2026-11-24.
 
-- Revision 37 adds **Audio** to the expanded hub for switching EasyEffects output presets. The [changelog](CHANGELOG.md) records the desktop verification, isolated switching checks, and installer backup.
+- Revision 38 shows EasyEffects output presets in a horizontal strip under **Audio**. Scroll with the wheel or drag, or Tab through the presets. The [changelog](CHANGELOG.md) records desktop verification and installer backups.
 - Edit feature source under [src/](../src/) using the [element map](../FILE_TREE.md). The [manifest](../tools/layout.py) stages the flat plugin expected by Omarchy and by the Qt Quick tests.
 - The installed Notifications tab starts with app groups collapsed. Select an app header to show its messages. Open groups stay open across filters and tab visits until closed or the shell restarts. Unread and attention counts remain visible on collapsed headers. See the [Qt history tests](../tests/notifications/tst_notification_view.qml) and [deployment record](CHANGELOG.md).
 - Hardware → Keyboard RGB shows effect, brightness, and presets on the [installed overview](../review-assets/hardware-keyboard-overview-live.png). **Edit color** opens the [picker, HEX, RGB, and reset](../review-assets/hardware-keyboard-editor-live.png). Run `python tools/check.py qml hardware` for the focus and disclosure checks. The [live color check](../tests/live_hardware.py) verified ASUS readback on eDP-2 and restored the original settings.

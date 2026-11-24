@@ -12,7 +12,6 @@ Rectangle {
   property bool outlined: false
   property bool instantActivation: false
   property int textSize: 12
-  property int textAlignment: Text.AlignHCenter
   property color accent: hub.accent
   signal clicked()
   implicitWidth: Math.max(34, caption.implicitWidth + 22)
@@ -40,9 +39,8 @@ Rectangle {
   Text {
     id: caption
     anchors.centerIn: parent
-    // Full-width captions let list buttons align their text to a common edge.
-    width: Math.max(0, parent.width - 12)
-    horizontalAlignment: button.textAlignment
+    // Fit the caption to its button so long preset names can elide at the viewport edge.
+    width: Math.min(implicitWidth, parent.width - 12)
     text: button.text
     textFormat: Text.PlainText
     font.family: Style.font.family

@@ -85,6 +85,48 @@ TestCase {
     verify(row(1).selected)
   }
 
+  function test_horizontal_strip_reveals_selection_and_keyboard_focus() {
+    const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
+    reply({presets: presets, active: "Warm Voice"})
+    const strip = findChild(view, "audioPresetStrip")
+    const first = row(0)
+    const last = row(presets.length - 1)
+    tryCompare(strip, "overflow", true)
+    // A confirmed preset beyond the viewport is shown when the picker opens.
+    tryCompare(strip, "contentX", strip.scrollLimit)
+    compare(first.y, last.y)
+    verify(last.selected)
+
+    audioTab.forceActiveFocus()
+    keyClick(Qt.Key_Tab)
+    tryCompare(first, "activeFocus", true)
+    compare(strip.contentX, 0)
+    for (let index = 1; index < presets.length; index++) keyClick(Qt.Key_Tab)
+    tryCompare(last, "activeFocus", true)
+    compare(strip.contentX, strip.scrollLimit)
+    keyClick(Qt.Key_Return)
+    compare(request.command[4], "Warm Voice")
+    reply({active: "Warm Voice"})
+  }
+
+  function test_wheel_and_drag_scroll_presets_without_switching() {
+    reply({presets: ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"], active: "Clear Bass"})
+    const strip = findChild(view, "audioPresetStrip")
+    tryCompare(strip, "overflow", true)
+    view.forceLayout()
+    wait(0)
+    tryCompare(strip, "contentX", 0)
+    mouseMove(strip, 200, 16)
+    mouseWheel(strip, 200, 16, 0, -120, Qt.NoButton)
+    tryVerify(() => strip.contentX > 0)
+    mouseWheel(strip, 200, 16, 0, 240, Qt.NoButton)
+    tryCompare(strip, "contentX", 0)
+    mouseDrag(strip, 300, 16, -200, 0, Qt.LeftButton)
+    tryVerify(() => strip.contentX > 0)
+    verify(!request.running)
+    verify(row(0).selected)
+  }
+
   function test_reopen_during_switch_queues_status_and_preserves_feedback() {
     reply({presets: ["Clear Bass", "Warm"], active: "Warm"})
     row(0).forceActiveFocus()

@@ -7,9 +7,11 @@ handoff, implementation history, and decisions.
 ## EasyEffects output presets
 
 Hover the island, open **Audio** with the speaker button, and choose a saved
-output preset. Audio is available without music, and the picker stays open
-after switching. The outlined row shows the last preset EasyEffects reports
-loading. Choosing a preset starts EasyEffects hidden if needed.
+output preset. Scroll sideways through the options with the mouse wheel,
+by dragging, or by pressing Tab to move focus. Audio is available without
+music, and the picker stays open after switching. The outline marks the
+last preset EasyEffects reports loading. Choosing a preset starts EasyEffects
+hidden if needed.
 
 ## Hardware controls — revision 35
 

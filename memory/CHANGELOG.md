@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-24 — Scroll EasyEffects presets horizontally
+
+The [Audio picker](../src/audio/AudioPresetView.qml) now lays out presets in one
+horizontal row. It scrolls with the wheel or a drag, shows a scrollbar when the
+row overflows, and reveals the confirmed selection on open. Tabbing reveals
+offscreen options. The [shared button](../src/shell/IslandButton.qml) uses its
+usual centered caption in the strip.
+
+All Qt Quick suites passed, including [Audio tests](../tests/audio/tst_audio_presets.qml)
+for wheel, drag, keyboard focus, reopening, and selection readback. Installed
+revision 38 with `python -B install.py --restart-shell`, backup
+`backups/20261124-234914/`. A Wayland mouse-wheel check scrolled both ways in
+[Island](../review-assets/audio-presets-horizontal-island.png) and
+[Notch](../review-assets/audio-presets-horizontal-notch.png). The check read
+the live preset without switching it and restored the original appearance.
+
 ## 2026-11-24 — Switch EasyEffects output presets in the Audio tab
 
 The [Audio picker](../src/audio/AudioPresetView.qml) is always available in the
