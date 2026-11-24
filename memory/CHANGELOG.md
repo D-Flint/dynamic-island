@@ -1,5 +1,30 @@
 # Dynamic Island changelog
 
+## 2026-11-24 — Switch EasyEffects output presets in the Audio tab
+
+The [Audio picker](../src/audio/AudioPresetView.qml) is always available in the
+[expanded hub](../src/shell/Osd.qml). It refreshes saved names on entry, retains
+keyboard focus during switching, and highlights EasyEffects' confirmed preset.
+The [helper](../src/audio/EasyEffectsPresets.py) discovers presets under the XDG
+data directory, launches EasyEffects hidden on demand, and targets only the
+output pipeline. Both files ship through the [install manifest](../tools/layout.py).
+
+All 77 Python tests, all 12 Node test files, and all Qt Quick suites passed.
+The [isolated socket tests](../tests/unit/python/test_easyeffects_presets.py)
+cover discovery, markup, same-name input presets, startup and failed readback.
+The [picker tests](../tests/audio/tst_audio_presets.qml) exercise keyboard focus,
+selection feedback, and reopening during a switch. EasyEffects 8.3 also passed
+hidden startup, two switches, same-name input isolation, and invalid-preset
+feedback on private D-Bus and PipeWire sockets with disposable presets.
+
+Installed revision 37 with `python -B install.py --restart-shell`, backup
+`backups/20261124-232118/`. The installer rolled back the initial hot reload,
+then installation with a full restart succeeded. Verified hover and the speaker
+button on the [live Island](../review-assets/audio-presets-island-live.png) and
+[live Notch](../review-assets/audio-presets-notch-live.png). Six real presets
+loaded into the picker with the existing selection outlined. The real session
+was checked read-only and the original appearance was restored.
+
 ## 2026-11-20 — Start notification app groups collapsed
 
 [Notification history](../src/notifications/NotificationView.qml) keeps app

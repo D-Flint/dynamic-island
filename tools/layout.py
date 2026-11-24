@@ -38,6 +38,8 @@ PLUGIN_FILES = {
     "MusicModel.js": SOURCE / "music/MusicModel.js",
     "Lyrics.py": SOURCE / "music/Lyrics.py",
     "AudioLevels.py": SOURCE / "music/AudioLevels.py",
+    "AudioPresetView.qml": SOURCE / "audio/AudioPresetView.qml",
+    "EasyEffectsPresets.py": SOURCE / "audio/EasyEffectsPresets.py",
     "NotificationView.qml": SOURCE / "notifications/NotificationView.qml",
     "TimerState.qml": SOURCE / "timer/TimerState.qml",
     "TimerCompact.qml": SOURCE / "timer/TimerCompact.qml",

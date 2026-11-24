@@ -131,7 +131,8 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 36:
+    # Wait until Omarchy has loaded the revision that includes the Audio picker.
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 37:
         for retry in range(10):
             try:
                 result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)

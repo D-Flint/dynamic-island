@@ -14,12 +14,12 @@ from layout import ROOT, SOURCE, copy_plugin
 TESTS = ROOT / "tests"
 PYTHON_TESTS = TESTS / "unit/python"
 NODE_TESTS = TESTS / "unit/node"
-QML_SUITES = ("agents", "hardware", "layout", "music", "notifications", "settings", "timer")
+QML_SUITES = ("agents", "audio", "hardware", "layout", "music", "notifications", "settings", "timer")
 
 
 def run_python(modules):
     # These helpers also run as standalone scripts in the installed plugin.
-    paths = [ROOT, PYTHON_TESTS, *(SOURCE / name for name in ("agents", "hardware", "music", "settings"))]
+    paths = [ROOT, PYTHON_TESTS, *(SOURCE / name for name in ("agents", "audio", "hardware", "music", "settings"))]
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, paths)))
     args = ["-v", *modules] if modules else ["discover", "-v", "-s", str(PYTHON_TESTS)]
     return subprocess.call([sys.executable, "-B", "-m", "unittest", *args], cwd=ROOT, env=env)
@@ -40,7 +40,9 @@ def run_qml(suites, runner):
             tests = fixture / "tests" / suite
             shutil.copytree(TESTS / suite, tests)
             imports = ["-import", str(TESTS / "music/imports")]
-            # Process fixtures keep the hardware and timer suites off the real desktop.
+            # Audio uses the same controllable Process and collector as Hardware.
+            if suite == "audio":
+                imports = ["-import", str(TESTS / "hardware/imports"), *imports]
             if suite in ("hardware", "timer"):
                 imports = ["-import", str(tests / "imports"), *imports]
             results.append(subprocess.call([runner, "-input", str(tests), *imports], cwd=fixture, env=env))

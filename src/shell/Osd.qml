@@ -524,8 +524,16 @@ Item {
   function moveCategoryTab(from, delta) {
     if (Commons.I18n.rightToLeft) delta = -delta
     var index = (categoryTabs.model.indexOf(from) + categoryTabs.count + delta) % categoryTabs.count
-    withoutPanelMotion(() => openCategory(categoryTabs.model[index]))
-    Qt.callLater(function() { var tab = categoryTabs.itemAt(index); if (tab) tab.forceActiveFocus() })
+    withoutPanelMotion(() => activateCategoryTab(categoryTabs.model[index], true))
+  }
+  function activateCategoryTab(name, restoreFocus) {
+    openCategory(name)
+    // A placeholder activity tab can disappear when Audio opens. Resolve the
+    // focused delegate by name after the repeater has applied the new model.
+    if (restoreFocus) Qt.callLater(function() {
+      const tab = categoryTabs.itemAt(categoryTabs.model.indexOf(name))
+      if (tab) tab.forceActiveFocus()
+    })
   }
   function openOverflow() { if (!expandedAny) captureOrigin("overflow"); timerSetupOpen = false; overflowOpen = true; notificationCenterOpen = false; displayChooserOpen = false; panelOpen = true }
   function bell() {
@@ -676,7 +684,7 @@ Item {
   }
   function openCategory(name, preview) {
     if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
-    if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware") return false
+    if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware" && name !== "audio") return false
     if (name === "timer" && !activityTimer.active) return false
     if (name === "agents" && agentsPin.shown) { if (preview !== true) agentsPin.focusPanel(); return true }
     var previewing = preview === true
@@ -822,7 +830,9 @@ Item {
         lyricsVisible: root.lyricsVisible, lyricIndex: root.lyricIndex, musicPanelHeight: musicView.implicitHeight, canSeek: !!root.player && root.player.canSeek, shuffleSupported: !!root.player && root.player.shuffleSupported, repeatSupported: !!root.player && root.player.loopSupported, lyricsStatus: root.lyricStatus, lyricCount: root.lyricLines.length, lyricActive: !!root.lyricLine,
         position: root.player && root.player.positionSupported ? root.player.position : -1,
         hardware: hardwarePanel.navigationTargets(),
-        uiRevision: 36, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        audio: {presetCount: audioPresetView.presets.length, activePreset: audioPresetView.activePreset,
+          operation: audioPresetView.operation, message: audioPresetView.messageKey},
+        uiRevision: 37, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: false,
@@ -1103,8 +1113,8 @@ Item {
         }
         clip: true; boundsBehavior: Flickable.StopAtBounds
         Controls.ScrollBar.vertical: Controls.ScrollBar {
-          // The history uses the same scroll and keyboard reveal path as the other long panels.
-          policy: ["hardware", "configuration", "notifications"].indexOf(root.contentView) >= 0 && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+          // Preset rows share the hub scroll area so keyboard reveal can reach them.
+          policy: ["audio", "hardware", "configuration", "notifications"].indexOf(root.contentView) >= 0 && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
           width: 3
           contentItem: Rectangle { implicitWidth: 3; radius: 1; color: "#929292" }
           background: Item {}
@@ -1143,21 +1153,23 @@ Item {
               if (root.hasMedia || root.expandedCategory === "music") tabs.push("music")
               if (root.hasAgents || root.expandedCategory === "agents") tabs.push("agents")
               if (activityTimer.active) tabs.push("timer")
+              // Output presets remain available when there is no media player.
+              tabs.push("audio")
               tabs.push("hardware")
               return tabs
             }
             delegate: Action {
               required property string modelData
-              width: modelData === "hardware" ? 36 : Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
-              text: (modelData === "hardware" ? "󰻠" : strings.t(modelData)) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
+              width: modelData === "audio" || modelData === "hardware" ? 36 : Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
+              text: (modelData === "audio" ? "󰕾" : modelData === "hardware" ? "󰻠" : strings.t(modelData)) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
               Accessible.name: strings.t(modelData)
               HoverHandler { id: categoryHover }
-              Controls.ToolTip.visible: modelData === "hardware" && (categoryHover.hovered || activeFocus)
+              Controls.ToolTip.visible: (modelData === "audio" || modelData === "hardware") && (categoryHover.hovered || activeFocus)
               Controls.ToolTip.text: strings.t(modelData)
               selected: root.expandedCategory === modelData && !root.timerSetupOpen && !root.displayChooserOpen && !root.notificationCenterOpen && !root.overflowOpen
               Accessible.role: Accessible.PageTab
               Accessible.selected: selected
-              onClicked: root.openCategory(modelData)
+              onClicked: root.activateCategoryTab(modelData, activeFocus)
               Keys.onLeftPressed: root.moveCategoryTab(modelData, -1)
               Keys.onRightPressed: root.moveCategoryTab(modelData, 1)
             }
@@ -1239,6 +1251,14 @@ Item {
         TimerView {
           hub: root
           visible: root.contentView === "timer"
+          opacity: panelScroll.pageOpacity
+          width: parent.width
+        }
+
+        AudioPresetView {
+          id: audioPresetView
+          hub: root
+          visible: root.expandedAny && root.contentView === "audio"
           opacity: panelScroll.pageOpacity
           width: parent.width
         }

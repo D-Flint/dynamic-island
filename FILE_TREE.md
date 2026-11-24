@@ -6,6 +6,7 @@ dynamic-island/
 │   ├── shell/          Shell entry, pill, hub, shared buttons and event models
 │   ├── display/        Monitor selection, windows and pinned panels
 │   ├── agents/         Agent UI, provider logos, status bridge and harnesses
+│   ├── audio/          EasyEffects output preset picker and socket helper
 │   ├── music/          Music UI, compact title, lyrics and audio levels
 │   ├── notifications/ Notification history UI and daemon service
 │   ├── timer/          Countdown state and compact and expanded controls
@@ -18,6 +19,7 @@ dynamic-island/
 │   ├── unit/python/    Helper and install tests
 │   ├── unit/node/      JavaScript model and harness tests
 │   ├── agents/        Qt Quick provider and panel suites
+│   ├── audio/         Qt Quick preset selection and reopen suite
 │   ├── hardware/      Qt Quick keyboard color suite
 │   ├── layout/        Qt Quick geometry and compositor fixtures
 │   ├── music/         Qt Quick compact media and player suites
@@ -44,6 +46,7 @@ dynamic-island/
 | Expanded Music, progress, and playback buttons | [MusicView.qml](src/music/MusicView.qml), [MusicModel.js](src/music/MusicModel.js) | [Music suite](tests/music/), [MPRIS transport](tests/mpris_runtime/run.py) |
 | Compact media title and lyrics | [CompactMediaTitle.qml](src/music/CompactMediaTitle.qml), [Lyrics.py](src/music/Lyrics.py), [compact bindings in Osd.qml](src/shell/Osd.qml) | [Compact media](tests/music/tst_compact_media.qml), [lyrics helper](tests/unit/python/test_lyrics.py) |
 | Audio activity | [AudioLevels.py](src/music/AudioLevels.py), [audio bindings in Osd.qml](src/shell/Osd.qml) | [Audio helper](tests/unit/python/test_audio_levels.py), [live audio](tests/live_audio.py) |
+| Audio tab and EasyEffects output presets | [AudioPresetView.qml](src/audio/AudioPresetView.qml), [EasyEffectsPresets.py](src/audio/EasyEffectsPresets.py), [hub navigation](src/shell/Osd.qml) | [Qt Quick picker](tests/audio/tst_audio_presets.qml), [isolated socket tests](tests/unit/python/test_easyeffects_presets.py) |
 | Agents list, session details, and capacity | [AgentView.qml](src/agents/AgentView.qml), [IslandModel.js](src/shell/IslandModel.js), [Osd.qml](src/shell/Osd.qml) | [Agents suite](tests/agents/), [capacity model](tests/unit/node/test_agent_capacity.mjs) |
 | Agent icons, ring, and provider status | [AgentIcon.qml](src/agents/AgentIcon.qml), [AgentProviderIcon.qml](src/agents/AgentProviderIcon.qml), [AgentActivityRing.qml](src/agents/AgentActivityRing.qml), [status bridge and adapters](src/agents/) | [Provider motion](tests/agents/tst_provider_motion.qml), [agent helper](tests/unit/python/test_agent_status.py), [harness tests](tests/unit/node/test_harnesses.mjs) |
 | Notification bell, history, delivery, and DND | [NotificationView.qml](src/notifications/NotificationView.qml), [daemon service](src/notifications/Notifications.qml), [queue policy](src/shell/IslandModel.js) | [History suite](tests/notifications/), [live notifications](tests/live_notification.py), [live DND](tests/live_dnd.py) |

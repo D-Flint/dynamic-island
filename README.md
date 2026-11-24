@@ -4,6 +4,13 @@ Use the [file tree and element map](FILE_TREE.md) to find the source for a panel
 control, or helper. The [project memory](memory/README.md) links the current
 handoff, implementation history, and decisions.
 
+## EasyEffects output presets
+
+Hover the island, open **Audio** with the speaker button, and choose a saved
+output preset. Audio is available without music, and the picker stays open
+after switching. The outlined row shows the last preset EasyEffects reports
+loading. Choosing a preset starts EasyEffects hidden if needed.
+
 ## Hardware controls — revision 35
 
 Hover the island and choose **Hardware** for independent graphical keyboard RGB

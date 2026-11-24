@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-11-24 — Use EasyEffects output socket commands for the Audio picker
+
+[The preset helper](../src/audio/EasyEffectsPresets.py) uses the EasyEffects 8.3
+local socket and addresses the output pipeline in both the load and readback
+commands. Presets can share a name across input and output. The
+[picker](../src/audio/AudioPresetView.qml) refreshes when opened, launches
+EasyEffects in service mode on demand and renders the preset reported by
+readback. Readback timeouts keep the last confirmed selection visible.
+
 ## 2026-11-20 — Open notification app groups only on request
 
 [Notification history](../src/notifications/NotificationView.qml) remembers
