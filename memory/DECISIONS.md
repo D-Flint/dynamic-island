@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-26 — Address the Slash light through its own ASUS interface
+
+[Hardware.py](../src/hardware/Hardware.py) discovers the GA403UV lid light by
+the 193b device prefix and typed Slash properties. Shell requests name one
+property per write, so stale panel state cannot replace another setting. The
+[view](../src/hardware/HardwareView.qml) commits a brightness drag on release
+and uses ASUS readback to update that section without discarding fan edits.
+
 ## 2026-11-26 — Read Hermes runtime status from the island
 
 The [Hermes reader](../src/agents/HermesStatus.py) discovers open chats from the

@@ -17,7 +17,7 @@ TestCase {
     function tr(key) {
       const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
         hardwareSelectedPoint: "Point %1 of %2", hardwarePickColorName: "Pick %1",
-        hardwareEffectChoice: "Lighting effect, %1",
+        hardwareEffectChoice: "Lighting effect, %1", hardwareSlashModeChoice: "Slash light animation, %1",
         hardwareResetColorName: "Reset %1", hardwarePickColor: "Edit color", hardwareResetColor: "Reset color"}
       return formats[key] || key
     }
@@ -77,6 +77,7 @@ TestCase {
     const inactiveOutline = String(fans.border.color)
     compare(keyboard.border.width, 1)
     compare(fans.border.width, 1)
+    compare(target("slash").border.width, 1)
     compare(keyboard.border.color, hub.accent)
     verify(fans.border.color.a > 0)
     verify(inactiveOutline !== String(hub.accent))
@@ -97,6 +98,60 @@ TestCase {
     keyClick(Qt.Key_Return)
     compare(view.section, "keyboard")
     compare(keyboard.color.a, 0)
+  }
+  function test_slash_controls_apply_only_the_selected_setting() {
+    hardwareState.slash = {enabled: false, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
+    view.loadState(hardwareState, "status")
+    view.curveDirty = true
+    target("slash").activate()
+    var power = target("slash.enabled")
+    var brightness = target("slash.brightness")
+    var mode = target("slash.mode")
+    verify(power.visible)
+    verify(!power.selected)
+
+    function acknowledge(setting, value) {
+      tryCompare(process, "running", true)
+      compare(JSON.parse(process.command[2]), {action: "slash", setting: setting, value: value})
+      hardwareState.slash[setting] = value
+      process.stdout.text = JSON.stringify({ok: true, slash: hardwareState.slash})
+      process.running = false
+      process.exited(0, 0)
+    }
+
+    power.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    acknowledge("enabled", true)
+    verify(power.selected)
+
+    brightness.forceActiveFocus()
+    keyClick(Qt.Key_Right)
+    acknowledge("brightness", 129)
+    compare(brightness.value, 129)
+    // The preview moves during a drag and the hardware write waits for release.
+    mousePress(brightness, brightness.width / 2, brightness.height / 2)
+    mouseMove(brightness, brightness.width * 0.7, brightness.height / 2)
+    verify(!process.running)
+    verify(brightness.value > 129)
+    var chosen = brightness.value
+    mouseRelease(brightness, brightness.width * 0.7, brightness.height / 2)
+    acknowledge("brightness", chosen)
+    compare(brightness.value, chosen)
+
+    mode.activate()
+    verify(target("slash.mode.Static").visible)
+    target("slash.mode.Static").activate()
+    acknowledge("mode", "Static")
+    verify(!view.slashModesOpen)
+    verify(view.curveDirty)
+    compare(view.rgb, [255, 0, 255])
+  }
+  function test_slash_missing_hardware_leaves_other_sections_available() {
+    target("slash").activate()
+    verify(!target("slash.enabled").visible)
+    target("keyboard").activate()
+    verify(target("effect").visible)
+    verify(!process.running)
   }
   function test_hex_reads_and_sets_both_colors() {
     var primary = target("picker.0.hex.input")

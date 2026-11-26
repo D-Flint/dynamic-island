@@ -1,7 +1,7 @@
 # Hardware tab
 
-Hover the island, then choose **Hardware**. Keyboard RGB and fan curves are
-independent; no temperature-to-color automation is installed.
+Hover the island, then choose **Hardware**. Keyboard RGB, Slash light and fan
+curves have separate controls.
 
 **Keyboard RGB:** select the current **Lighting effect** to see the available
 effects. Set **Brightness** or choose a preset swatch directly. Select
@@ -17,6 +17,13 @@ black for the second) and preserves the effect, speed, and keyboard brightness.
 Breathe lets you pick or reset each color separately. Lighting updates
 automatically as you edit. Fast edits are combined into the latest value, and
 controls stay active while ASUS applies the change.
+
+**Slash light:** open the **Slash light** section to control the LED bar on
+the back of the laptop lid. Turn it on or off, set brightness (0–255), or choose
+an animation. Brightness applies when you release the slider or press an arrow
+key while it has focus. The panel reads the saved values from ASUS on open and
+on **Reload**. An unavailable Slash device leaves the other Hardware sections
+usable.
 
 **Fan curves:** select the profile to edit (Balanced, Performance or Quiet), then
 CPU, GPU or Middle fan. Select any of the eight dots on the graph. Drag it
@@ -65,7 +72,8 @@ temperature polling is added.
 
 `Hardware.py` uses `busctl` to talk to the installed `asusd` 6.5.0 service.
 Keyboard writes target the built-in GA403UV USB product 19b6; the other Aura
-device is never included. Fan writes target one profile/fan. Requests are
+device is never included. Slash light writes target one property on the separate
+193b device's `xyz.ljones.Slash` interface. Fan writes target one profile/fan. Requests are
 validated before daemon access, and successful writes are read back. Before
 each write, settings are saved under
 `$XDG_STATE_HOME/omarchy/island-hardware/before-*.json` (normally
@@ -84,6 +92,7 @@ python tools/check.py python test_hardware test_install_manifest
 python tools/check.py qml hardware
 node tests/unit/node/test_island_model.mjs
 python tests/live_hardware.py --keyboard-color
+python tests/live_hardware.py --slash
 python tests/live_hardware.py
 python tests/live_hardware_transfer.py
 ```
@@ -91,6 +100,9 @@ python tests/live_hardware_transfer.py
 The picker check verifies graphical color selection, reset, and isolation from
 other hardware settings through real Wayland input and ASUS readback. The Qt
 suite also covers keyboard use, Breathe's second color, and edits during writes.
+
+The Slash check verifies power, brightness and animation through Wayland input
+and ASUS readback, captures Island and Notch, and restores the original settings.
 
 The broader live check drags an RGB slider, checks ASUS readback during continuous movement
 and before release, checks the final value and automatic number-field/brightness
@@ -104,5 +116,5 @@ does not heat the laptop to each curve point or measure a fan's thermal response
 
 This is an Operate surface extending the existing island: one glass shell,
 flat sections, grayscale controls, existing focus treatment and reduced-motion
-behavior. Its first view separates live keyboard lighting from fan curves with explicit Apply.
+behavior. Its section tabs separate live lighting controls from fan curves with explicit Apply.
 No visual identity or design-token change is introduced.

@@ -3,6 +3,7 @@
 RGB changes one channel briefly. Fan testing edits an inactive, disabled curve,
 verifies exact D-Bus persistence, and restores it. Never stress heats the laptop.
 Pass --keyboard-color to check the graphical picker and reset with no fan writes.
+Pass --slash to verify the lid light's controls and restore its original settings.
 """
 import argparse
 import json
@@ -19,7 +20,7 @@ sys.path.insert(0, str(ROOT / "src/hardware"))
 import Hardware
 
 
-def main(color_only=False):
+def main(color_only=False, slash_only=False):
     original = state()
     before = Hardware.status()
     monitors = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j']))
@@ -33,12 +34,14 @@ def main(color_only=False):
     width -= min_x
     height -= min_y
     # Use an inactive profile and preserve the selected fan's enabled state.
-    profile = None if color_only else next(
+    profile = None if color_only or slash_only else next(
         p for p in before['profiles'] if p != before['activeProfile'] and not before['profiles'][p]['CPU']['enabled']
     )
     previous = before['profiles'][profile]['CPU'] if profile else None
     pointer = None
     results = {}
+    if slash_only:
+        assert before['slash'], 'Slash light unavailable'
     try:
         with tempfile.TemporaryDirectory(prefix='island-hardware-pointer-') as tmp:
             directory = Path(tmp)
@@ -103,6 +106,55 @@ def main(color_only=False):
             ipc('island', 'openCategory', 'hardware')
             wait_for(ready, 'Hardware controls did not load')
             time.sleep(1.6)
+            if slash_only:
+                click('hardware.slash')
+                assert hw()['section'] == 'slash', 'Slash light tab did not open'
+                original_slash = before['slash']
+
+                def check_slash(key, expected):
+                    wait_for(lambda: ready() and Hardware.status()['slash'][key] == expected,
+                             f'Slash {key} did not reach ASUS')
+                    assert hw()['snapshot']['slash'][key] == expected, hw()['error']
+                    results[key] = expected
+
+                # Exercise both power states and test brightness and effect while enabled.
+                click('hardware.slash.enabled')
+                check_slash('enabled', not original_slash['enabled'])
+                if not original_slash['enabled']:
+                    results['turnedOn'] = True
+                else:
+                    results['turnedOff'] = True
+                    click('hardware.slash.enabled')
+                    check_slash('enabled', True)
+                click('hardware.slash.mode')
+                mode = 'Static' if original_slash['mode'] != 'Static' else 'Bounce'
+                click('hardware.slash.mode.' + mode)
+                check_slash('mode', mode)
+
+                slider_name = 'hardware.slash.brightness'
+                click(slider_name, .42 if original_slash['brightness'] > 128 else .7)
+                wait_for(lambda: ready() and Hardware.status()['slash']['brightness'] != original_slash['brightness'],
+                         'Slash brightness did not reach ASUS')
+                check_slash('brightness', hw()['snapshot']['slash']['brightness'])
+                capture('hardware-slash-live.png')
+                ipc('island', 'setStyle', 'notch')
+                wait_for(lambda: state()['style'] == 'notch' and hw()['section'] == 'slash',
+                         'Slash controls did not stay open in Notch')
+                assert hw()['targets']['hardware.slash.brightness']['enabled']
+                click('hardware.slash.mode')
+                assert 'hardware.slash.mode.Buzzer' in hw()['targets'], 'Animation list did not open in Notch'
+                capture('hardware-slash-notch-live.png')
+                click('hardware.slash.mode')
+                click('hardware.slash.enabled')
+                check_slash('enabled', False)
+                results['turnedOff'] = True
+                if not original_slash['enabled']:
+                    assert results['turnedOn']
+                current = Hardware.status()
+                results['keyboardAndFanIsolation'] = all(current[key] == before[key] for key in
+                    ('effect', 'rgb', 'rgb2', 'speed', 'brightness', 'profiles', 'activeProfile'))
+                assert results['keyboardAndFanIsolation']
+                return
             if hw()['section'] != 'keyboard':
                 click('hardware.keyboard')
             assert before['effect'] in ('Static', 'Pulse', 'Breathe'), 'Choose a color effect before this test'
@@ -281,19 +333,24 @@ def main(color_only=False):
     finally:
         # Restore through ASUS's public bridge even if a UI assertion failed.
         current = Hardware.status()
+        if slash_only and current['slash'] != before['slash']:
+            # Restore mode and brightness before enabling an originally active light.
+            for setting in ('mode', 'brightness', 'enabled'):
+                Hardware.execute(dict(action='slash', setting=setting, value=before['slash'][setting]))
         if any(current[k] != before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')):
             Hardware.execute(dict(action='rgb', **{k: before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')}))
         if profile and current['profiles'][profile]['CPU'] != previous:
             Hardware.execute(dict(action='curve', profile=profile, fan='CPU', **previous))
         final = Hardware.status()
-        results['originalHardwareRestored'] = all(final[k] == before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness', 'profiles', 'activeProfile'))
+        results['originalHardwareRestored'] = all(final[k] == before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness', 'profiles', 'activeProfile', 'slash'))
         ipc('island', 'setStyle', original['style'])
         ipc('island', 'collapse')
         if pointer:
             send(f'm {cursor["x"]} {cursor["y"]}')
             pointer.stdin.close(); pointer.wait(timeout=3)
         focus(focused)
-        evidence = 'hardware-keyboard-layout-verification.json' if color_only else 'hardware-verification.json'
+        evidence = ('hardware-slash-verification.json' if slash_only else
+                    'hardware-keyboard-layout-verification.json' if color_only else 'hardware-verification.json')
         (ROOT / 'review-assets' / evidence).write_text(json.dumps(results, indent=2) + '\n')
         assert results['originalHardwareRestored']
         print(json.dumps(results, indent=2))
@@ -301,5 +358,8 @@ def main(color_only=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--keyboard-color', action='store_true')
-    main(color_only=parser.parse_args().keyboard_color)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--keyboard-color', action='store_true')
+    mode.add_argument('--slash', action='store_true')
+    args = parser.parse_args()
+    main(color_only=args.keyboard_color, slash_only=args.slash)

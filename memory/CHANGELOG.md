@@ -1,5 +1,24 @@
 # Dynamic Island changelog
 
+## 2026-11-26 — Add Slash light controls to Hardware
+
+[Hardware → Slash light](../src/hardware/HardwareView.qml) controls the
+GA403UV lid LED bar's power, brightness and animations. The [ASUS bridge](../src/hardware/Hardware.py)
+backs up and verifies each targeted Slash property write. The [hardware guide](../HARDWARE.md)
+documents operation and how to rerun the checks.
+
+All 84 Python tests, 12 Node suites and 124 Qt Quick checks passed. Installed
+revision 41 and restarted the shell. The final backup is `backups/20261126-112030/`.
+Installed source, bridge and translations match the feature files. Deployment
+retained the installed Audio helper because the workspace has a pending Audio edit.
+The [live verifier](../tests/live_hardware.py) exercised on/off, brightness and
+animation over Wayland on eDP-2 and verified ASUS readback, keyboard and fan
+isolation, and restoration of the original light settings. Reviewed the
+[Island](../review-assets/hardware-slash-live.png) and
+[Notch](../review-assets/hardware-slash-notch-live.png) captures. The test
+[records daemon state](../review-assets/hardware-slash-verification.json);
+physical light output was outside the screen capture.
+
 ## 2026-11-26 — Show the Hermes Agent mark
 
 [AgentProviderIcon.qml](../src/agents/AgentProviderIcon.qml) uses the bundled

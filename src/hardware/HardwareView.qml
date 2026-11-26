@@ -32,6 +32,8 @@ Column {
   property int brightness: 2
   property string speed: "Med"
   property bool keyboardQueued: false
+  readonly property var slash: snapshot.slash
+  property bool slashModesOpen: false
   readonly property bool busy: request.running || keyboardQueued
   readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
 
@@ -47,8 +49,8 @@ Column {
   function loadState(value, action) {
     snapshot = value; ready = true
     if (!profile) profile = value.activeProfile
-    // Applying one feature must not overwrite the other feature's draft.
-    // Explicit Reload/reopening uses "status" and reloads both features.
+    // Applying one feature must not overwrite another feature's draft.
+    // Explicit Reload/reopening uses "status" and reloads all features.
     if ((action === "status" || action === "rgb") && !keyboardQueued) {
       effect = value.effect; rgb = value.rgb; rgb2 = value.rgb2
       brightness = value.brightness; speed = value.speed
@@ -61,6 +63,10 @@ Column {
     pendingAction = payload.action
     request.command = ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), JSON.stringify(payload)]
     request.running = true
+  }
+  function setSlash(setting, value) {
+    if (slash && !busy && slash[setting] !== value)
+      send({action: "slash", setting: setting, value: value})
   }
   function queueKeyboard() {
     if (!ready) return
@@ -141,11 +147,13 @@ Column {
   onSectionChanged: {
     effectChoicesOpen = false
     openColorPicker = -1
+    slashModesOpen = false
   }
   onVisibleChanged: {
     if (!visible) {
       effectChoicesOpen = false
       openColorPicker = -1
+      slashModesOpen = false
     }
     else if (!busy) send({action: "status"})
   }
@@ -160,6 +168,7 @@ Column {
         var result = JSON.parse(stdout.text)
         if (!result.ok) { view.error = result.error; return }
         if (result.state) view.loadState(result.state, view.pendingAction)
+        if (result.slash) view.snapshot = Object.assign({}, view.snapshot, {slash: result.slash})
         if (result.curve) {
           view.points = result.curve.points
           view.curveEnabled = result.curve.enabled
@@ -171,6 +180,7 @@ Column {
         if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
       } catch (e) { view.error = view.hub.tr("hardwareFailed") }
       finally {
+        if (view.pendingAction === "slash") slashBrightness.reset()
         // Acknowledging an older write must not discard newer slider values.
         Qt.callLater(function() { if (!keyboardUpdate.running) view.flushKeyboard() })
       }
@@ -250,8 +260,8 @@ Column {
 
   component HardwareTab: IslandButton {
     hub: view.hub
-    width: (parent.width - parent.spacing) / 2
-    // Outline both tabs so the keyboard and fan sections read as a pair.
+    width: (parent.width - parent.spacing * 2) / 3
+    // Keep the Hardware sections identifiable as one group at rest.
     outlined: true
     checkable: true
   }
@@ -268,6 +278,12 @@ Column {
       text: view.hub.tr("hardwareKeyboard")
       selected: view.section === "keyboard"
       onClicked: view.section = "keyboard"
+    }
+    HardwareTab {
+      objectName: "hardware.slash"
+      text: view.hub.tr("hardwareSlash")
+      selected: view.section === "slash"
+      onClicked: view.section = "slash"
     }
     HardwareTab {
       objectName: "hardware.fans"
@@ -474,8 +490,99 @@ Column {
       }
     }
     IslandButton { objectName: "hardware.applyRgb"; hub: view.hub; width: parent.width; primary: true
-      visible: !!view.error; enabled: !view.busy; text: view.hub.tr("hardwareApplyRgb")
+      visible: !!view.error && view.pendingAction !== "slash"; enabled: !view.busy; text: view.hub.tr("hardwareApplyRgb")
       onClicked: view.queueKeyboard()
+    }
+  }
+
+  Column {
+    width: parent.width; spacing: 8; visible: view.ready && view.section === "slash"
+    Caption {
+      width: parent.width; visible: !view.slash; wrapMode: Text.Wrap
+      text: view.hub.tr("hardwareSlashUnavailable")
+    }
+    Column {
+      width: parent.width; spacing: 8; visible: !!view.slash
+      IslandButton {
+        objectName: "hardware.slash.enabled"
+        hub: view.hub; width: parent.width; enabled: !view.busy
+        text: view.hub.tr(view.slash && view.slash.enabled ? "hardwareSlashOn" : "hardwareSlashOff")
+        checkable: true; selected: !!view.slash && view.slash.enabled
+        onClicked: view.setSlash("enabled", !view.slash.enabled)
+      }
+      RowLayout {
+        width: parent.width; spacing: 8
+        Caption { text: view.hub.tr("hardwareBrightness"); color: view.hub.mutedInk }
+        Slider {
+          id: slashBrightness
+          objectName: "hardware.slash.brightness"
+          Layout.fillWidth: true
+          enabled: !view.busy
+          value: view.slash ? view.slash.brightness : 0
+          Accessible.name: view.hub.tr("hardwareSlashBrightness")
+          function reset() { value = Qt.binding(() => view.slash ? view.slash.brightness : 0) }
+          // Let the user drag freely, then write once on release. Keyboard steps commit immediately.
+          onPressedChanged: if (!pressed) view.setSlash("brightness", value)
+          onMoved: if (!pressed) view.setSlash("brightness", value)
+        }
+        Caption {
+          Layout.preferredWidth: 28
+          horizontalAlignment: Text.AlignRight
+          text: slashBrightness.value
+        }
+      }
+      Column {
+        width: parent.width; spacing: 6
+        Keys.onEscapePressed: function(event) {
+          if (!view.slashModesOpen) { event.accepted = false; return }
+          view.slashModesOpen = false
+          slashMode.forceActiveFocus()
+        }
+        RowLayout {
+          width: parent.width; spacing: 8
+          Caption {
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: view.hub.mutedInk
+            text: view.hub.tr("hardwareSlashAnimation")
+          }
+          IslandButton {
+            id: slashMode
+            objectName: "hardware.slash.mode"
+            Layout.preferredWidth: 148
+            hub: view.hub; enabled: !view.busy
+            text: view.slash && view.slash.mode
+              ? view.hub.tr("hardwareSlashMode." + view.slash.mode) : view.hub.tr("hardwareSlashUnknownMode")
+            accessibleName: view.hub.tr("hardwareSlashModeChoice").arg(text)
+            checkable: true; selected: view.slashModesOpen
+            onClicked: view.slashModesOpen = !view.slashModesOpen
+            Row {
+              anchors.right: parent.right; anchors.rightMargin: 10
+              anchors.verticalCenter: parent.verticalCenter
+              rotation: slashMode.selected ? 180 : 0
+              Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
+              Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
+            }
+          }
+        }
+        Flow {
+          width: parent.width; spacing: 6; visible: view.slashModesOpen
+          Repeater {
+            model: view.slash ? view.slash.modes : []
+            delegate: IslandButton {
+              id: animation
+              required property string modelData
+              objectName: "hardware.slash.mode." + modelData
+              hub: view.hub; enabled: !view.busy
+              text: view.hub.tr("hardwareSlashMode." + modelData)
+              checkable: true; selected: !!view.slash && view.slash.mode === modelData
+              onClicked: {
+                if (animation.activeFocus) slashMode.forceActiveFocus()
+                view.slashModesOpen = false
+                view.setSlash("mode", modelData)
+              }
+            }
+          }
+        }
+      }
     }
   }
 

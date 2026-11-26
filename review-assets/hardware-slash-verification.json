@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "turnedOn": true,
+  "mode": "Static",
+  "brightness": 106,
+  "turnedOff": true,
+  "keyboardAndFanIsolation": true,
+  "originalHardwareRestored": true
+}

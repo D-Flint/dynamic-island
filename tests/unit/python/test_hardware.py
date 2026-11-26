@@ -101,6 +101,55 @@ class HardwareTests(unittest.TestCase):
             with patch.object(Hardware, "run", return_value=output), self.assertRaises(RuntimeError):
                 Hardware.keyboard()
 
+    def test_slash_discovers_the_lid_device_and_reads_typed_properties(self):
+        path = "/xyz/ljones/aura/193b_6_5"
+        paths = [snapshot()["keyboard"], path]
+        properties = {"Enabled": {"type": "b", "data": False},
+                      "Brightness": {"type": "y", "data": 255},
+                      "Mode": {"type": "y", "data": 0x10}}
+        with patch.object(Hardware, "run", return_value=json.dumps({"data": [properties]})) as run:
+            state = Hardware.slash_status(paths)
+            self.assertEqual((state["path"], state["enabled"], state["brightness"], state["mode"]),
+                             (path, False, 255, "Bounce"))
+            self.assertIn("Static", state["modes"])
+            run.assert_called_once_with("busctl", "--system", "--json=short", "call", Hardware.SERVICE, path,
+                                        "org.freedesktop.DBus.Properties", "GetAll", "s", "xyz.ljones.Slash")
+            # An absent interface, or more than one matching device, is unavailable.
+            run.return_value = json.dumps({"data": [{}]})
+            self.assertIsNone(Hardware.slash_status(paths))
+            run.reset_mock()
+            self.assertIsNone(Hardware.slash_status([paths[0]]))
+            self.assertIsNone(Hardware.slash_status(paths + ["/xyz/ljones/aura/193b_6_6"]))
+            run.assert_not_called()
+
+    def test_slash_validates_before_daemon_access(self):
+        with patch.object(Hardware, "device_paths") as paths:
+            for setting, value in [("enabled", 1), ("brightness", True), ("brightness", 256),
+                                   ("mode", "Strobe"), ("mode", []), ("path", "/xyz/ljones")]:
+                with self.subTest(setting=setting, value=value), self.assertRaises(ValueError):
+                    Hardware.execute({"action": "slash", "setting": setting, "value": value})
+            paths.assert_not_called()
+
+    def test_slash_writes_only_requested_property_and_verifies_readback(self):
+        before = {"path": "/xyz/ljones/aura/193b_6_5", "enabled": False, "brightness": 255, "mode": "Bounce"}
+        for key, value, prop, signature, wire in [("enabled", True, "Enabled", "b", True),
+                                                  ("brightness", 64, "Brightness", "y", 64),
+                                                  ("mode", "Static", "Mode", "y", 0x06)]:
+            after = dict(before, **{key: value})
+            request = {"action": "slash", "setting": key, "value": value}
+            with self.subTest(setting=key), patch.object(Hardware, "device_paths", return_value=[before["path"]]), \
+                    patch.object(Hardware, "slash_status", side_effect=[before, after, after, before, before]), \
+                    patch.object(Hardware, "backup", return_value="saved") as backup, \
+                    patch.object(Hardware, "set_property") as write, patch.object(Hardware, "status") as status:
+                self.assertEqual(Hardware.execute(request)["slash"], after)
+                write.assert_called_once_with(before["path"], "xyz.ljones.Slash", prop, signature, wire)
+                self.assertEqual(Hardware.execute(request)["slash"], after)
+                backup.assert_called_once_with({"slash": before})
+                write.assert_called_once()
+                with self.assertRaisesRegex(RuntimeError, "did not retain"):
+                    Hardware.execute(request)
+                status.assert_not_called()
+
     def test_copy_and_paste_preserve_raw_duty_without_daemon_access(self):
         request = self.curve()
         with patch.object(Hardware, "status") as status, patch.object(Hardware, "subprocess") as process, patch.object(Hardware, "run") as clipboard:

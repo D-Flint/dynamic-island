@@ -1,7 +1,7 @@
 """Small, on-demand ASUS D-Bus bridge for the island's hardware tab.
 
 No polling daemon, root privileges, shell interpolation or direct EC writes.
-Writes affect only the selected keyboard or fan/profile, through asusd.
+Writes affect only the selected lighting device or fan/profile, through asusd.
 """
 import json
 import os
@@ -18,6 +18,14 @@ PROFILES = {"Balanced": 0, "Performance": 1, "Quiet": 2}
 FANS = {"CPU", "GPU", "MID"}
 EFFECTS = {"Static": 0, "Breathe": 1, "Rainbow cycle": 2,
            "Rainbow wave": 3, "Pulse": 10}
+SLASH_INTERFACE = "xyz.ljones.Slash"
+# ASUS SlashMode values are firmware IDs, not positions in the effect list.
+SLASH_MODES = {"Static": 0x06, "Bounce": 0x10, "Slash": 0x12, "Loading": 0x13,
+               "BitStream": 0x1d, "Transmission": 0x1a, "Flow": 0x19, "Flux": 0x25,
+               "Phantom": 0x24, "Spectrum": 0x26, "Hazard": 0x32, "Interfacing": 0x33,
+               "Ramp": 0x34, "GameOver": 0x42, "Start": 0x43, "Buzzer": 0x44}
+SLASH_PROPERTIES = {"enabled": ("Enabled", "b"), "brightness": ("Brightness", "y"),
+                    "mode": ("Mode", "y")}
 
 
 def run(*args):
@@ -43,14 +51,53 @@ def call(method, signature, *values):
     return json.loads(output)["data"] if output else None
 
 
-def keyboard():
-    paths = run("busctl", "--system", "--list", "tree", SERVICE).splitlines()
+def device_paths():
+    return run("busctl", "--system", "--list", "tree", SERVICE).splitlines()
+
+
+def keyboard(paths=None):
     # GA403UV's built-in keyboard is USB 0b05:19b6. The other Aura device
     # (193b) is independent: never broadcast keyboard writes to every Aura device.
-    matches = [p for p in paths if p.startswith(ROOT + "/aura/19b6_")]
+    matches = [p for p in (device_paths() if paths is None else paths)
+               if p.startswith(ROOT + "/aura/19b6_")]
     if len(matches) != 1:
         raise RuntimeError("Built-in ASUS keyboard unavailable. Check asusd, then Refresh.")
     return matches[0]
+
+
+def slash_status(paths):
+    # asusd registers this lid light on the 193b USB device, whose bus address can change.
+    matches = [path for path in paths if path.startswith(ROOT + "/aura/193b_")]
+    if len(matches) != 1:
+        return None
+    path = matches[0]
+    output = run("busctl", "--system", "--json=short", "call", SERVICE, path,
+                 "org.freedesktop.DBus.Properties", "GetAll", "s", SLASH_INTERFACE)
+    properties = json.loads(output)["data"][0]
+    if any(properties.get(prop, {}).get("type") != signature
+           for prop, signature in SLASH_PROPERTIES.values()):
+        return None
+    state = {key: properties[prop]["data"] for key, (prop, _) in SLASH_PROPERTIES.items()}
+    return {"path": path, "modes": list(SLASH_MODES), **state,
+            "mode": next((name for name, code in SLASH_MODES.items() if code == state["mode"]), "")}
+
+
+def apply_slash(request):
+    paths = device_paths()
+    before = slash_status(paths)
+    if before is None:
+        raise RuntimeError("Slash light unavailable. Check asusd, then Reload.")
+    key, value = request["setting"], request["value"]
+    if before[key] == value:
+        return {"ok": True, "slash": before}
+    saved = backup({"slash": before})
+    prop, signature = SLASH_PROPERTIES[key]
+    wire_value = SLASH_MODES[value] if key == "mode" else value
+    set_property(before["path"], SLASH_INTERFACE, prop, signature, wire_value)
+    after = slash_status(paths)
+    if after is None or after[key] != value:
+        raise RuntimeError(f"ASUS did not retain the Slash light setting. Reload and retry. Previous settings: {saved}")
+    return {"ok": True, "slash": after, "backup": saved}
 
 
 def integer(value, low, high, name):
@@ -63,6 +110,16 @@ def validate_request(request):
     action = request.get("action", "status")
     if action in ("status", "telemetry"):
         return action
+    if action == "slash":
+        key, value = request.get("setting"), request.get("value")
+        if key == "enabled" and type(value) is bool:
+            return action
+        if key == "brightness":
+            integer(value, 0, 255, "Slash brightness")
+            return action
+        if key == "mode" and isinstance(value, str) and value in SLASH_MODES:
+            return action
+        raise ValueError("Choose a supported Slash light setting.")
     if action in ("copy", "save", "paste", "load"):
         if request.get("profile") not in PROFILES or request.get("fan") not in FANS:
             raise ValueError("Choose an available profile and fan.")
@@ -120,7 +177,8 @@ def telemetry():
 
 
 def status():
-    path = keyboard()
+    paths = device_paths()
+    path = keyboard(paths)
     interface = "xyz.ljones.Aura"
     mode = get(path, interface, "LedModeData")
     current = get(ROOT, "xyz.ljones.Platform", "PlatformProfile")
@@ -131,12 +189,17 @@ def status():
             {"temp": t, "pwm": p} for t, p in zip(temps, pwms)]}
             for fan, pwms, temps, enabled in curves}
     supported = get(path, interface, "SupportedBasicModes")
+    try:
+        slash = slash_status(paths)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError):
+        # A missing or older Slash interface must not disable keyboard or fan controls.
+        slash = None
     return {"keyboard": path, "effect": next((k for k, v in EFFECTS.items() if v == mode[0]), "Static"),
             "effects": [k for k, v in EFFECTS.items() if v in supported],
             "rgb": mode[2], "rgb2": mode[3], "speed": mode[4],
             "brightness": get(path, interface, "Brightness"),
             "activeProfile": next((k for k, v in PROFILES.items() if v == current), "Unknown"),
-            "profiles": profiles, **telemetry()}
+            "profiles": profiles, "slash": slash, **telemetry()}
 
 
 def backup(snapshot):
@@ -205,6 +268,8 @@ def execute(request):
         return transfer_curve(request, action)
     if action == "telemetry":
         return {"ok": True, "telemetry": telemetry()}
+    if action == "slash":
+        return apply_slash(request)
     before = status()
     saved = ""
     if action != "status":
