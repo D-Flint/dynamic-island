@@ -11,11 +11,12 @@ import tempfile
 import time
 
 from CodexStatus import SessionFollower, session_is_open, codex_open_logs
+from HermesStatus import HermesFollower
 
 
 PHASES = {"working", "waiting", "ready", "interrupted", "error", "inactive", "offline"}
 LABELS = {"codex": "Codex", "opencode": "OpenCode", "commandcode": "Command Code",
-          "antigravity": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI"}
+          "antigravity": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI", "hermes": "Hermes"}
 MAX_SESSIONS = 128
 # Antigravity hooks do not provide a heartbeat or reliable session-end event.
 # A finished turn alone cannot establish that its conversation is still open.
@@ -181,6 +182,7 @@ class AgentFollower:
         self.codex_status = None
         self.codex_changed = 0
         self.live_codex = {}
+        self.hermes = HermesFollower()
         self.observed = {}
 
     def codex_snapshot(self, now):
@@ -249,6 +251,8 @@ class AgentFollower:
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue
         self.live_codex = live
+        # Native runtime records include Hermes sessions that were open before the shell started.
+        snapshots.extend(self.hermes.snapshots(now, MAX_SESSIONS))
         # Bound local scanning and output independently of malformed reporters.
         for path in sorted(self.directory.glob("*.json"))[:MAX_SESSIONS]:
             try:

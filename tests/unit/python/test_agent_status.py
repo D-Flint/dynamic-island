@@ -23,7 +23,9 @@ class AgentTests(unittest.TestCase):
         self.directory = Path(self.temp.name)
         self.binding = self.directory / "binding"
         self.selection = self.directory / "selection"
-        self.follower = AgentFollower(self.directory, self.binding, self.selection)
+        # Keep native Hermes discovery scoped to fixtures even on a live desktop.
+        with patch.dict(os.environ, {"HERMES_HOME": str(self.directory)}):
+            self.follower = AgentFollower(self.directory, self.binding, self.selection)
         discovery = patch('AgentStatus.codex_open_logs', return_value=set())
         self.open_logs = discovery.start()
         self.addCleanup(discovery.stop)

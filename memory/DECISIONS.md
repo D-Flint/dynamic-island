@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-11-26 — Read Hermes runtime status from the island
+
+The [Hermes reader](../src/agents/HermesStatus.py) discovers open chats from the
+active-session registry and verifies their owning process. Reading those records
+works for sessions already open when the island starts. An open lease identifies
+the chat. The gateway's work count covers the whole gateway and appears as one
+activity entry. The reader uses the shell's `HERMES_HOME` or `~/.hermes` and has
+no dependency on Hermes plugins, session history, or model requests.
+
 ## 2026-11-25 — Use three equally spaced slots for the Audio picker
 
 The [carousel](../src/audio/AudioPresetView.qml) keeps its position in slot

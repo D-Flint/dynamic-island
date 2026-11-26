@@ -201,7 +201,14 @@ does not notice the new integration. Existing pet plugins are preserved.
 | OpenCode 1 / 2 | Plugin lifecycle events | Work, concurrent permissions/forms, completion, failure, interruption, disconnect |
 | Command Code | ModApi event observer | Runs, concurrent questions/permissions, completion, errors, interruption, shutdown |
 | Antigravity App / CLI / IDE with hooks support | Global lifecycle hooks | Model start, post-tool activity, stop, background work, errors |
+| Hermes Agent | Local active-session registry and gateway status | Open terminal and desktop sessions, aggregate gateway work |
 | Other harnesses | Local bridge command | Explicit statuses with a configurable expiry |
+
+Hermes is discovered automatically from `~/.hermes` or the `HERMES_HOME`
+available to the shell. Open sessions appear under **Agents**. During a turn,
+the gateway's active-work count can light the compact island as **Gateway
+work**. That entry represents activity across the gateway. The island reads
+runtime status only.
 
 Antigravity has no permission observer in this integration: it installs no
 PreToolUse hook and cannot separately indicate permission/question waits. Its

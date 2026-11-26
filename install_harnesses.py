@@ -33,6 +33,8 @@ def install(home, opencode_version=2):
     try:
         for name in ("AgentStatus.py", "CodexStatus.py", "Reporter.mjs"):
             write(shared / name, (AGENTS_SOURCE / name).read_text())
+        # AgentStatus can also be run from the standalone bridge directory.
+        write(shared / "HermesStatus.py", (AGENTS_SOURCE / "HermesStatus.py").read_text())
         for name in ("opencode", "commandcode"):
             write(shared / "harnesses" / (name + ".mjs"), (AGENTS_SOURCE / "harnesses" / (name + ".mjs")).read_text())
         # Thin entry points keep the common reporter outside auto-discovery.

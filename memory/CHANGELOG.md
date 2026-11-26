@@ -1,5 +1,22 @@
 # Dynamic Island changelog
 
+## 2026-11-26 — Detect running Hermes Agent sessions
+
+[HermesStatus.py](../src/agents/HermesStatus.py) reads Hermes' open-session
+registry and gateway work count. [AgentStatus.py](../src/agents/AgentStatus.py)
+includes them in the normal Agents feed. Linux process start times keep stale
+leases and recycled PIDs from appearing live. The [plugin manifest](../tools/layout.py)
+and [standalone harness installer](../install_harnesses.py) both ship the reader.
+
+All 81 Python checks, 12 Node suites, and 19 Agents Qt Quick checks passed.
+[Hermes lifecycle tests](../tests/unit/python/test_hermes_status.py) used fixtures
+for gateway activity, process exit, PID reuse, and malformed files. Installed
+revision 41 with `python -B install.py --restart-shell` and backup
+`backups/20261126-094845/`. The live Agents panel on eDP-2 listed the exact
+already-open Hermes CLI session as Ready with no Hermes restart. Gateway activity
+was checked with fixtures. The update used the deployed Audio helper during staging
+because the repository copy had an unrelated local edit.
+
 ## 2026-11-25 — Show three Audio presets with fading edges
 
 The [Audio picker](../src/audio/AudioPresetView.qml) shows the centered preset

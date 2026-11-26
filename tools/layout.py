@@ -27,6 +27,7 @@ PLUGIN_FILES = {
     "AgentActivityRing.qml": AGENTS_SOURCE / "AgentActivityRing.qml",
     "AgentStatus.py": AGENTS_SOURCE / "AgentStatus.py",
     "CodexStatus.py": AGENTS_SOURCE / "CodexStatus.py",
+    "HermesStatus.py": AGENTS_SOURCE / "HermesStatus.py",  # Native runtime reader for the agent follower.
     "codex-session.json": AGENTS_SOURCE / "codex-session.json",
     "agent-logos/agent.svg": AGENTS_SOURCE / "agent-logos/agent.svg",
     "agent-logos/agy.svg": AGENTS_SOURCE / "agent-logos/agy.svg",
