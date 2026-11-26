@@ -14,9 +14,20 @@ Item {
   Accessible.role: Accessible.Graphic; Accessible.name: provider
 
   Image {
+    objectName: "providerLogo"
     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
     width: 18; height: 18; fillMode: Image.PreserveAspectFit
-    source: icon.provider === "codex" ? "agent-logos/codex.svg" : icon.provider === "antigravity" ? "agent-logos/agy.svg" : icon.provider === "opencode" ? "agent-logos/opencode.svg" : icon.provider === "claude" ? "agent-logos/claude.svg" : "agent-logos/agent.svg"
+    source: {
+      // Use bundled marks so provider identity is available on every Island surface offline.
+      switch (icon.provider) {
+      case "codex": return "agent-logos/codex.svg"
+      case "antigravity": return "agent-logos/agy.svg"
+      case "opencode": return "agent-logos/opencode.svg"
+      case "claude": return "agent-logos/claude.svg"
+      case "hermes": return "agent-logos/hermes.png"
+      default: return "agent-logos/agent.svg"
+      }
+    }
   }
   AgentActivityRing {
     id: activityRing

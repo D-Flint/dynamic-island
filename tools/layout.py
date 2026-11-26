@@ -33,6 +33,9 @@ PLUGIN_FILES = {
     "agent-logos/agy.svg": AGENTS_SOURCE / "agent-logos/agy.svg",
     "agent-logos/claude.svg": AGENTS_SOURCE / "agent-logos/claude.svg",
     "agent-logos/codex.svg": AGENTS_SOURCE / "agent-logos/codex.svg",
+    # Keep the upstream Hermes attribution in the installed bundle with the mark.
+    "agent-logos/hermes.png": AGENTS_SOURCE / "agent-logos/hermes.png",
+    "agent-logos/hermes-LICENSE.txt": AGENTS_SOURCE / "agent-logos/hermes-LICENSE.txt",
     "agent-logos/opencode.svg": AGENTS_SOURCE / "agent-logos/opencode.svg",
     "MusicView.qml": SOURCE / "music/MusicView.qml",
     "CompactMediaTitle.qml": SOURCE / "music/CompactMediaTitle.qml",

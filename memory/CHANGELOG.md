@@ -1,5 +1,19 @@
 # Dynamic Island changelog
 
+## 2026-11-26 — Show the Hermes Agent mark
+
+[AgentProviderIcon.qml](../src/agents/AgentProviderIcon.qml) uses the bundled
+[Hermes mark](../src/agents/agent-logos/hermes.png) in the Agents list and compact
+provider badges. The 72 px image comes from Hermes' white brand artwork and keeps
+its [upstream attribution](../src/agents/agent-logos/hermes-LICENSE.txt).
+
+All 20 Agents Qt Quick checks and both Python installer checks passed. The
+[provider test](../tests/agents/tst_provider_motion.qml) confirmed that Qt loads
+the Hermes asset from a staged bundle. Installed revision 41 with
+`python -B install.py --restart-shell` and backup `backups/20261126-101603/`.
+Verified the [live Hermes row](../review-assets/hermes-provider-live.png) on
+eDP-2 in Island mode and restored the collapsed view.
+
 ## 2026-11-26 — Detect running Hermes Agent sessions
 
 [HermesStatus.py](../src/agents/HermesStatus.py) reads Hermes' open-session

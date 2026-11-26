@@ -9,6 +9,17 @@ TestCase {
   width: 80; height: 80
   Island.AgentProviderIcon { id: icon; provider: "codex"; motion: true }
 
+  Component { id: providerFixture; Island.AgentProviderIcon { motion: false } }
+
+  function test_hermes_logo_loads_from_installed_assets() {
+    const provider = createTemporaryObject(providerFixture, this, {provider: "hermes"})
+    verify(provider)
+    const logo = findChild(provider, "providerLogo")
+    verify(logo.source.toString().endsWith("agent-logos/hermes.png"), logo.source.toString())
+    // Exercising Image.Ready also catches missing assets in the staged plugin.
+    tryCompare(logo, "status", Image.Ready)
+  }
+
   function test_working_provider_animates_and_resets() {
     icon.agents = [{provider: "codex", phase: "ready"}, {provider: "other", phase: "working"}]
     compare(icon.animating, false)

@@ -2,7 +2,7 @@
 
 Updated 2026-11-26.
 
-- Hermes Agent sessions are discovered automatically. The installed Agents panel showed the already-open CLI session as Ready. Gateway work is shown in aggregate. See the [changelog](CHANGELOG.md) and [Hermes lifecycle checks](../tests/unit/python/test_hermes_status.py).
+- Hermes Agent sessions are discovered automatically and use the upstream white mark. The installed [Agents panel](../review-assets/hermes-provider-live.png) showed the mark beside the already-open CLI session. Gateway work is shown in aggregate. See the [changelog](CHANGELOG.md) and [Hermes lifecycle checks](../tests/unit/python/test_hermes_status.py).
 - Revision 41 shows up to three looping EasyEffects presets under **Audio**, with gradients at both edges. Wheel or drag to center and automatically apply a preset. Tab through the options and press Enter or Space to apply from the keyboard. The [changelog](CHANGELOG.md) records desktop verification and installer backups.
 - Edit feature source under [src/](../src/) using the [element map](../FILE_TREE.md). The [manifest](../tools/layout.py) stages the flat plugin expected by Omarchy and by the Qt Quick tests.
 - The installed Notifications tab starts with app groups collapsed. Select an app header to show its messages. Open groups stay open across filters and tab visits until closed or the shell restarts. Unread and attention counts remain visible on collapsed headers. See the [Qt history tests](../tests/notifications/tst_notification_view.qml) and [deployment record](CHANGELOG.md).
