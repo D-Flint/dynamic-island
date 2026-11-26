@@ -111,6 +111,12 @@ def main(color_only=False, slash_only=False):
                 assert hw()['section'] == 'slash', 'Slash light tab did not open'
                 original_slash = before['slash']
 
+                def verify_off():
+                    targets = hw()['targets']
+                    assert not targets['hardware.slash.brightness']['enabled']
+                    assert not targets['hardware.slash.mode']['enabled']
+                    results['adjustmentsDisabledWhileOff'] = True
+
                 def check_slash(key, expected):
                     wait_for(lambda: ready() and Hardware.status()['slash'][key] == expected,
                              f'Slash {key} did not reach ASUS')
@@ -118,6 +124,8 @@ def main(color_only=False, slash_only=False):
                     results[key] = expected
 
                 # Exercise both power states and test brightness and effect while enabled.
+                if not original_slash['enabled']:
+                    verify_off()
                 click('hardware.slash.enabled')
                 check_slash('enabled', not original_slash['enabled'])
                 if not original_slash['enabled']:
@@ -145,8 +153,12 @@ def main(color_only=False, slash_only=False):
                 assert 'hardware.slash.mode.Buzzer' in hw()['targets'], 'Animation list did not open in Notch'
                 capture('hardware-slash-notch-live.png')
                 click('hardware.slash.mode')
+                # Restore the adjustable properties while the light is still on.
+                for setting in ('mode', 'brightness'):
+                    Hardware.execute(dict(action='slash', setting=setting, value=original_slash[setting]))
                 click('hardware.slash.enabled')
                 check_slash('enabled', False)
+                verify_off()
                 results['turnedOff'] = True
                 if not original_slash['enabled']:
                     assert results['turnedOn']
@@ -334,9 +346,12 @@ def main(color_only=False, slash_only=False):
         # Restore through ASUS's public bridge even if a UI assertion failed.
         current = Hardware.status()
         if slash_only and current['slash'] != before['slash']:
-            # Restore mode and brightness before enabling an originally active light.
-            for setting in ('mode', 'brightness', 'enabled'):
-                Hardware.execute(dict(action='slash', setting=setting, value=before['slash'][setting]))
+            # Restore the adjustable properties with power on, then match the saved power state.
+            if any(current['slash'][key] != before['slash'][key] for key in ('mode', 'brightness')):
+                Hardware.execute(dict(action='slash', setting='enabled', value=True))
+                for setting in ('mode', 'brightness'):
+                    Hardware.execute(dict(action='slash', setting=setting, value=before['slash'][setting]))
+            Hardware.execute(dict(action='slash', setting='enabled', value=before['slash']['enabled']))
         if any(current[k] != before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')):
             Hardware.execute(dict(action='rgb', **{k: before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')}))
         if profile and current['profiles'][profile]['CPU'] != previous:

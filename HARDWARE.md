@@ -19,7 +19,7 @@ automatically as you edit. Fast edits are combined into the latest value, and
 controls stay active while ASUS applies the change.
 
 **Slash light:** open the **Slash light** section to control the LED bar on
-the back of the laptop lid. Turn it on or off, set brightness (0–255), or choose
+the back of the laptop lid. Turn it on to adjust brightness (0–255) or choose
 an animation. Brightness applies when you release the slider or press an arrow
 key while it has focus. The panel reads the saved values from ASUS on open and
 on **Reload**. An unavailable Slash device leaves the other Hardware sections

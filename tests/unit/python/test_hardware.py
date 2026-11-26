@@ -131,10 +131,11 @@ class HardwareTests(unittest.TestCase):
             paths.assert_not_called()
 
     def test_slash_writes_only_requested_property_and_verifies_readback(self):
-        before = {"path": "/xyz/ljones/aura/193b_6_5", "enabled": False, "brightness": 255, "mode": "Bounce"}
         for key, value, prop, signature, wire in [("enabled", True, "Enabled", "b", True),
                                                   ("brightness", 64, "Brightness", "y", 64),
                                                   ("mode", "Static", "Mode", "y", 0x06)]:
+            before = {"path": "/xyz/ljones/aura/193b_6_5", "enabled": key != "enabled",
+                      "brightness": 255, "mode": "Bounce"}
             after = dict(before, **{key: value})
             request = {"action": "slash", "setting": key, "value": value}
             with self.subTest(setting=key), patch.object(Hardware, "device_paths", return_value=[before["path"]]), \
@@ -149,6 +150,17 @@ class HardwareTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "did not retain"):
                     Hardware.execute(request)
                 status.assert_not_called()
+
+    def test_slash_brightness_and_animation_require_power_on(self):
+        before = {"path": "/xyz/ljones/aura/193b_6_5", "enabled": False, "brightness": 255, "mode": "Bounce"}
+        with patch.object(Hardware, "device_paths", return_value=[before["path"]]), \
+                patch.object(Hardware, "slash_status", return_value=before), \
+                patch.object(Hardware, "backup") as backup, patch.object(Hardware, "set_property") as write:
+            for setting, value in [("brightness", 106), ("mode", "Static")]:
+                with self.assertRaisesRegex(ValueError, "Turn on the Slash light"):
+                    Hardware.execute(dict(action="slash", setting=setting, value=value))
+            backup.assert_not_called()
+            write.assert_not_called()
 
     def test_copy_and_paste_preserve_raw_duty_without_daemon_access(self):
         request = self.curve()

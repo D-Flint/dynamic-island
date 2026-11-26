@@ -109,6 +109,8 @@ TestCase {
     var mode = target("slash.mode")
     verify(power.visible)
     verify(!power.selected)
+    verify(!brightness.enabled)
+    verify(!mode.enabled)
 
     function acknowledge(setting, value) {
       tryCompare(process, "running", true)

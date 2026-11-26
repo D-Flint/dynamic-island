@@ -1,5 +1,18 @@
 # Dynamic Island changelog
 
+## 2026-11-26 — Keep Slash brightness changes from powering on the lid light
+
+ASUS can turn on the Slash LED when handling a brightness write while off.
+[Hardware.py](../src/hardware/Hardware.py) now checks power before changing
+brightness or animation, and [HardwareView.qml](../src/hardware/HardwareView.qml)
+disables both controls while the light is off. The power control stays available.
+
+All 20 targeted Python and 12 Hardware Qt Quick checks passed. Installed and
+restarted the shell with backup `backups/20261126-112400/`. The
+[live check](../review-assets/hardware-slash-verification.json) confirmed the
+off-state control behavior, reapplied power, brightness and animation, and
+restored the original settings. Updated the Island and Notch captures below.
+
 ## 2026-11-26 — Add Slash light controls to Hardware
 
 [Hardware → Slash light](../src/hardware/HardwareView.qml) controls the

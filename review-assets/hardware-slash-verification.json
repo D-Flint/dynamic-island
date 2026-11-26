@@ -1,4 +1,5 @@
 {
+  "adjustmentsDisabledWhileOff": true,
   "enabled": false,
   "turnedOn": true,
   "mode": "Static",

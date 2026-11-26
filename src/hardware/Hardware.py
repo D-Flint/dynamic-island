@@ -90,6 +90,9 @@ def apply_slash(request):
     key, value = request["setting"], request["value"]
     if before[key] == value:
         return {"ok": True, "slash": before}
+    # asusd's brightness setter can power on the light when it is off.
+    if key != "enabled" and not before["enabled"]:
+        raise ValueError("Turn on the Slash light before adjusting it.")
     saved = backup({"slash": before})
     prop, signature = SLASH_PROPERTIES[key]
     wire_value = SLASH_MODES[value] if key == "mode" else value

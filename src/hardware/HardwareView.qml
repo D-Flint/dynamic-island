@@ -508,7 +508,10 @@ Column {
         hub: view.hub; width: parent.width; enabled: !view.busy
         text: view.hub.tr(view.slash && view.slash.enabled ? "hardwareSlashOn" : "hardwareSlashOff")
         checkable: true; selected: !!view.slash && view.slash.enabled
-        onClicked: view.setSlash("enabled", !view.slash.enabled)
+        onClicked: {
+          view.slashModesOpen = false
+          view.setSlash("enabled", !view.slash.enabled)
+        }
       }
       RowLayout {
         width: parent.width; spacing: 8
@@ -517,7 +520,7 @@ Column {
           id: slashBrightness
           objectName: "hardware.slash.brightness"
           Layout.fillWidth: true
-          enabled: !view.busy
+          enabled: !view.busy && !!view.slash && view.slash.enabled
           value: view.slash ? view.slash.brightness : 0
           Accessible.name: view.hub.tr("hardwareSlashBrightness")
           function reset() { value = Qt.binding(() => view.slash ? view.slash.brightness : 0) }
@@ -548,7 +551,7 @@ Column {
             id: slashMode
             objectName: "hardware.slash.mode"
             Layout.preferredWidth: 148
-            hub: view.hub; enabled: !view.busy
+            hub: view.hub; enabled: !view.busy && !!view.slash && view.slash.enabled
             text: view.slash && view.slash.mode
               ? view.hub.tr("hardwareSlashMode." + view.slash.mode) : view.hub.tr("hardwareSlashUnknownMode")
             accessibleName: view.hub.tr("hardwareSlashModeChoice").arg(text)
