@@ -1,5 +1,22 @@
 # Dynamic Island changelog
 
+## 2026-11-28 — Add refresh-rate selection to Displays
+
+[DisplayView.qml](../src/display/DisplayView.qml) offers Hyprland's advertised
+refresh rates for the selected output's current resolution.
+[DisplayController.py](../src/display/DisplayController.py) stages the mode,
+checks the live resolution and rate, and saves the choice only after
+confirmation. Unit checks cover fractional rates, unsupported modes, failed
+readback, explicit revert and persistence. The
+[Qt Quick check](../tests/display/tst_display_view.qml) covers the keyboard path.
+
+Passed 96 Python tests, 12 Node suites and 131 Qt Quick checks. Installed
+revision 43 with backup `backups/20261128-210730/` and restarted Omarchy Shell.
+On eDP-2, the live selector staged 60 Hz from 120 Hz at 2880 × 1800.
+Applying switched the mode, Revert restored 120 Hz, and a confirmed 60 Hz mode
+survived the shell restart. Restored the original rates and display layout.
+Hyprland reported no config errors. [Desktop capture](../review-assets/display-refresh-live.png).
+
 ## 2026-11-28 — Add display arrangement and recovery
 
 The [Displays panel](../src/display/DisplayView.qml) stages output power,

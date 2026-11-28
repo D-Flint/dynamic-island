@@ -844,7 +844,7 @@ Item {
         audio: {presetCount: audioPresetView.presets.length, activePreset: audioPresetView.activePreset,
           operation: audioPresetView.operation, message: audioPresetView.messageKey},
         displayLayout: displayClient.status, displayConfirmationFocused: displaysPanel.confirmationHasFocus,
-        uiRevision: 42, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 43, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: false,

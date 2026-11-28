@@ -2,6 +2,8 @@
 
 Updated 2026-11-28.
 
+- Revision 43 adds refresh-rate selection at the current display resolution. On eDP-2, 60 Hz previewed and persisted across a shell restart, and the original 120 Hz mode was restored. [Desktop capture](../review-assets/display-refresh-live.png).
+
 - Revision 42 adds **Displays** beside Audio and Hardware. Confirmed layouts survive shell and compositor restarts. The [verification record](../review-assets/displays-verification.json) covers all three physical displays and temporary-output recovery. The desktop is back on its original layout. See the [display guide](../README.md#display-arrangement) for controls and hook removal.
 
 - Hermes Agent sessions are discovered automatically and use the upstream white mark. The installed [Agents panel](../review-assets/hermes-provider-live.png) showed the mark beside the already-open CLI session. Gateway work is shown in aggregate. See the [changelog](CHANGELOG.md) and [Hermes lifecycle checks](../tests/unit/python/test_hermes_status.py).

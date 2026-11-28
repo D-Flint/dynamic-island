@@ -19,8 +19,9 @@ import time
 import uuid
 
 
-FIELDS = ("enabled", "x", "y", "transform")
+FIELDS = ("enabled", "x", "y", "transform", "refreshMode")
 MODE = re.compile(r"^(\d+)x(\d+)(?:@|$)")
+REFRESH_MODE = re.compile(r"(\d{1,5})x(\d{1,5})@(\d{1,4}(?:\.\d{1,3})?)")
 POSITION = re.compile(r"^(-?\d+)x(-?\d+)$")
 TIMEOUT = 15
 SOCKET = ".di.sock"
@@ -68,6 +69,8 @@ def valid_fields(fields):
     return (isinstance(fields, dict) and fields and set(fields) <= set(FIELDS)
             and ("enabled" not in fields or type(fields["enabled"]) is bool)
             and ("transform" not in fields or type(fields["transform"]) is int and 0 <= fields["transform"] <= 7)
+            and ("refreshMode" not in fields or isinstance(fields["refreshMode"], str)
+                 and REFRESH_MODE.fullmatch(fields["refreshMode"]) is not None)
             and ("x" in fields) == ("y" in fields)
             and all(type(fields[key]) is int and abs(fields[key]) <= 100000 for key in ("x", "y") if key in fields))
 
@@ -95,6 +98,15 @@ def base_rule(rules, row):
                  if rule["output"] == row["name"] or rule["output"].startswith("desc:")
                  and row["description"].startswith(rule["output"][5:].strip())),
                 next((rule for rule in rules if not rule["output"]), {}))
+
+
+def same_refresh_mode(left, right):
+    # Hyprland advertises two decimal places and reports the exact active rate.
+    # Keep the tolerance below the difference between 59.94 Hz and 60 Hz.
+    a = REFRESH_MODE.fullmatch(left or "")
+    b = REFRESH_MODE.fullmatch(right or "")
+    return bool(a and b and a.groups()[:2] == b.groups()[:2]
+                and abs(float(a[3]) - float(b[3])) <= .011)
 
 
 def logical_size(row):
@@ -159,9 +171,18 @@ class Hyprland:
             enabled = not item["disabled"]
             mode = MODE.match(base.get("mode", "")) or next(
                 (m for mode in item["availableModes"] if (m := MODE.match(mode))), None)
+            modes = [value.removesuffix("Hz") for value in item["availableModes"]]
             position = POSITION.fullmatch(base.get("position", ""))
             width, height = (item["width"], item["height"]) if enabled and item["width"] else (
                 tuple(map(int, mode.groups())) if mode else (max(item["width"], 1), max(item["height"], 1)))
+            refresh_modes = sorted({value for value in modes if (match := REFRESH_MODE.fullmatch(value))
+                                    and (int(match[1]), int(match[2])) == (width, height)},
+                                   key=lambda value: float(value.split("@")[1]))
+            rate = item["refreshRate"]
+            configured_mode = base.get("mode", "")
+            refresh_mode = (f"{width}x{height}@{rate:.3f}" if enabled and rate > 0
+                            else configured_mode if REFRESH_MODE.fullmatch(configured_mode)
+                            else f"{width}x{height}@{rate:.3f}" if rate > 0 else "")
             scale = base.get("scale", "")
             if enabled or scale in ("", "auto"):
                 scale = item["scale"]
@@ -176,7 +197,8 @@ class Hyprland:
                                  y=item["y"] if enabled or not position else int(position[2]),
                                  transform=item["transform"] if enabled else int(base.get("transform") or 0),
                                  scale=float(scale) if float(scale or 0) > 0 else 1,
-                                 width=width, height=height,
+                                 width=width, height=height, refreshMode=refresh_mode,
+                                 refreshModes=refresh_modes,
                                  mirror=base.get("mirror") or ("" if item["mirrorOf"] == "none" else item["mirrorOf"]))
         return outputs
 
@@ -201,6 +223,8 @@ class Hyprland:
                 properties.append(f'position="{fields["x"]}x{fields["y"]}"')
             if "transform" in fields:
                 properties.append(f'transform={fields["transform"]}')
+            if "refreshMode" in fields:
+                properties.append("mode=" + lua_string(fields["refreshMode"]))
             entries.append("{" + ",".join(properties) + "}")
         atomic_write(self.rules_path, "return {" + ",\n".join(entries) + "}\n")
         if self.command("reload") != "ok":
@@ -233,6 +257,13 @@ class Controller:
     def effective(self, saved):
         outputs = self.outputs
         overlays = {name: dict(entry["fields"]) for name, entry in overrides_for(saved, outputs).items()}
+        # On a bandwidth-limited connector, keep the saved preference for a
+        # later reconnection and leave this output on its base mode for now.
+        for name, fields in overlays.items():
+            advertised = outputs[name]["refreshModes"]
+            if ("refreshMode" in fields and advertised
+                    and not any(same_refresh_mode(mode, fields["refreshMode"]) for mode in advertised)):
+                fields.pop("refreshMode")
         intended = {name: overlays.get(name, {}).get("enabled", row["base_enabled"])
                     for name, row in outputs.items()}
         external = any(intended[name] and not row["internal"] and not row["mirror"] for name, row in outputs.items())
@@ -257,8 +288,8 @@ class Controller:
     def matches(outputs, expected):
         for name, fields in expected.items():
             row = outputs.get(name)
-            if not row or any(row[key] != value for key, value in fields.items()
-                              if key == "enabled" or row["enabled"]):
+            if not row or any((not same_refresh_mode(row[key], value) if key == "refreshMode" else row[key] != value)
+                              for key, value in fields.items() if key == "enabled" or row["enabled"]):
                 return False
         return True
 
@@ -317,8 +348,10 @@ class Controller:
                 raise DisplayError("Invalid display coordinates or orientation.")
             row = proposed[name]
             if row["mirror"] and set(fields) != {"enabled"}:
-                raise DisplayError("Mirrored displays use the position and orientation of their source.")
+                raise DisplayError("Mirrored displays use the mode and arrangement of their source.")
             row.update(fields)
+            if "refreshMode" in fields and (not row["enabled"] or fields["refreshMode"] not in row["refreshModes"]):
+                raise DisplayError("Select a supported refresh rate for this display's current resolution.")
 
         def save_fields(name, fields):
             row = proposed[name]
@@ -350,7 +383,10 @@ class Controller:
         for name, row in proposed.items():
             if row["enabled"] and not row["mirror"]:
                 expected[name]["transform"] = row["transform"]
-        before = {name: {key: row[key] for key in FIELDS} for name, row in self.outputs.items()}
+                if self.outputs[name]["enabled"] and row["refreshMode"]:
+                    expected[name].setdefault("refreshMode", row["refreshMode"])
+        before = {name: {key: row[key] for key in FIELDS if key != "refreshMode" or row[key]}
+                  for name, row in self.outputs.items()}
         self.preview = dict(token=uuid.uuid4().hex, candidate=candidate, topology=self.topology(),
                             before=before, expected=expected, lid=self.lid, deadline=0)
         try:

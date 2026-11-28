@@ -14,6 +14,8 @@ ColumnLayout {
   property string generation: ""
   property var edits: ({})
   property var drag: null
+  property bool showRates: false
+  onSelectedNameChanged: showRates = false
   readonly property var rows: (status.displays || []).map(row => Object.assign({}, row, edits[row.name]))
   readonly property var selected: rows.find(row => row.name === selectedName)
   readonly property var pending: status.pending || null
@@ -29,6 +31,7 @@ ColumnLayout {
       generation = status.generation || ""
       edits = {}
       drag = null
+      showRates = false
     }
     if (rows.length && !selected) selectedName = rows[0].name
   }
@@ -54,8 +57,9 @@ ColumnLayout {
     if (!base || locked) return
     const updated = Object.assign({}, edits)
     const changed = Object.assign({}, updated[name], fields)
-    for (const key of ["enabled", "transform"])
+    for (const key of ["enabled", "transform", "refreshMode"])
       if (changed[key] === base[key]) delete changed[key]
+    if (!Object.assign({}, base, changed).enabled) delete changed.refreshMode
     // Positions travel as a pair, including when only one axis moved.
     if (changed.x === base.x && changed.y === base.y) {
       delete changed.x
@@ -80,6 +84,16 @@ ColumnLayout {
       }
     }
     change(selectedName, fields)
+  }
+
+  function sameRate(left, right) {
+    return Math.abs(Number((left || "").split("@")[1]) - Number((right || "").split("@")[1])) <= 0.011
+  }
+
+  function rateLabel(mode) {
+    const rate = Number((mode || "").split("@")[1])
+    return rate > 0 ? hub.tr("displayHz").arg(rate.toLocaleString(Qt.locale(), "f", rate % 1 ? 2 : 0))
+      : hub.tr("displayRateUnknown")
   }
 
   function nudge(name, dx, dy, modifiers) {
@@ -258,6 +272,54 @@ ColumnLayout {
         checkable: true
         text: view.hub.tr(modelData)
         onClicked: view.change(view.selectedName, {transform: index})
+      }
+    }
+  }
+
+  RowLayout {
+    Layout.fillWidth: true
+    visible: !!view.selected && view.selected.enabled && !view.selected.mirror && !view.pending
+    Caption { text: view.hub.tr("displayRefreshRate") }
+
+    IslandButton {
+      objectName: "displayRefreshRate"
+      hub: view.hub
+      text: view.rateLabel(view.selected ? view.selected.refreshMode : "")
+        + (enabled ? (view.showRates ? "  ▴" : "  ▾") : "")
+      accessibleName: view.hub.tr("displayRefreshRate") + ", "
+        + view.rateLabel(view.selected ? view.selected.refreshMode : "")
+      Accessible.expanded: view.showRates
+      selected: view.showRates
+      outlined: enabled
+      enabled: !view.locked && !!view.selected && !!view.selected.refreshModes
+        && view.selected.refreshModes.length > 0
+        && (view.selected.refreshModes.length > 1 || !view.sameRate(view.selected.refreshModes[0], view.selected.refreshMode))
+      onClicked: view.showRates = !view.showRates
+    }
+  }
+
+  Flow {
+    id: rateChoices
+    // Keep the options inside the layer surface and its keyboard focus grab.
+    Layout.fillWidth: true
+    visible: view.showRates && !!view.selected && view.selected.enabled && !view.pending
+    spacing: 4
+    Repeater {
+      model: view.selected ? view.selected.refreshModes || [] : []
+      delegate: IslandButton {
+        required property string modelData
+        required property int index
+        objectName: "displayRate-" + index
+        hub: view.hub
+        text: view.rateLabel(modelData)
+        selected: !!view.selected && view.sameRate(modelData, view.selected.refreshMode)
+        checkable: true
+        enabled: rateChoices.visible && !view.locked
+        onClicked: {
+          const base = view.status.displays.find(row => row.name === view.selectedName)
+          const mode = view.sameRate(modelData, base.refreshMode) ? base.refreshMode : modelData
+          view.change(view.selectedName, {refreshMode: mode})
+        }
       }
     }
   }

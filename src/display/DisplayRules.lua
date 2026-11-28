@@ -58,6 +58,8 @@ return function(controller)
         if overlay.disabled ~= nil then rule.disabled = overlay.disabled end
         if overlay.position then rule.position = overlay.position end
         if overlay.transform then rule.transform = overlay.transform end
+        -- A refresh edit supplies the current resolution with a new rate.
+        if overlay.mode then rule.mode = overlay.mode end
         monitor(rule)
       end
     end

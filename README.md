@@ -26,6 +26,10 @@ pixel. Choose **0°**, **90°**, **180°**, or **270°** for the selected displa
 The map uses each display's scale and orientation, allows gaps and negative
 coordinates, and flags overlapping tiles before Apply.
 
+Select the current **Refresh rate** to see the rates Hyprland advertises for
+that display at its current resolution. Choose a rate and use **Apply** to
+preview it with any other staged layout edits.
+
 **Apply** previews the layout for 15 seconds after Hyprland verifies it.
 Select **Keep changes** to save, or **Revert** to restore the previous layout.
 The timer runs independently of the shell. If you turn off the island's

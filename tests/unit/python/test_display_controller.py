@@ -6,12 +6,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from DisplayController import Controller, DisplayError, TIMEOUT, overrides_for, read_saved
+from DisplayController import Controller, DisplayError, TIMEOUT, overrides_for, read_saved, same_refresh_mode
 from tools.display_install import with_display_hook
 
 
 def output(name, x, identity=None, **fields):
     return dict(name=name, x=x, y=0, width=1600, height=1000, scale=1,
+                refreshMode="1600x1000@60.000", refreshModes=["1600x1000@59.94", "1600x1000@60.00", "1600x1000@120.00"],
                 transform=0, enabled=True, base_enabled=True, description=name,
                 model=name, identity=identity or ("vendor", name, "serial"),
                 internal=name.startswith("eDP"), mirror="", **fields)
@@ -84,6 +85,26 @@ class DisplayControllerTest(unittest.TestCase):
         self.assertEqual(self.desktop.live["DP-3"]["transform"], 1)
         self.assertEqual(self.desktop.live["DP-3"]["y"], -50)
         self.assertFalse(self.desktop.live["eDP-2"]["enabled"])
+
+    def test_refresh_preview_readback_timeout_and_persistence(self):
+        # Preserve fractional rates, resolution, and the pre-preview mode.
+        self.assertTrue(same_refresh_mode("1600x1000@59.937", "1600x1000@59.94"))
+        self.assertFalse(same_refresh_mode("1600x1000@60.000", "1600x1000@59.94"))
+        self.assertFalse(same_refresh_mode("1600x900@59.937", "1600x1000@59.94"))
+        with self.assertRaisesRegex(DisplayError, "current resolution"):
+            self.preview(**{"DP-3": {"refreshMode": "1600x900@120.00"}})
+        trial = self.preview(**{"DP-3": {"refreshMode": "1600x1000@120.00"}})
+        self.assertEqual(self.desktop.live["DP-3"]["refreshMode"], "1600x1000@120.00")
+        self.controller.handle(dict(action="revert", token=trial["pending"]["token"]))
+        self.assertEqual(self.desktop.live["DP-3"]["refreshMode"], "1600x1000@60.000")
+        self.desktop.ignore = True
+        with self.assertRaisesRegex(DisplayError, "did not verify"):
+            self.preview(**{"DP-3": {"refreshMode": "1600x1000@120.00"}})
+        self.confirm(self.preview(**{"DP-3": {"refreshMode": "1600x1000@59.94"}}))
+        self.desktop.live = deepcopy(self.desktop.base)
+        restarted = self.new_controller()
+        restarted.refresh()
+        self.assertEqual(self.desktop.live["DP-3"]["refreshMode"], "1600x1000@59.94")
 
     def test_timeout_reverts_and_invalidates_token(self):
         preview = self.preview(**{"eDP-2": {"enabled": False}})

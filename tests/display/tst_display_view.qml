@@ -8,11 +8,11 @@ TestCase {
   visible: true
   when: windowShown
   width: 440
-  height: 560
+  height: 650
 
   property var request: null
   property var fixture: [
-    {name: "eDP-2", model: "Laptop", enabled: true, internal: true, mirror: "", x: -1000, y: 0, width: 2000, height: 1200, scale: 2, transform: 0},
+    {name: "eDP-2", model: "Laptop", enabled: true, internal: true, mirror: "", x: -1000, y: 0, width: 2000, height: 1200, scale: 2, transform: 0, refreshMode: "2000x1200@60.000", refreshModes: ["2000x1200@60.00", "2000x1200@120.00"]},
     {name: "DP-3", model: "Portrait", enabled: true, internal: false, mirror: "", x: 0, y: 0, width: 1920, height: 1080, scale: 1, transform: 1},
     {name: "HDMI-A-1", model: "External", enabled: false, internal: false, mirror: "", x: 1080, y: 0, width: 1920, height: 1080, scale: 1, transform: 0}
   ]
@@ -26,7 +26,7 @@ TestCase {
     property bool motionEnabled: false
     function tr(key) {
       const templates = {displayTile: "%1 %2 %3", displayRowOn: "%1 %2", displayRowOff: "%1 %2",
-        displayPosition: "%1 %2", displayConfirmCountdown: "%1", displayOverlap: "%1 %2"}
+        displayPosition: "%1 %2", displayHz: "%1 Hz", displayConfirmCountdown: "%1", displayOverlap: "%1 %2"}
       return templates[key] || key
     }
     function revealFocus(item) {}
@@ -98,6 +98,23 @@ TestCase {
     mouseClick(apply, apply.width / 2, apply.height / 2)
     compare(request.action, "preview")
     compare(request.fields.generation, "first")
+  }
+
+  function test_refresh_rate_stages_from_keyboard() {
+    const rates = button("displayRefreshRate")
+    rates.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    verify(view.showRates)
+    verify(button("displayRate-0").selected)
+    button("displayRate-1").forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(view.edits["eDP-2"].refreshMode, "2000x1200@120.00")
+    const apply = button("displayApply")
+    mouseClick(apply, apply.width / 2, apply.height / 2)
+    compare(request.fields.edits["eDP-2"].refreshMode, "2000x1200@120.00")
+    button("displayRate-0").forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(view.edits["eDP-2"], undefined)
   }
 
   function test_confirmation_keeps_focus_through_countdown() {

@@ -144,8 +144,8 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    # Verify that the shell loaded the Displays tab.
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 42:
+    # Verify that the shell loaded refresh-rate controls.
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 43:
         for retry in range(10):
             try:
                 result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)
