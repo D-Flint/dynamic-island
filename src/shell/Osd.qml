@@ -72,11 +72,11 @@ Item {
     hub: root
     onActiveChanged: if (active) root.noteActivity("timer")
   }
-  function openTimerSetup() {
-    if (activityTimer.active) return openCategory("timer")
+  function openTimerSetup(preview) {
+    if (activityTimer.active) return openCategory("timer", preview)
     if (!expandedAny) captureOrigin("configuration")
     timerSetupOpen = true; displayChooserOpen = false; notificationCenterOpen = false
-    overflowOpen = false; panelOpen = true; return true
+    overflowOpen = false; focusHub(preview); return true
   }
 
   // ---- Theme ----
@@ -528,7 +528,8 @@ Item {
     withoutPanelMotion(() => activateCategoryTab(categoryTabs.model[index], true))
   }
   function activateCategoryTab(name, restoreFocus) {
-    openCategory(name)
+    // Browsing tabs inside a hover preview keeps its pointer-leave dismissal.
+    openCategory(name, hoverPreview)
     // A placeholder activity tab can disappear when Audio opens. Resolve the
     // focused delegate by name after the repeater has applied the new model.
     if (restoreFocus) Qt.callLater(function() {
@@ -536,13 +537,13 @@ Item {
       if (tab) tab.forceActiveFocus()
     })
   }
-  function openOverflow() { if (!expandedAny) captureOrigin("overflow"); timerSetupOpen = false; overflowOpen = true; notificationCenterOpen = false; displayChooserOpen = false; panelOpen = true }
-  function bell() {
+  function openOverflow() { if (!expandedAny) captureOrigin("overflow"); timerSetupOpen = false; overflowOpen = true; notificationCenterOpen = false; displayChooserOpen = false; focusHub(false) }
+  function bell(preview) {
     if (notificationCenterOpen) { close(); return }
     if (!expandedAny) captureOrigin("bell")
     syncNotificationHistory()
     timerSetupOpen = false
-    notificationCenterOpen = true; displayChooserOpen = false; overflowOpen = false; panelOpen = true
+    notificationCenterOpen = true; displayChooserOpen = false; overflowOpen = false; focusHub(preview)
   }
   onRequestedViewChanged: if (expandedAny && !closingPanel && contentView !== requestedView) {
     contentView = requestedView
@@ -565,9 +566,14 @@ Item {
     panelScroll.settlePage()
     panelScroll.updateVisibility(false)
   }
+  function focusHub(keepPreview) {
+    // A click can give the hub keyboard focus for text inputs while it still
+    // belongs to the original hover preview.
+    panelOpen = true
+    if (keepPreview !== true) hoverPreview = false
+  }
   onPanelOpenChanged: {
     if (panelOpen) {
-      hoverPreview = false
       focusPrimed = false; focusPrime.restart()
       Qt.callLater(function() { panel.forceActiveFocus() })
     } else { focusPrime.stop(); focusGrab.active = false }
@@ -592,8 +598,13 @@ Item {
   DisplayClient {
     id: displayClient
     watching: root.expandedAny && root.contentView === "displays"
-    onConfirmingChanged: if (confirming && root.islandEnabled && !root.panelOpen)
-      root.openCategory("displays")
+    onConfirmingChanged: if (confirming && root.islandEnabled) {
+      // Keep display confirmation available through pointer and output changes.
+      if (root.panelOpen) root.focusHub(false)
+      else root.openCategory("displays")
+    }
+    // A quick display request may have deferred the pointer's departure.
+    onHoldingChanged: if (!holding && root.hoverPreview) root.syncHoverState()
   }
 
   readonly property var connectedScreens: Quickshell.screens
@@ -694,24 +705,23 @@ Item {
     hoverExit.stop(); hideTimer.stop(); resumeTransient()
   }
   function openCategory(name, preview) {
-    if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
+    if (name === "notifications") { if (!notificationCenterOpen) bell(preview); return true }
     if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware" && name !== "audio" && name !== "displays") return false
     if (name === "timer" && !activityTimer.active) return false
-    if (name === "agents" && agentsPin.shown) { if (preview !== true) agentsPin.focusPanel(); return true }
-    var previewing = preview === true
-    if (!expandedAny) captureOrigin(name)
-    else if (!previewing) panelOpen = true
+    const wasExpanded = expandedAny
+    if (name === "agents" && agentsPin.shown) { if (wasExpanded || preview !== true) agentsPin.focusPanel(); return true }
+    if (!wasExpanded) captureOrigin(name)
     expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false
-    if (previewing) hoverPreview = true
-    panelOpen = !previewing
+    if (preview === true && !wasExpanded) hoverPreview = true
+    else focusHub(preview)
     noteActivity(name); return true
   }
-  function selectTab(name) {
+  function selectTab(name, preview) {
     if (name !== "activity" && name !== "configuration") return false
     if (!expandedAny) captureOrigin("configuration")
     timerSetupOpen = false
     if (name === "activity") chooseDefaultCategory()
-    activeTab = name; displayChooserOpen = name === "configuration"; notificationCenterOpen = false; overflowOpen = false; panelOpen = true; return true
+    activeTab = name; displayChooserOpen = name === "configuration"; notificationCenterOpen = false; overflowOpen = false; focusHub(preview); return true
   }
   function toggleDisplays() {
     selectTab(displayChooserOpen ? "activity" : "configuration")
@@ -783,7 +793,7 @@ Item {
     function expand(): string {
       if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
       if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")
-      root.panelOpen = true
+      root.focusHub(false)
       return "ok"
     }
     function keyboard(): string {
@@ -831,7 +841,7 @@ Item {
         placement: root.placement, preferredCategory: root.preferredCategory, categoryOrder: root.categoryOrder,
         userOrdered: root.userOrdered, compactWidthLimit: root.compactWidthLimit, shortcut: root.shortcut,
         overflowKinds: root.clusterModel.overflow, overflowOpen: root.overflowOpen, contentView: root.contentView,
-        focusGrab: focusGrab.active, categoryTabs: categoryTabs.model,
+        focusGrab: focusGrab.active, categoryTabs: categoryTabs.model, headerTargets: headerTabs.navigationTargets(),
         compactHeight: root.compactPillHeight, surfaceWidth: window.width, surfaceHeight: window.height, style: root.appearance,
         cardY: panel.y, topRadius: root.notch ? 0 : 18, codex: root.codex, session: root.codex, agents: root.agentCluster,
         screenName: window.screen ? window.screen.name : "",
@@ -864,6 +874,8 @@ Item {
     outputScreen: root.selectedScreen
     requestedVisible: root.islandEnabled
     onScreenChanged: {
+      // The hover preview's pointer and geometry belong to the previous output.
+      if (root.hoverPreview) root.close()
       hoverExit.stop(); root.hovered = false; root.clusterHovered = false
       if (displayClient.holding && root.panelOpen && screen) {
         root.focusPrimed = false
@@ -1164,7 +1176,21 @@ Item {
         }
 
         // System controls share the activity tab row even when no media plays.
-        Row { width: parent.width; spacing: 6; enabled: !displayClient.holding
+        Row {
+          id: headerTabs
+          width: parent.width; spacing: 6; enabled: !displayClient.holding
+          function navigationTargets() {
+            // Live input checks use the rendered controls, including tab width and scroll changes.
+            const targets = {}
+            function center(item) { return item.mapToItem(panel, item.width / 2, item.height / 2) }
+            for (let i = 0; i < categoryTabs.count; i++) {
+              const tab = categoryTabs.itemAt(i)
+              if (tab) targets[tab.modelData] = center(tab)
+            }
+            targets.notifications = center(headerBell)
+            targets.configuration = center(headerSettings)
+            return targets
+          }
           Repeater {
             id: categoryTabs
             model: {
@@ -1194,8 +1220,8 @@ Item {
               Keys.onRightPressed: root.moveCategoryTab(modelData, 1)
             }
           }
-          Action { width: 36; text: "󰂚"; Accessible.name: strings.t("notificationsBell"); selected: root.notificationCenterOpen; onClicked: root.bell() }
-          Action { width: 36; text: "󰒓"; Accessible.name: strings.t("configuration"); selected: root.displayChooserOpen; onClicked: root.selectTab(root.displayChooserOpen ? "activity" : "configuration") }
+          Action { id: headerBell; width: 36; text: "󰂚"; Accessible.name: strings.t("notificationsBell"); selected: root.notificationCenterOpen; onClicked: root.bell(root.hoverPreview) }
+          Action { id: headerSettings; width: 36; text: "󰒓"; Accessible.name: strings.t("configuration"); selected: root.displayChooserOpen; onClicked: root.selectTab(root.displayChooserOpen ? "activity" : "configuration", root.hoverPreview) }
         }
         Column {
           width: parent.width; spacing: 8; visible: root.contentView === "overflow"

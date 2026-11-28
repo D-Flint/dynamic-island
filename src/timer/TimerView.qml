@@ -105,7 +105,8 @@ Column {
       onClicked: {
         if (minuteInput.acceptableInput) view.timer.setMinutes(Number(minuteInput.text))
         view.timer.setLabel(labelInput.text)
-        if (view.timer.start()) view.hub.openCategory("timer")
+        // Starting a timer keeps the current hub's dismissal behavior.
+        if (view.timer.start()) view.hub.openCategory("timer", view.hub.hoverPreview)
       }
     }
   }

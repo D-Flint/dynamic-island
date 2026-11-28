@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-28 — Keep hover dismissal independent of keyboard focus
+
+Clicking a header control can give the hub focus for editing while the original
+hover preview still owns pointer-leave dismissal. Explicit opens and active
+display confirmation own their lifetime. Output changes end a hover preview
+because its pointer coordinates came from the previous output.
+[Hub state and focus](../src/shell/Osd.qml).
+
 ## 2026-11-28 — Layer verified display changes over existing Hyprland rules
 
 [DisplayRules.lua](../src/display/DisplayRules.lua) captures evaluated

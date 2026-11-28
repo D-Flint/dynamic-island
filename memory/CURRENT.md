@@ -2,6 +2,8 @@
 
 Updated 2026-11-28.
 
+- Installed the hover-dismissal fix. Header navigation keeps the hub tied to the pointer, and a hover preview closes when follow-focus moves it to a different output. The [live pointer test](../tests/live_input.py) passed in both appearances.
+
 - Revision 43 adds refresh-rate selection at the current display resolution. On eDP-2, 60 Hz previewed and persisted across a shell restart, and the original 120 Hz mode was restored. [Desktop capture](../review-assets/display-refresh-live.png).
 
 - Revision 42 adds **Displays** beside Audio and Hardware. Confirmed layouts survive shell and compositor restarts. The [verification record](../review-assets/displays-verification.json) covers all three physical displays and temporary-output recovery. The desktop is back on its original layout. See the [display guide](../README.md#display-arrangement) for controls and hook removal.

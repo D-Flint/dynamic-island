@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-28 — Dismiss the expanded hover preview on pointer exit
+
+[Osd.qml](../src/shell/Osd.qml) keeps hover dismissal active through header
+navigation while allowing clicked controls to take keyboard focus. A hover
+preview also closes when the hub changes output. Explicit opens and display
+confirmation retain their own lifetime. [Settings](../src/settings/SettingsView.qml)
+and [Timer](../src/timer/TimerView.qml) carry the same behavior through timer setup.
+
+The [live input regression](../tests/live_input.py) reproduced the stuck preview
+after clicking Audio on the prior build. On the installed fix, the pointer test
+passed with both appearances, covering Audio, Hardware, Displays, Settings,
+Notifications, click-through, explicit opening and follow-focus output
+relocation. It restored the display and appearance settings and left the hub
+collapsed. All 96 Python tests, 12 Node suites and 131 Qt Quick checks passed.
+Installed and restarted Omarchy Shell with backup `backups/20261128-212530/`.
+
 ## 2026-11-28 — Add refresh-rate selection to Displays
 
 [DisplayView.qml](../src/display/DisplayView.qml) offers Hyprland's advertised

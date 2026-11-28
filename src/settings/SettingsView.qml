@@ -301,7 +301,8 @@ Column {
       Choice {
         text: view.hub.tr(view.hub.timerState.active ? "timerOpenActive" : "timerSet")
         checkable: false
-        onClicked: view.hub.openTimerSetup()
+        // Keep timer setup in the same hover or focused session as Settings.
+        onClicked: view.hub.openTimerSetup(view.hub.hoverPreview)
       }
     }
   }

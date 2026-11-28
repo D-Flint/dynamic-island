@@ -1,4 +1,5 @@
 """Verify hover and click-through using a disposable window below the island."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -35,6 +36,9 @@ ShellRoot {
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--report', type=Path, default=ROOT / 'review-assets/island-input-verification.json')
+    args = parser.parse_args()
     original = state()
     if original['expanded'] or original['pinned'] or not original['islandEnabled'] or panel_screens():
         raise SystemExit('Requires an enabled collapsed island, with no pinned or open panels')
@@ -46,6 +50,7 @@ def main():
     height = max(m['y'] + round((m['width'] if m['transform'] % 2 else m['height']) / m['scale']) for m in monitors)
     pointer = probe = None
     report = []
+    explicit_open = output_relocation = display_changed = False
     try:
         with tempfile.TemporaryDirectory(prefix='island-input-') as tmp:
             directory = Path(tmp)
@@ -73,6 +78,12 @@ def main():
                     send(f'm {round(monitor["x"] + x)} {round(monitor["y"] + y)}')
                     time.sleep(.15)
 
+                def hover_pill():
+                    # Aim inside the pill even while its compact width is changing.
+                    compact = state()
+                    move(compact['clusterX'] + compact['width'] / 2,
+                         compact['clusterY'] + compact['compactHeight'] / 2)
+
                 def click_through(x, y):
                     before = count()
                     move(x, y)
@@ -90,17 +101,65 @@ def main():
                     # One point beside the pill in the bar; one in the full-screen clear area.
                     click_through(20, compact['compactHeight'] / 2)
                     click_through(20, 200)
-                    move(compact['clusterX'] + 10, compact['clusterY'] + compact['compactHeight'] / 2)
+                    hover_pill()
                     wait_for(lambda: state()['expanded'], 'Actual pointer hover did not expand island')
                     expanded = state()
                     assert not expanded['panelOpen'] and not expanded['focusGrab'], 'Hover stole keyboard focus'
                     move(20, 300)
                     wait_for(lambda: not state()['expanded'] and state()['morph'] == 0, 'Hover exit did not collapse island')
                     click_through(20, 200)
+
+                    # Using the preview's tabs and header must preserve hover dismissal.
+                    for target in ('audio', 'hardware', 'displays', 'configuration', 'notifications'):
+                        hover_pill()
+                        expanded = wait_for(lambda: (s := state())['expanded'] and
+                                            (not s['motionEnabled'] or s['morph'] == 1) and s,
+                                            'Hover preview did not settle for ' + target)
+                        point = expanded['headerTargets'][target]
+                        move(expanded['panelX'] + point['x'], expanded['panelY'] + point['y'])
+                        send('b 1')
+                        send('b 0')
+                        wait_for(lambda: state()['contentView'] == target, 'Header did not open ' + target)
+                        time.sleep(.35)
+                        inside = state()
+                        assert inside['expanded'], 'Preview closed while the pointer was still inside ' + target
+                        assert inside['panelOpen'], 'Header navigation did not enable keyboard focus for ' + target
+                        move(20, 300)
+                        wait_for(lambda: not state()['expanded'] and state()['morph'] == 0,
+                                 'Leaving a hover preview after opening ' + target + ' did not collapse it')
+
                     report.append({'style': style, 'screen': monitor['name'], 'hoverExpanded': True,
                                    'hoverCollapsed': True, 'hoverKeptKeyboardFocus': True,
+                                   'headerNavigationCollapsed': True,
                                    'transparentClicksReceivedBelow': 3})
-                    print('PASS:', style, 'hover, exit and three click-through checks', flush=True)
+                    print('PASS:', style, 'hover, header navigation, exit and three click-through checks', flush=True)
+
+                # The explicit open path still allows the pointer to leave.
+                ipc('island', 'openCategory', 'audio')
+                wait_for(lambda: state()['panelOpen'], 'Explicit Audio open did not acquire the hub')
+                move(30, 320)
+                time.sleep(.4)
+                assert state()['expanded'], 'Explicit Audio open collapsed on pointer exit'
+                explicit_open = True
+                ipc('island', 'collapse')
+
+                # Follow-focus relocation can arrive before the hover-exit timer fires.
+                other = next((m for m in monitors if m['name'] != monitor['name']), None)
+                if other:
+                    if original['display'] != 'follow':
+                        focus(monitor['name'])
+                        assert ipc('island', 'setDisplay', 'follow') == 'ok'
+                        display_changed = True
+                        wait_for(lambda: state()['screenName'] == monitor['name'], 'Follow-focus display did not settle')
+                    wait_for(lambda: state()['morph'] == 0, 'Explicit hub did not finish collapsing')
+                    hover_pill()
+                    wait_for(lambda: state()['expanded'], 'Hover did not open before output switch')
+                    send(f'm {other["x"] + 20} {other["y"] + 300}')
+                    focus(other['name'])
+                    wait_for(lambda: (s := state())['screenName'] == other['name'] and not s['expanded'],
+                             'Leaving a hover preview during output relocation did not collapse it')
+                    output_relocation = True
+                    print('PASS: hover exit during output relocation', flush=True)
     finally:
         if probe:
             probe.terminate()
@@ -110,13 +169,17 @@ def main():
             pointer.stdin.close()
             pointer.wait(timeout=3)
         focus(focused)
+        if display_changed:
+            assert ipc('island', 'setDisplay', original['display']) == 'ok'
         ipc('island', 'setStyle', original['style'])
         ipc('island', 'collapse')
         final = state()
         evidence = {'results': report, 'finalExpanded': final['expanded'],
+                    'explicitOpenSurvivedExit': explicit_open, 'hoverClosedOnOutputRelocation': output_relocation,
+                    'displayRestored': final['display'] == original['display'],
                     'styleRestored': final['style'] == original['style'],
                     'playingBefore': original['playing'], 'playingAfter': final['playing']}
-        (ROOT / 'review-assets/island-input-verification.json').write_text(json.dumps(evidence, indent=2) + '\n')
+        args.report.write_text(json.dumps(evidence, indent=2) + '\n')
 
 
 if __name__ == '__main__':
