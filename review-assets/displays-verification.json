@@ -1,0 +1,37 @@
+{
+  "confirmationOn": "DP-3",
+  "savedOffSurvivedShellRestart": true,
+  "savedIslandDisplayReturned": true,
+  "portraitRepositionAndRevert": true,
+  "portraitOffAndOn": true,
+  "laptopOffAndAutomaticRevert": true,
+  "captures": [
+    "displays-island-live.png",
+    "displays-notch-live.png"
+  ],
+  "originalLayoutRestored": true,
+  "monitorsLuaUnchanged": true,
+  "date": "2026-11-28",
+  "revision": 42,
+  "installerBackup": "backups/20261128-205352",
+  "temporaryOutputRecovery": {
+    "removedOnlyEnabledOutput": true,
+    "preferredInternalFallback": true,
+    "restoredSavedLayoutAfterReconnect": true,
+    "canceledPreviewOnTopologyChange": true,
+    "restoredSavedLayoutInFreshCompositor": true
+  },
+  "suitePasses": {
+    "python": 95,
+    "node": 12,
+    "qtQuick": 130
+  },
+  "limitations": [
+    "Cable removal and fresh-session recovery used temporary outputs in nested Hyprland.",
+    "The live desktop was not logged out or rebooted."
+  ],
+  "waylandRecovery": {
+    "mainAndPinnedWindowsRemapped": true,
+    "visibilityBindingWarnings": 0
+  }
+}

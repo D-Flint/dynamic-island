@@ -14,12 +14,12 @@ from layout import ROOT, SOURCE, copy_plugin
 TESTS = ROOT / "tests"
 PYTHON_TESTS = TESTS / "unit/python"
 NODE_TESTS = TESTS / "unit/node"
-QML_SUITES = ("agents", "audio", "hardware", "layout", "music", "notifications", "settings", "timer")
+QML_SUITES = ("agents", "audio", "display", "hardware", "layout", "music", "notifications", "settings", "timer")
 
 
 def run_python(modules):
-    # These helpers also run as standalone scripts in the installed plugin.
-    paths = [ROOT, PYTHON_TESTS, *(SOURCE / name for name in ("agents", "audio", "hardware", "music", "settings"))]
+    # Display and other helpers also run as standalone scripts in the installed plugin.
+    paths = [ROOT, PYTHON_TESTS, *(SOURCE / name for name in ("agents", "audio", "display", "hardware", "music", "settings"))]
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, paths)))
     args = ["-v", *modules] if modules else ["discover", "-v", "-s", str(PYTHON_TESTS)]
     return subprocess.call([sys.executable, "-B", "-m", "unittest", *args], cwd=ROOT, env=env)

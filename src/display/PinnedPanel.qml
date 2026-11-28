@@ -67,7 +67,7 @@ DisplayWindow {
     })
     return true
   }
-  screen: targetScreen
+  outputScreen: targetScreen
   requestedVisible: shown
   anchors.top: true
   anchors.left: true

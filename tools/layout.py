@@ -18,6 +18,12 @@ PLUGIN_FILES = {
     "OsdModel.js": SOURCE / "shell/OsdModel.js",
     "HubSurface.qml": SOURCE / "shell/HubSurface.qml",
     "IslandButton.qml": SOURCE / "shell/IslandButton.qml",
+    # The hook may load before any Quickshell window exists.
+    "DisplayRules.lua": SOURCE / "display/DisplayRules.lua",
+    "DisplayController.py": SOURCE / "display/DisplayController.py",
+    "DisplayClient.qml": SOURCE / "display/DisplayClient.qml",
+    "DisplayView.qml": SOURCE / "display/DisplayView.qml",
+    "DisplayArrangement.js": SOURCE / "display/DisplayArrangement.js",
     "DisplayModel.js": SOURCE / "display/DisplayModel.js",
     "DisplayWindow.qml": SOURCE / "display/DisplayWindow.qml",
     "PinnedPanel.qml": SOURCE / "display/PinnedPanel.qml",

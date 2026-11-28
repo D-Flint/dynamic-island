@@ -1,5 +1,29 @@
 # Dynamic Island changelog
 
+## 2026-11-28 — Add display arrangement and recovery
+
+The [Displays panel](../src/display/DisplayView.qml) stages output power,
+position and orientation. [DisplayController.py](../src/display/DisplayController.py)
+reads back Hyprland's live layout, manages the independent 15-second preview,
+and atomically saves confirmed overrides. The [Lua hook](../src/display/DisplayRules.lua)
+keeps the user's monitor rules and applies a temporary fallback when the saved
+enabled displays disappear.
+
+Passed 95 Python, 12 Node and 130 Qt Quick checks. The [nested Hyprland test](../tests/display_runtime/controller.py)
+verified removal of the only enabled temporary output, reconnection, preview
+cancellation and saved-layout recovery in a fresh compositor. The [Wayland check](../tests/display_runtime/run.py)
+verified hub and pinned window remapping without a visibility binding loop. The physical
+desktop checks covered all three displays, keyboard confirmation on a fallback
+screen, shell restart, DP-3 rotation and automatic revert on eDP-2. Cable
+removal and fresh compositor startup were tested in the nested session.
+
+Installed revision 42 with backup `backups/20261128-205352/` and restarted
+Omarchy Shell. Hyprland config validation passed. The original live layout
+was restored and `monitors.lua` matched its original bytes. See the
+[verification record](../review-assets/displays-verification.json) and
+[Island](../review-assets/displays-island-live.png) and
+[Notch](../review-assets/displays-notch-live.png) captures.
+
 ## 2026-11-26 — Keep Slash brightness changes from powering on the lid light
 
 ASUS can turn on the Slash LED when handling a brightness write while off.

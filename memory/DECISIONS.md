@@ -1,5 +1,18 @@
 # Decisions
 
+## 2026-11-28 — Layer verified display changes over existing Hyprland rules
+
+[DisplayRules.lua](../src/display/DisplayRules.lua) captures evaluated
+`hl.monitor` calls, including selector precedence and same-selector updates.
+Replaying a matching rule keeps mode, refresh, scale, mirroring and color
+options when the island changes power, coordinates, or orientation.
+[DisplayController.py](../src/display/DisplayController.py) runs per compositor
+instance so removal of the island's Wayland output and shell restarts cannot
+interrupt the confirmation timeout. The per-instance Lua overlays are discarded
+on logout. The atomic JSON store holds confirmed hardware identities and
+overrides. Temporary recovery, closed-lid behavior, and unconfirmed previews
+stay out of this file.
+
 ## 2026-11-26 — Address the Slash light through its own ASUS interface
 
 [Hardware.py](../src/hardware/Hardware.py) discovers the GA403UV lid light by

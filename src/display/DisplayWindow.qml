@@ -1,15 +1,19 @@
 import QtQuick
 import Quickshell
 
-// A removed Wayland output can close the surface after screen has already
-// changed to its fallback. Reapply visibility after those events settle.
 PanelWindow {
   id: displayWindow
   property bool requestedVisible: true
-  visible: requestedVisible && !!screen
+  property var outputScreen: null
+  screen: outputScreen
+
+  // The native screen property can consult window visibility during remapping.
+  // Bind visibility to the requested output, which is independent of the window.
+  visible: requestedVisible && !!outputScreen
 
   Connections {
     target: displayWindow
+    // A removed output can close the surface after the fallback is selected.
     function onClosed() { remap.restart() }
     function onScreenChanged() { remap.restart() }
   }
@@ -17,7 +21,7 @@ PanelWindow {
     id: remap
     interval: 100
     onTriggered: displayWindow.visible = Qt.binding(function() {
-      return displayWindow.requestedVisible && !!displayWindow.screen
+      return displayWindow.requestedVisible && !!displayWindow.outputScreen
     })
   }
 }

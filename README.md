@@ -14,6 +14,38 @@ or use Tab to focus it and Enter or Space to apply it. Audio is available withou
 music, and the picker stays open after switching. The outline marks the last
 preset EasyEffects reports loading. EasyEffects starts hidden when needed.
 
+## Display arrangement
+
+Open **Displays** beside Audio and Hardware. Select a connected display by
+model and connector. Displays marked **Off** stay in the list so you can turn
+them back on. Hyprland moves windows and workspaces off a disabled display.
+
+Drag a tile to arrange it. Nearby edges snap together. Focus a tile and use
+the arrow keys to move it by 10 logical pixels, or hold Shift for one logical
+pixel. Choose **0°**, **90°**, **180°**, or **270°** for the selected display.
+The map uses each display's scale and orientation, allows gaps and negative
+coordinates, and flags overlapping tiles before Apply.
+
+**Apply** previews the layout for 15 seconds after Hyprland verifies it.
+Select **Keep changes** to save, or **Revert** to restore the previous layout.
+The timer runs independently of the shell. If you turn off the island's
+display, confirmation opens on a remaining display. **Settings → Display**
+keeps your choice for where the island appears when that display returns.
+
+Confirmed overrides live at `$XDG_STATE_HOME/omarchy/island-displays.json`
+(default `~/.local/state/omarchy/island-displays.json`). When no saved enabled
+display is available, the controller temporarily enables the laptop panel or
+another connected display. A usable external display takes precedence over a
+closed laptop panel.
+
+The installer backs up `~/.config/hypr/hyprland.lua` and places two marked
+capture and apply blocks around it. The hook reuses the evaluated monitor rules
+and leaves `monitors.lua` intact. To remove the integration, remove both marked
+`dynamic-island display` blocks and run `hyprctl reload`. To stop the
+controller in the current session, remove the generated
+`$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/island-display-base` file.
+Keep the state file if you intend to reinstall and restore your saved layout.
+
 ## Hardware controls — revision 35
 
 Hover the island and choose **Hardware** for independent graphical keyboard RGB

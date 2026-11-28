@@ -1,0 +1,118 @@
+import QtQuick
+import QtTest
+import "../.." as Island
+
+TestCase {
+  id: test
+  name: "DisplayView"
+  visible: true
+  when: windowShown
+  width: 440
+  height: 560
+
+  property var request: null
+  property var fixture: [
+    {name: "eDP-2", model: "Laptop", enabled: true, internal: true, mirror: "", x: -1000, y: 0, width: 2000, height: 1200, scale: 2, transform: 0},
+    {name: "DP-3", model: "Portrait", enabled: true, internal: false, mirror: "", x: 0, y: 0, width: 1920, height: 1080, scale: 1, transform: 1},
+    {name: "HDMI-A-1", model: "External", enabled: false, internal: false, mirror: "", x: 1080, y: 0, width: 1920, height: 1080, scale: 1, transform: 0}
+  ]
+
+  QtObject {
+    id: hub
+    property color ink: "white"
+    property color accent: "white"
+    property color mutedInk: "gray"
+    property color hairline: "gray"
+    property bool motionEnabled: false
+    function tr(key) {
+      const templates = {displayTile: "%1 %2 %3", displayRowOn: "%1 %2", displayRowOff: "%1 %2",
+        displayPosition: "%1 %2", displayConfirmCountdown: "%1", displayOverlap: "%1 %2"}
+      return templates[key] || key
+    }
+    function revealFocus(item) {}
+  }
+
+  Island.DisplayView {
+    id: view
+    width: 416
+    hub: hub
+    status: ({})
+    onRequest: (action, fields) => test.request = {action: action, fields: fields}
+  }
+
+  function button(name) {
+    const item = findChild(view, name)
+    verify(item, name)
+    return item
+  }
+
+  function init() {
+    request = null
+    view.status = {displays: fixture, generation: "first", pending: null}
+    view.selectedName = "eDP-2"
+    view.busy = false
+    view.edits = {}
+    wait(20)
+    wait(0)
+  }
+
+  function test_select_disabled_and_turn_on() {
+    const select = button("displaySelect-HDMI-A-1")
+    mouseClick(select, select.width / 2, select.height / 2)
+    compare(view.selectedName, "HDMI-A-1")
+    const toggle = button("displayToggle")
+    mouseClick(toggle, toggle.width / 2, toggle.height / 2)
+    compare(view.edits["HDMI-A-1"].enabled, true)
+    verify(button("displayTile-HDMI-A-1").visible)
+    verify(view.canApply)
+  }
+
+  function test_drag_snaps_and_preserves_gaps() {
+    const tile = button("displayTile-eDP-2")
+    const portrait = button("displayTile-DP-3")
+    verify(portrait.height > portrait.width)
+    const map = button("displayArrangementMap")
+    const point = tile.mapToItem(map, tile.width / 2, tile.height / 2)
+    mousePress(map, point.x, point.y)
+    mouseMove(map, point.x - 17, point.y + 3)
+    mouseRelease(map, point.x - 17, point.y + 3)
+    verify(view.edits["eDP-2"].x < -1000)
+    compare(view.edits["eDP-2"].y, 0)
+    verify(view.canApply)
+  }
+
+  function test_nudge_detects_overlap_and_rotation_can_be_applied() {
+    const tile = button("displayTile-eDP-2")
+    tile.forceActiveFocus()
+    keyClick(Qt.Key_Right)
+    compare(view.edits["eDP-2"].x, -990)
+    compare(view.conflict.length, 2)
+    verify(!view.canApply)
+    keyClick(Qt.Key_Left)
+    keyClick(Qt.Key_Left, Qt.ShiftModifier)
+    compare(view.edits["eDP-2"].x, -1001)
+    const rotate = button("displayRotation-3")
+    mouseClick(rotate, rotate.width / 2, rotate.height / 2)
+    compare(view.edits["eDP-2"].transform, 3)
+    const apply = button("displayApply")
+    mouseClick(apply, apply.width / 2, apply.height / 2)
+    compare(request.action, "preview")
+    compare(request.fields.generation, "first")
+  }
+
+  function test_confirmation_keeps_focus_through_countdown() {
+    view.busy = true
+    view.status = {displays: fixture, generation: "second", pending: {token: "preview", seconds: 15}}
+    view.busy = false
+    const keep = button("displayKeep")
+    tryCompare(keep, "activeFocus", true)
+    const revert = button("displayRevert")
+    revert.forceActiveFocus()
+    view.status = {displays: fixture, generation: "second", pending: {token: "preview", seconds: 14}}
+    wait(0)
+    compare(revert.activeFocus, true)
+    keyClick(Qt.Key_Return)
+    compare(request.action, "revert")
+    compare(request.fields.token, "preview")
+  }
+}

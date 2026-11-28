@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import time
 
+from tools.display_install import restore_display_hook, with_display_hook
+from src.display.DisplayController import atomic_write
 from tools.layout import CLOCK_HOST, GLASS_RULE, NOTIFICATION_SERVICE, PLUGIN_FILES, ROOT, copy_plugin
 
 
@@ -63,6 +65,8 @@ try:
 except Exception:
     original_state = {"style": "island", "display": "follow"}
 appearance = Path.home() / ".config/hypr/looknfeel.lua"
+hyprland_config = appearance.with_name("hyprland.lua")
+display_config = with_display_hook(hyprland_config.read_text(), plugin)
 backup = ROOT / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
 backup.mkdir(parents=True)
 for name in PLUGIN_FILES:
@@ -72,6 +76,7 @@ for name in PLUGIN_FILES:
         saved.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(target, saved)
 shutil.copy2(appearance, backup / "looknfeel.lua")
+shutil.copy2(hyprland_config, backup / "hyprland.lua")
 shutil.copy2(notification_service, backup / "Notifications.qml")
 # Keep the calendar host and bar replacement reversible with the same backup.
 shell_config = Path.home() / ".config/omarchy/shell.json"
@@ -102,12 +107,20 @@ if begin in text and end in text:
 else:
     text = text.rstrip() + "\n\n" + block + "\n"
 appearance.write_text(text)
-subprocess.run(["hyprctl", "reload"], check=True)
-errors = subprocess.check_output(["hyprctl", "configerrors"], text=True).strip()
-if errors:
+# Install the files the config sources before enabling its capture blocks.
+for name in ("DisplayRules.lua", "DisplayController.py"):
+    shutil.copy2(PLUGIN_FILES[name], plugin / name)
+try:
+    atomic_write(hyprland_config, display_config)
+    subprocess.run(["hyprctl", "reload"], check=True)
+    errors = subprocess.check_output(["hyprctl", "configerrors"], text=True).strip()
+    if errors:
+        raise RuntimeError("Hyprland rejected the Island configuration: " + errors)
+except (OSError, RuntimeError, subprocess.SubprocessError):
+    restore_display_hook(hyprland_config, backup, plugin)
     shutil.copy2(backup / "looknfeel.lua", appearance)
     subprocess.run(["hyprctl", "reload"], check=True)
-    raise RuntimeError("Hyprland rejected glass rule; restored config: " + errors)
+    raise
 
 # Supporting files first; QML is copied last and hot-reloads the plugin.
 copy_plugin(plugin)
@@ -131,8 +144,8 @@ if args.restart_shell:
 for attempt in range(30):
     time.sleep(.25)
     state = subprocess.run(["omarchy-shell", "island", "state"], capture_output=True, text=True)
-    # Verify that the shell loaded the three-slot Audio picker with fading edges.
-    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 41:
+    # Verify that the shell loaded the Displays tab.
+    if state.returncode == 0 and json.loads(state.stdout).get("uiRevision") == 42:
         for retry in range(10):
             try:
                 result = subprocess.check_output(["omarchy-shell", "island", "setStyle", original_state.get("style", "island")], text=True)
@@ -155,6 +168,7 @@ else:
         shutil.rmtree(host, ignore_errors=True)
         if (backup / replacement).exists():
             shutil.copytree(backup / replacement, host)
+    restore_display_hook(hyprland_config, backup, plugin)
     for name in PLUGIN_FILES:
         if (backup / name).exists():
             shutil.copy2(backup / name, plugin / name)

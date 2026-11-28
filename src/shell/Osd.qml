@@ -382,6 +382,7 @@ Item {
   property string hoverCategory: ""
   property bool barPanelHandoff: false
   function openBarPanel(target) {
+    if (displayClient.holding) return
     if (["omarchy.clock", "omarchy.elsewhen", "omarchy.weather"].indexOf(target) < 0) return
     // Release the overlay's input mask and focus before opening a native panel.
     // Keep a stationary pointer from immediately reopening the hover preview.
@@ -474,7 +475,7 @@ Item {
     animation.to = endpoint
     animation.start()
   }
-  readonly property string requestedView: displayChooserOpen ? "configuration" : notificationCenterOpen ? "notifications" : overflowOpen ? "overflow" : timerSetupOpen ? "timer" : expandedCategory
+  readonly property string requestedView: displayClient.holding ? "displays" : displayChooserOpen ? "configuration" : notificationCenterOpen ? "notifications" : overflowOpen ? "overflow" : timerSetupOpen ? "timer" : expandedCategory
   property string contentView: "agents"
   property bool closingPanel: false
   readonly property string agentActivitySignature: agentSnapshots.map(function(a) { return a.provider + a.sessionId + a.phase }).join("|")
@@ -588,6 +589,13 @@ Item {
   }
   readonly property bool mediaWithCodex: hasMedia && playing && followingCodex
 
+  DisplayClient {
+    id: displayClient
+    watching: root.expandedAny && root.contentView === "displays"
+    onConfirmingChanged: if (confirming && root.islandEnabled && !root.panelOpen)
+      root.openCategory("displays")
+  }
+
   readonly property var connectedScreens: Quickshell.screens
   readonly property var selectedScreen: Displays.screenFor(connectedScreens, displayChoice,
     Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "")
@@ -670,6 +678,9 @@ Item {
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
   }
   function close() {
+    // A compositor focus grab can clear while the island migrates off a
+    // disabled output. Keep the confirmation reachable on the fallback.
+    if (displayClient.holding && islandEnabled) return
     if (expandedAny) {
       panel.prepareCollapse()
       if (transientNotificationActive && activeNotice.persistent) finishNotice(false)
@@ -684,7 +695,7 @@ Item {
   }
   function openCategory(name, preview) {
     if (name === "notifications") { if (!notificationCenterOpen) bell(); return true }
-    if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware" && name !== "audio") return false
+    if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware" && name !== "audio" && name !== "displays") return false
     if (name === "timer" && !activityTimer.active) return false
     if (name === "agents" && agentsPin.shown) { if (preview !== true) agentsPin.focusPanel(); return true }
     var previewing = preview === true
@@ -832,7 +843,8 @@ Item {
         hardware: hardwarePanel.navigationTargets(),
         audio: {presetCount: audioPresetView.presets.length, activePreset: audioPresetView.activePreset,
           operation: audioPresetView.operation, message: audioPresetView.messageKey},
-        uiRevision: 41, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        displayLayout: displayClient.status, displayConfirmationFocused: displaysPanel.confirmationHasFocus,
+        uiRevision: 42, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: false,
@@ -849,9 +861,16 @@ Item {
 
   DisplayWindow {
     id: window
-    screen: root.selectedScreen
+    outputScreen: root.selectedScreen
     requestedVisible: root.islandEnabled
-    onScreenChanged: { hoverExit.stop(); root.hovered = false; root.clusterHovered = false }
+    onScreenChanged: {
+      hoverExit.stop(); root.hovered = false; root.clusterHovered = false
+      if (displayClient.holding && root.panelOpen && screen) {
+        root.focusPrimed = false
+        focusPrime.restart()
+        Qt.callLater(displaysPanel.focusConfirmation)
+      }
+    }
     anchors.top: true
     implicitWidth: screen ? screen.width : 1120
     implicitHeight: Math.min(620, screen ? screen.height : 620)
@@ -861,7 +880,7 @@ Item {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "dynamic-island"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.panelOpen ? (root.focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive) : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.panelOpen ? (root.focusPrimed && !displayClient.holding ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive) : WlrKeyboardFocus.None
     mask: Region {
       PillRegion { pill: clockPill }
       PillRegion { pill: eventPill }
@@ -1114,7 +1133,7 @@ Item {
         clip: true; boundsBehavior: Flickable.StopAtBounds
         Controls.ScrollBar.vertical: Controls.ScrollBar {
           // Preset rows share the hub scroll area so keyboard reveal can reach them.
-          policy: ["audio", "hardware", "configuration", "notifications"].indexOf(root.contentView) >= 0 && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+          policy: ["audio", "hardware", "displays", "configuration", "notifications"].indexOf(root.contentView) >= 0 && panelScroll.contentHeight > panelScroll.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
           width: 3
           contentItem: Rectangle { implicitWidth: 3; radius: 1; color: "#929292" }
           background: Item {}
@@ -1123,7 +1142,7 @@ Item {
         id: panelContent
         x: 0; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
 
-        Row { id: desktopControls; width: parent.width; spacing: 8
+        Row { id: desktopControls; width: parent.width; spacing: 8; enabled: !displayClient.holding
           readonly property real trailingWidth: worldClockControl.width + weatherControl.width + dismissControl.width + spacing * 3
           Action {
             id: panelClock
@@ -1144,8 +1163,8 @@ Item {
           Action { id: dismissControl; width: 64; height: 26; text: strings.t("dismiss"); onClicked: root.close() }
         }
 
-        // Activities are tabs. History, settings and overflow are separate utilities.
-        Row { width: parent.width; spacing: 6
+        // System controls share the activity tab row even when no media plays.
+        Row { width: parent.width; spacing: 6; enabled: !displayClient.holding
           Repeater {
             id: categoryTabs
             model: {
@@ -1156,15 +1175,16 @@ Item {
               // Output presets remain available when there is no media player.
               tabs.push("audio")
               tabs.push("hardware")
+              tabs.push("displays")
               return tabs
             }
             delegate: Action {
               required property string modelData
-              width: modelData === "audio" || modelData === "hardware" ? 36 : Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
-              text: (modelData === "audio" ? "󰕾" : modelData === "hardware" ? "󰻠" : strings.t(modelData)) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
+              width: modelData === "audio" || modelData === "hardware" || modelData === "displays" ? 36 : Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
+              text: (modelData === "audio" ? "󰕾" : modelData === "hardware" ? "󰻠" : modelData === "displays" ? "󰍹" : strings.t(modelData)) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
               Accessible.name: strings.t(modelData)
               HoverHandler { id: categoryHover }
-              Controls.ToolTip.visible: (modelData === "audio" || modelData === "hardware") && (categoryHover.hovered || activeFocus)
+              Controls.ToolTip.visible: (["audio", "hardware", "displays"].indexOf(modelData) >= 0) && (categoryHover.hovered || activeFocus)
               Controls.ToolTip.text: strings.t(modelData)
               selected: root.expandedCategory === modelData && !root.timerSetupOpen && !root.displayChooserOpen && !root.notificationCenterOpen && !root.overflowOpen
               Accessible.role: Accessible.PageTab
@@ -1270,6 +1290,18 @@ Item {
           opacity: panelScroll.pageOpacity
           width: parent.width
           onErrorChanged: if (error) panelScroll.contentY = 0
+        }
+
+        DisplayView {
+          id: displaysPanel
+          hub: root
+          visible: root.expandedAny && root.contentView === "displays"
+          opacity: panelScroll.pageOpacity
+          width: parent.width
+          status: displayClient.status
+          error: displayClient.error
+          busy: displayClient.busy
+          onRequest: (action, fields) => displayClient.send(action, fields)
         }
 
         SettingsView {

@@ -1,0 +1,322 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import qs.Commons
+import "DisplayArrangement.js" as Arrangement
+
+ColumnLayout {
+  id: view
+  required property var hub
+  required property var status
+  property string error: ""
+  property bool busy: false
+  property string selectedName: ""
+  property string generation: ""
+  property var edits: ({})
+  property var drag: null
+  readonly property var rows: (status.displays || []).map(row => Object.assign({}, row, edits[row.name]))
+  readonly property var selected: rows.find(row => row.name === selectedName)
+  readonly property var pending: status.pending || null
+  readonly property var conflict: Arrangement.conflict(rows)
+  readonly property bool canApply: !!generation && Object.keys(edits).length > 0 && Arrangement.tiles(rows).length > 0 && !conflict.length
+  readonly property bool locked: !!pending || busy
+  readonly property var viewport: drag ? drag.viewport : Arrangement.bounds(rows)
+  signal request(string action, var fields)
+  spacing: 8
+
+  function sync() {
+    if (status.generation !== generation || pending) {
+      generation = status.generation || ""
+      edits = {}
+      drag = null
+    }
+    if (rows.length && !selected) selectedName = rows[0].name
+  }
+
+  onStatusChanged: sync()
+  Component.onCompleted: sync()
+  onVisibleChanged: if (visible && pending) Qt.callLater(focusConfirmation)
+  onBusyChanged: if (!busy && pending && !pendingWasFocused) Qt.callLater(focusConfirmation)
+  onPendingChanged: if (pending && !pendingWasFocused) Qt.callLater(focusConfirmation)
+  property string focusedToken: ""
+  readonly property bool confirmationHasFocus: keep.activeFocus
+  readonly property bool pendingWasFocused: !!pending && pending.token === focusedToken
+
+  function focusConfirmation() {
+    if (pending && visible && !busy) {
+      focusedToken = pending.token
+      keep.forceActiveFocus()
+    }
+  }
+
+  function change(name, fields) {
+    const base = status.displays.find(row => row.name === name)
+    if (!base || locked) return
+    const updated = Object.assign({}, edits)
+    const changed = Object.assign({}, updated[name], fields)
+    for (const key of ["enabled", "transform"])
+      if (changed[key] === base[key]) delete changed[key]
+    // Positions travel as a pair, including when only one axis moved.
+    if (changed.x === base.x && changed.y === base.y) {
+      delete changed.x
+      delete changed.y
+    }
+    if (Object.keys(changed).length) updated[name] = changed
+    else delete updated[name]
+    edits = updated
+  }
+
+  function toggle() {
+    if (!selected) return
+    const fields = {enabled: !selected.enabled}
+    if (fields.enabled && !selected.mirror) {
+      const others = Arrangement.tiles(rows).filter(row => row.name !== selectedName)
+      // A disabled output can inherit an automatic or stale position. Give
+      // it a non-overlapping starting point when its old spot is occupied.
+      if (others.some(other => Arrangement.overlaps(selected, other))) {
+        const bounds = Arrangement.bounds(others)
+        fields.x = bounds.x + bounds.width
+        fields.y = bounds.y
+      }
+    }
+    change(selectedName, fields)
+  }
+
+  function nudge(name, dx, dy, modifiers) {
+    const row = rows.find(output => output.name === name)
+    if (!row || !row.enabled || row.mirror) return
+    selectedName = name
+    const step = modifiers & Qt.ShiftModifier ? 1 : 10
+    change(name, {x: row.x + dx * step, y: row.y + dy * step})
+  }
+
+  function startDrag(row, point) {
+    selectedName = row.name
+    // Freeze the map scale and origin while the pointer moves a tile.
+    drag = {viewport: viewport, scale: map.factor, start: point, x: row.x, y: row.y}
+  }
+
+  function moveDrag(row, point) {
+    if (!drag || drag.scale <= 0) return
+    const x = drag.x + (point.x - drag.start.x) / drag.scale
+    const y = drag.y + (point.y - drag.start.y) / drag.scale
+    change(row.name, Arrangement.snap(row, rows, x, y, Math.min(100, 6 / drag.scale)))
+  }
+
+  component Caption: Text {
+    Layout.fillWidth: true
+    color: view.hub.mutedInk
+    font.family: Style.font.family
+    font.pixelSize: 12
+    textFormat: Text.PlainText
+    wrapMode: Text.Wrap
+  }
+
+  Caption {
+    text: view.hub.tr("displayArrangement")
+    color: view.hub.ink
+    font.pixelSize: 16
+    font.bold: true
+  }
+
+  ColumnLayout {
+    Layout.fillWidth: true
+    spacing: 4
+    Repeater {
+      model: view.rows.length
+      delegate: IslandButton {
+        required property int index
+        readonly property var output: view.rows[index]
+        objectName: "displaySelect-" + output.name
+        hub: view.hub
+        Layout.fillWidth: true
+        enabled: !view.locked
+        selected: view.selectedName === output.name
+        checkable: true
+        text: view.hub.tr(output.enabled ? "displayRowOn" : "displayRowOff").arg(output.model).arg(output.name)
+        onClicked: view.selectedName = output.name
+      }
+    }
+  }
+
+  Rectangle {
+    id: map
+    objectName: "displayArrangementMap"
+    visible: Arrangement.tiles(view.rows).length > 0
+    Layout.fillWidth: true
+    Layout.preferredHeight: 146
+    clip: true
+    radius: 10
+    color: "#181818"
+    border.color: view.hub.hairline
+    readonly property real factor: Math.max(.00001, Math.min((width - 32) / view.viewport.width, (height - 28) / view.viewport.height))
+    readonly property real originX: (width - view.viewport.width * factor) / 2
+    readonly property real originY: (height - view.viewport.height * factor) / 2
+
+    Repeater {
+      model: view.rows.length
+      delegate: Rectangle {
+        id: tile
+        required property int index
+        readonly property var output: view.rows[index]
+        readonly property var extent: Arrangement.size(output)
+        objectName: "displayTile-" + output.name
+        visible: output.enabled && !output.mirror
+        enabled: !view.locked
+        activeFocusOnTab: visible
+        x: map.originX + (output.x - view.viewport.x) * map.factor
+        y: map.originY + (output.y - view.viewport.y) * map.factor
+        width: Math.max(1, extent.width * map.factor)
+        height: Math.max(1, extent.height * map.factor)
+        radius: 5
+        color: view.selectedName === output.name ? "#515151" : "#2d2d2d"
+        border.width: activeFocus || view.conflict.includes(output.name) ? 2 : 1
+        border.color: activeFocus ? view.hub.ink : view.conflict.includes(output.name) ? "#e2ac91" : "#777777"
+        z: view.selectedName === output.name ? 1 : 0
+        Accessible.role: Accessible.Button
+        Accessible.name: view.hub.tr("displayTile").arg(output.name).arg(String(output.x)).arg(String(output.y))
+        Accessible.onPressAction: forceActiveFocus()
+        onActiveFocusChanged: if (activeFocus) {
+          view.selectedName = output.name
+          view.hub.revealFocus(tile)
+        }
+        Keys.onLeftPressed: event => view.nudge(output.name, -1, 0, event.modifiers)
+        Keys.onRightPressed: event => view.nudge(output.name, 1, 0, event.modifiers)
+        Keys.onUpPressed: event => view.nudge(output.name, 0, -1, event.modifiers)
+        Keys.onDownPressed: event => view.nudge(output.name, 0, 1, event.modifiers)
+        Text {
+          anchors.centerIn: parent
+          width: Math.max(0, parent.width - 6)
+          horizontalAlignment: Text.AlignHCenter
+          elide: Text.ElideRight
+          text: tile.output.name
+          textFormat: Text.PlainText
+          color: view.hub.ink
+          font.family: Style.font.family
+          font.pixelSize: 11
+        }
+        MouseArea {
+          anchors.fill: parent
+          preventStealing: true
+          cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+          property bool moved: false
+          onPressed: mouse => {
+            tile.forceActiveFocus()
+            moved = false
+            view.startDrag(tile.output, mapToItem(map, mouse.x, mouse.y))
+          }
+          onPositionChanged: mouse => {
+            if (!pressed || !view.drag) return
+            const point = mapToItem(map, mouse.x, mouse.y)
+            if (!moved && Math.hypot(point.x - view.drag.start.x, point.y - view.drag.start.y) < 4) return
+            moved = true
+            view.moveDrag(tile.output, point)
+          }
+          onReleased: view.drag = null
+          onCanceled: view.drag = null
+        }
+      }
+    }
+  }
+
+  Caption {
+    visible: map.visible && !view.pending
+    text: view.hub.tr("displayMapHelp")
+  }
+
+  RowLayout {
+    Layout.fillWidth: true
+    visible: !!view.selected && !view.pending
+    IslandButton {
+      objectName: "displayToggle"
+      hub: view.hub
+      text: view.hub.tr(view.selected && view.selected.enabled ? "displayTurnOff" : "displayTurnOn")
+      enabled: !view.locked && !!view.selected
+      onClicked: view.toggle()
+    }
+    Caption {
+      visible: !!view.selected && !view.selected.mirror
+      text: view.selected ? view.hub.tr("displayPosition").arg(String(view.selected.x)).arg(String(view.selected.y)) : ""
+    }
+  }
+
+  RowLayout {
+    Layout.fillWidth: true
+    visible: !!view.selected && !view.selected.mirror && !view.pending
+    spacing: 4
+    Caption { text: view.hub.tr("displayOrientation") }
+    Repeater {
+      model: ["displayRotation0", "displayRotation90", "displayRotation180", "displayRotation270"]
+      delegate: IslandButton {
+        required property int index
+        required property string modelData
+        objectName: "displayRotation-" + index
+        hub: view.hub
+        Layout.minimumWidth: 48
+        enabled: !view.locked && !!view.selected && view.selected.enabled
+        selected: !!view.selected && view.selected.transform === index
+        checkable: true
+        text: view.hub.tr(modelData)
+        onClicked: view.change(view.selectedName, {transform: index})
+      }
+    }
+  }
+
+  Caption {
+    visible: !!view.selected && !view.pending && (!!view.selected.mirror || (view.selected.internal && !!view.status.lidClosed))
+    text: !view.selected ? "" : view.selected.mirror ? view.hub.tr("displayMirror").arg(view.selected.mirror)
+      : view.hub.tr("displayLidClosed")
+  }
+
+  Caption {
+    objectName: "displayStatus"
+    visible: text.length > 0
+    color: view.error || view.conflict.length ? "#e2ac91" : view.hub.mutedInk
+    text: view.error || (view.conflict.length ? view.hub.tr("displayOverlap").arg(view.conflict[0]).arg(view.conflict[1])
+      : !view.pending && view.rows.length && !Arrangement.tiles(view.rows).length ? view.hub.tr("displayLastOutput")
+      : view.pending ? view.hub.tr("displayConfirmCountdown").arg(view.pending.seconds)
+      : view.status.fallback ? view.hub.tr("displayRecovery").arg(view.status.fallback)
+      : !view.rows.length ? view.hub.tr(view.generation ? "displayInventoryEmpty" : "displayInventory")
+      : Object.keys(view.edits).length ? "" : view.status.message || "")
+  }
+
+  RowLayout {
+    visible: !view.pending
+    Item { Layout.fillWidth: true }
+    IslandButton {
+      hub: view.hub
+      text: view.hub.tr("displayResetDraft")
+      enabled: !view.locked && Object.keys(view.edits).length > 0
+      onClicked: view.edits = {}
+    }
+    IslandButton {
+      objectName: "displayApply"
+      hub: view.hub
+      primary: true
+      text: view.hub.tr(view.busy ? "displayApplying" : "displayApply")
+      enabled: view.canApply && !view.locked
+      onClicked: view.request("preview", {generation: view.generation, edits: view.edits})
+    }
+  }
+
+  RowLayout {
+    visible: !!view.pending
+    Item { Layout.fillWidth: true }
+    IslandButton {
+      objectName: "displayRevert"
+      hub: view.hub
+      text: view.hub.tr("displayRevert")
+      enabled: !view.busy
+      onClicked: view.request("revert", {token: view.pending.token})
+    }
+    IslandButton {
+      id: keep
+      objectName: "displayKeep"
+      hub: view.hub
+      primary: true
+      text: view.hub.tr("displayKeep")
+      enabled: !view.busy
+      onClicked: view.request("confirm", {token: view.pending.token})
+    }
+  }
+}

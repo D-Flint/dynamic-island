@@ -44,7 +44,7 @@ ShellRoot {
   property var selected: Displays.screenFor(Quickshell.screens, "island-recovery-test", "")
   DisplayWindow {
     id: main
-    screen: root.selected; requestedVisible: root.enabled
+    outputScreen: root.selected; requestedVisible: root.enabled
     implicitWidth: 8; implicitHeight: 8; color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "island-recovery-main"
@@ -52,7 +52,7 @@ ShellRoot {
   }
   DisplayWindow {
     id: pin
-    screen: root.selected; requestedVisible: root.enabled
+    outputScreen: root.selected; requestedVisible: root.enabled
     implicitWidth: 8; implicitHeight: 8; color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "island-recovery-pin"
@@ -118,7 +118,8 @@ ShellRoot {
             command("hyprctl", "output", "remove", OUTPUT)
         command("hyprctl", "dispatch", "hl.dsp.focus({monitor = " + json.dumps(original_focus) + "})")
         log.seek(0)
-        errors = [line for line in log.read().splitlines() if any(e in line for e in ("ERROR", "ReferenceError", "TypeError"))]
+        # A binding loop during output removal can hide the replacement surface.
+        errors = [line for line in log.read().splitlines() if any(e in line for e in ("ERROR", "ReferenceError", "TypeError", "Binding loop"))]
         assert not errors, errors
 
 (ROOT / "review-assets/display-recovery-verification.json").write_text(json.dumps({
