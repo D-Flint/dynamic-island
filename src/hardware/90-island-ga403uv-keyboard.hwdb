@@ -1,0 +1,5 @@
+# Route the built-in ASUS keyboard's brightness keys to Hyprland. hid-asus
+# handles KBDILLUMDOWN/UP itself, so assign two otherwise unused function keys.
+evdev:input:b0003v0B05p19B6*
+ KEYBOARD_KEY_ff3100c5=f23
+ KEYBOARD_KEY_ff3100c4=f24

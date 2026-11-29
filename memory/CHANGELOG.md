@@ -1,5 +1,24 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Use percentage brightness on the ASUS Fn keys
+
+The [GA403UV hwdb entry](../src/hardware/90-island-ga403uv-keyboard.hwdb) routes
+Fn+F2/F3 around the ASUS driver's native brightness handler. The
+[Hyprland bindings](../HARDWARE.md) call [Hardware.py](../src/hardware/Hardware.py)
+under the panel's write lock, preserve the selected Static color, and show
+the verified 10-point step in the OSD. Animated effects use native levels.
+
+Installed and restarted Omarchy Shell with backup
+`backups/20261130-064922/`. The original local bindings are backed up as
+`~/.config/hypr/bindings.lua.island-20261130-064928-372866`. Installed and
+applied the udev entry to the built-in keyboard, then confirmed both physical
+keys with the user. Hyprland config validation passed. Live binding commands
+verified 37% → 47% → 37%, Off → 10%, the native Breathe step, and OSD events.
+The live check restored lighting and verified the original Slash and fan state.
+Passed 26 targeted [Python checks](../tests/unit/python/test_hardware.py)
+and 15 [Hardware Qt checks](../tests/hardware/tst_keyboard_color.qml).
+The full Python run still had seven existing EasyEffects failures and errors.
+
 ## 2026-11-30 — Add percentage brightness for Static keyboard RGB
 
 [HardwareView.qml](../src/hardware/HardwareView.qml) adds live drag, 1% arrow

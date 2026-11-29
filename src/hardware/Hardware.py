@@ -3,6 +3,7 @@
 No polling daemon, root privileges, shell interpolation or direct EC writes.
 Writes affect only the selected lighting device or fan/profile, through asusd.
 """
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -116,6 +117,10 @@ def validate_request(request):
     action = request.get("action", "status")
     if action in ("status", "telemetry"):
         return action
+    if action == "keyboard-step":
+        if request.get("direction") not in ("up", "down"):
+            raise ValueError("Choose up or down for keyboard brightness.")
+        return action
     if action == "slash":
         key, value = request.get("setting"), request.get("value")
         if key == "enabled" and type(value) is bool:
@@ -186,11 +191,17 @@ def telemetry():
     return result
 
 
+def keyboard_state(path):
+    mode = get(path, AURA_INTERFACE, "LedModeData")
+    return {"keyboard": path, "effect": next((k for k, v in EFFECTS.items() if v == mode[0]), None),
+            "rgb": mode[2], "rgb2": mode[3], "speed": mode[4],
+            "brightness": get(path, AURA_INTERFACE, "Brightness")}
+
+
 def status():
     paths = device_paths()
     path = keyboard(paths)
-    interface = AURA_INTERFACE
-    mode = get(path, interface, "LedModeData")
+    lighting = keyboard_state(path)
     current = get(ROOT, "xyz.ljones.Platform", "PlatformProfile")
     profiles = {}
     for name, value in PROFILES.items():
@@ -198,16 +209,14 @@ def status():
         profiles[name] = {fan: {"enabled": enabled, "points": [
             {"temp": t, "pwm": p} for t, p in zip(temps, pwms)]}
             for fan, pwms, temps, enabled in curves}
-    supported = get(path, interface, "SupportedBasicModes")
+    supported = get(path, AURA_INTERFACE, "SupportedBasicModes")
     try:
         slash = slash_status(paths)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError):
         # A missing or older Slash interface must not disable keyboard or fan controls.
         slash = None
-    return {"keyboard": path, "effect": next((k for k, v in EFFECTS.items() if v == mode[0]), "Static"),
+    return {**lighting, "effect": lighting["effect"] or "Static",
             "effects": [k for k, v in EFFECTS.items() if v in supported],
-            "rgb": mode[2], "rgb2": mode[3], "speed": mode[4],
-            "brightness": get(path, interface, "Brightness"),
             "activeProfile": next((k for k, v in PROFILES.items() if v == current), "Unknown"),
             "profiles": profiles, "slash": slash, **telemetry()}
 
@@ -249,32 +258,66 @@ def keyboard_intent(state):
     return state
 
 
-def apply_keyboard(request):
+@contextmanager
+def keyboard_lock():
     directory = state_directory()
     directory.mkdir(parents=True, exist_ok=True)
-    intent_path = directory / "keyboard.json"
-    # Serialize the write, verification and saved intent across bridge processes.
+    # Read the current value under the same lock as panel edits and held Fn keys.
     with (directory / "keyboard.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        yield directory / "keyboard.json"
+
+
+def write_keyboard(request, before, read_state, intent_path):
+    saved = backup(before)
+    settings = keyboard_wire(request)
+    path = before["keyboard"]
+    set_property(path, AURA_INTERFACE, "LedModeData",
+                 "(uu(yyy)(yyy)ss)", EFFECTS[settings["effect"]], 0,
+                 *settings["rgb"], *settings["rgb2"], settings["speed"], "Right")
+    set_property(path, AURA_INTERFACE, "Brightness", "u", settings["brightness"])
+    after = read_state()
+    if any(after[key] != value for key, value in settings.items()):
+        raise RuntimeError(f"ASUS did not retain the requested settings. Reload and retry. Previous settings: {saved}")
+    if "brightnessPercent" in request:
+        intent = {key: request[key] for key in (*RGB_FIELDS, "brightnessPercent")}
+        atomic_write(intent_path, json.dumps(intent, indent=2) + "\n")
+    else:
+        intent_path.unlink(missing_ok=True)
+    return {"ok": True, "state": keyboard_intent(after), "backup": saved}
+
+
+def apply_keyboard(request):
+    with keyboard_lock() as intent_path:
         before = status()
         if request["effect"] not in before["effects"]:
             raise ValueError("This keyboard does not support that effect.")
-        saved = backup(before)
-        settings = keyboard_wire(request)
-        path = before["keyboard"]
-        set_property(path, AURA_INTERFACE, "LedModeData",
-                     "(uu(yyy)(yyy)ss)", EFFECTS[settings["effect"]], 0,
-                     *settings["rgb"], *settings["rgb2"], settings["speed"], "Right")
-        set_property(path, AURA_INTERFACE, "Brightness", "u", settings["brightness"])
-        after = status()
-        if any(after[key] != value for key, value in settings.items()):
-            raise RuntimeError(f"ASUS did not retain the requested settings. Reload and retry. Previous settings: {saved}")
-        if "brightnessPercent" in request:
-            intent = {key: request[key] for key in (*RGB_FIELDS, "brightnessPercent")}
-            atomic_write(intent_path, json.dumps(intent, indent=2) + "\n")
-        else:
-            intent_path.unlink(missing_ok=True)
-        return {"ok": True, "state": keyboard_intent(after), "backup": saved}
+        return write_keyboard(request, before, status, intent_path)
+
+
+def step_keyboard(direction):
+    step = 1 if direction == "up" else -1
+    with keyboard_lock() as intent_path:
+        path = keyboard()
+        before = keyboard_state(path)
+        level = before["brightness"]
+        if before["effect"] == "Static":
+            lighting = keyboard_intent(before)
+            current = lighting.get("brightnessPercent", round(level * 100 / 3))
+            percent = max(0, min(100, current + step * 10))
+            if percent != current:
+                request = dict(lighting, brightnessPercent=percent)
+                write_keyboard(request, before, lambda: keyboard_state(path), intent_path)
+            return {"ok": True, "brightnessPercent": percent}
+
+        # Animated effects use the hardware steps. Leave their mode and colors intact.
+        new_level = max(0, min(3, level + step))
+        if new_level != level:
+            saved = backup(before)
+            set_property(path, AURA_INTERFACE, "Brightness", "u", new_level)
+            if get(path, AURA_INTERFACE, "Brightness") != new_level:
+                raise RuntimeError(f"ASUS did not retain keyboard brightness. Previous settings: {saved}")
+        return {"ok": True, "brightnessPercent": round(new_level * 100 / 3)}
 
 
 def curve_document(request):
@@ -342,6 +385,8 @@ def execute(request):
         return apply_slash(request)
     if action == "rgb":
         return apply_keyboard(request)
+    if action == "keyboard-step":
+        return step_keyboard(request["direction"])
     before = status()
     saved = ""
     if action != "status":
@@ -371,13 +416,19 @@ def execute(request):
 
 def main():
     try:
-        request = json.loads(sys.argv[1]) if len(sys.argv) == 2 else {"action": "status"}
+        shortcut = len(sys.argv) == 3 and sys.argv[1] == "keyboard-brightness"
+        request = {"action": "keyboard-step", "direction": sys.argv[2]} if shortcut else (
+            json.loads(sys.argv[1]) if len(sys.argv) == 2 else {"action": "status"})
         if not isinstance(request, dict):
             raise ValueError("Hardware request must be an object.")
         result = execute(request)
     except Exception as error:
         result = {"ok": False, "error": str(error)[:400]}
     print(json.dumps(result), flush=True)
+    if result["ok"] and shortcut:
+        # Report the verified percentage through the same OSD as the stock bindings.
+        subprocess.run(["omarchy", "osd", "-i", "keyboard", "-p",
+                        str(result["brightnessPercent"])], check=False)
     return 0 if result["ok"] else 1
 
 

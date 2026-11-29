@@ -6,7 +6,7 @@ curves have separate controls.
 **Keyboard RGB:** select the current **Lighting effect** to see the available
 effects. In **Static**, drag **Brightness**, focus it and use an arrow key to
 adjust by 1%, or enter a whole number from 0 to 100 and press Enter or Tab.
-The shortcuts set 20%, 40%, 60%, 80%, and 100%. At 0% the keyboard turns off
+The preset buttons set 20%, 40%, 60%, 80%, and 100%. At 0% the keyboard turns off
 and keeps its selected color. Animated effects offer **Off**, **Low**,
 **Medium**, and **High**. Switching from Static to an animation uses the
 nearest level and restores the full selected color. Choose a color swatch or select
@@ -31,6 +31,26 @@ the full color. The bridge saves the original color and percentage in
 write. Reopening the panel or restarting the shell recovers the saved values
 while the readback matches. If another control changes the keyboard, the panel
 uses the current ASUS color and shows the native level as 0%, 33%, 67%, or 100%.
+
+On the GA403UV, **Fn+F2** and **Fn+F3** step Static brightness by 10 percentage
+points from the current level. For animated effects, they step through the
+native levels. The on-screen display shows the resulting percentage. Reopen
+Hardware or select **Reload** to see a change made while the panel was open.
+
+The ASUS HID driver handles the original brightness keycodes before Hyprland
+receives them. Install the [keyboard hardware database entry](src/hardware/90-island-ga403uv-keyboard.hwdb)
+under `/etc/udev/hwdb.d/`, rebuild it with `systemd-hwdb update`, and
+retrigger the built-in keyboard or reboot. With the plugin installed, add
+these two local bindings to `~/.config/hypr/bindings.lua` and reload Hyprland:
+
+```lua
+-- The ASUS keyboard hwdb sends F23/F24 for the two brightness keys.
+o.bind("F23", "Keyboard brightness down", 'python3 "$HOME/.config/omarchy/plugins/d-flint.osd/Hardware.py" keyboard-brightness down', { locked = true, repeating = true })
+o.bind("F24", "Keyboard brightness up", 'python3 "$HOME/.config/omarchy/plugins/d-flint.osd/Hardware.py" keyboard-brightness up', { locked = true, repeating = true })
+```
+
+To return to native shortcuts, remove these two bindings and the installed
+hwdb entry, rebuild the database, and reboot to restore the original keycodes.
 
 **Slash light:** open the **Slash light** section to control the LED bar on
 the back of the laptop lid. Turn it on to adjust brightness (0–255) or choose

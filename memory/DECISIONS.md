@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-30 — Remap the built-in ASUS brightness keys before Hyprland
+
+The ASUS HID driver consumes the original brightness keys while applying
+native levels. The [device-specific hwdb entry](../src/hardware/90-island-ga403uv-keyboard.hwdb)
+maps the two vendor scancodes to F23 and F24 so the existing Static RGB path
+can handle them. This keeps the kernel driver loaded for other hardware
+features and preserves native brightness steps for animations.
+
 ## 2026-11-30 — Scale the Static color while keeping native levels for animations
 
 The ASUS keyboard exposes three lit levels. The

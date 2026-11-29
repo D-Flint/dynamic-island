@@ -92,6 +92,42 @@ class HardwareTests(unittest.TestCase):
             self.assertEqual(write.call_args_list[2].args[6:9], tuple(before["rgb"]))
             self.assertFalse((Hardware.state_directory() / "keyboard.json").exists())
 
+    def test_static_shortcuts_step_from_native_and_saved_levels_without_rescaling_color(self):
+        current = snapshot()
+
+        def write(path, interface, prop, signature, *values):
+            if prop == "LedModeData":
+                current["rgb"] = list(values[2:5])
+            else:
+                current["brightness"] = values[0]
+
+        # Starting from native Medium, step through Off and back to the full color.
+        with patch.object(Hardware, "keyboard", return_value=current["keyboard"]), \
+                patch.object(Hardware, "keyboard_state", side_effect=lambda _: deepcopy(current)), \
+                patch.object(Hardware, "set_property", side_effect=write) as setter, \
+                patch.object(Hardware, "status") as full_status:
+            for direction, expected in [("up", 77), *[("down", n) for n in range(67, 0, -10)],
+                                        ("down", 0), ("down", 0), ("up", 10),
+                                        *[("up", n) for n in range(20, 101, 10)], ("up", 100)]:
+                with self.subTest(direction=direction, percent=expected):
+                    result = Hardware.execute({"action": "keyboard-step", "direction": direction})
+                    self.assertEqual(result["brightnessPercent"], expected)
+                    self.assertEqual(Hardware.keyboard_intent(current)["rgb"], [255, 0, 128])
+                    self.assertEqual(current["brightness"], 3 if expected else 0)
+                    self.assertEqual(current["rgb"][0], (255 * expected + 50) // 100 if expected else 255)
+            self.assertEqual(setter.call_count, 38)
+            full_status.assert_not_called()
+
+    def test_animated_shortcut_updates_only_native_brightness(self):
+        before = dict(snapshot(), effect="Breathe")
+        with patch.object(Hardware, "keyboard", return_value=before["keyboard"]), \
+                patch.object(Hardware, "keyboard_state", return_value=before), \
+                patch.object(Hardware, "get", return_value=1), \
+                patch.object(Hardware, "set_property") as write:
+            result = Hardware.execute({"action": "keyboard-step", "direction": "down"})
+            self.assertEqual(result["brightnessPercent"], 33)
+            write.assert_called_once_with(before["keyboard"], Hardware.AURA_INTERFACE, "Brightness", "u", 1)
+
     def test_failed_readback_or_save_preserves_last_verified_intent_for_retry(self):
         before = snapshot()
         first = dict(self.rgb(), brightnessPercent=37)
