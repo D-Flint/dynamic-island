@@ -316,6 +316,8 @@
   "hardwareGreen": "Green",
   "hardwareBlue": "Blue",
   "hardwareBrightness": "Brightness",
+  "hardwareKeyboardBrightnessPercent": "Keyboard brightness in percent",
+  "hardwarePercent": "%1%",
   "hardwareOff": "Off",
   "hardwareLow": "Low",
   "hardwareMedium": "Medium",

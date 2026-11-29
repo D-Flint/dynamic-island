@@ -3,6 +3,7 @@
 RGB changes one channel briefly. Fan testing edits an inactive, disabled curve,
 verifies exact D-Bus persistence, and restores it. Never stress heats the laptop.
 Pass --keyboard-color to check the graphical picker and reset with no fan writes.
+Pass --keyboard-brightness to check Static dimming and isolate it from fan and Slash edits.
 Pass --slash to verify the lid light's controls and restore its original settings.
 """
 import argparse
@@ -20,9 +21,15 @@ sys.path.insert(0, str(ROOT / "src/hardware"))
 import Hardware
 
 
-def main(color_only=False, slash_only=False):
+def current_settings():
+    return Hardware.keyboard_intent(Hardware.status())
+
+
+def main(color_only=False, slash_only=False, brightness_only=False):
     original = state()
-    before = Hardware.status()
+    before = current_settings()
+    keyboard_keys = (*Hardware.RGB_FIELDS, 'brightnessPercent')
+    restore_keyboard = {key: before[key] for key in keyboard_keys if key in before}
     monitors = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j']))
     monitor = next(m for m in monitors if m['name'] == original['screenName'])
     cursor = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j']))
@@ -33,10 +40,11 @@ def main(color_only=False, slash_only=False):
     min_y = min(m['y'] for m in monitors)
     width -= min_x
     height -= min_y
-    # Use an inactive profile and preserve the selected fan's enabled state.
-    profile = None if color_only or slash_only else next(
-        p for p in before['profiles'] if p != before['activeProfile'] and not before['profiles'][p]['CPU']['enabled']
-    )
+    # The brightness check only drafts a curve. The broader check applies one.
+    profile = before['activeProfile'] if brightness_only else None
+    if not (color_only or slash_only or brightness_only):
+        profile = next(p for p in before['profiles']
+                       if p != before['activeProfile'] and not before['profiles'][p]['CPU']['enabled'])
     previous = before['profiles'][profile]['CPU'] if profile else None
     pointer = None
     results = {}
@@ -92,9 +100,9 @@ def main(color_only=False, slash_only=False):
                 send(f'm {monitor["x"] + round(x)} {monitor["y"] + round(y)}')
                 send('b 1'); time.sleep(.05); send('b 0'); time.sleep(.15)
 
-            def field(name, value):
+            def field(name, value, finish='Tab'):
                 click(name + '.input')
-                subprocess.run(['wtype', '-M', 'ctrl', '-k', 'a', '-m', 'ctrl', str(value), '-k', 'Tab'], check=True)
+                subprocess.run(['wtype', '-M', 'ctrl', '-k', 'a', '-m', 'ctrl', str(value), '-k', finish], check=True)
                 time.sleep(.15)
 
             def capture(name):
@@ -170,6 +178,79 @@ def main(color_only=False, slash_only=False):
             if hw()['section'] != 'keyboard':
                 click('hardware.keyboard')
             assert before['effect'] in ('Static', 'Pulse', 'Breathe'), 'Choose a color effect before this test'
+            if brightness_only:
+                click('hardware.fans')
+                click('hardware.profile.' + profile)
+                # Endpoints let the draft change without crossing a neighbor.
+                last = previous['points'][-1]['temp']
+                index = 7 if last < 100 else 0
+                temperature = last + 1 if index == 7 else previous['points'][0]['temp'] - 1
+                if temperature < 20:
+                    assert previous['points'][1]['temp'] > 20, 'No room for a fan draft'
+                    temperature = 21
+                click('hardware.point.' + str(index))
+                field('hardware.temp.' + str(index), temperature)
+                draft = hw()['points']
+                assert hw()['curveDirty'], 'Fan draft did not load'
+                click('hardware.keyboard')
+                if hw()['effect'] != 'Static':
+                    click('hardware.effect')
+                    click('hardware.effect.Static')
+                click('hardware.brightness.preset.40')
+                wait_for(lambda: ready() and hw()['snapshot'].get('brightnessPercent') == 40,
+                         '40% preset did not reach ASUS')
+                color = hw()['rgb']
+                assert any(color), 'Select a lit color before checking brightness'
+
+                def readback(percent):
+                    raw = Hardware.status()
+                    expected = [(byte * percent + 50) // 100 for byte in color] if percent else color
+                    return raw if raw['rgb'] == expected and raw['brightness'] == (3 if percent else 0) else None
+
+                slider_name = 'hardware.brightness.slider'
+                slider = hw()['targets'][slider_name]
+                left = slider['x'] - slider['width'] / 2 + 13
+                travel = slider['width'] - 26
+                y = monitor['y'] + round(slider['y'])
+                send(f'm {monitor["x"] + round(left + .40 * travel)} {y}')
+                send('b 1')
+                try:
+                    send(f'm {monitor["x"] + round(left + .72 * travel)} {y}')
+                    wait_for(lambda: hw()['brightnessPercent'] > 60, 'Pointer drag did not move the slider')
+                    dragged = hw()['brightnessPercent']
+                    wait_for(lambda: readback(dragged), 'ASUS brightness did not update during the drag')
+                    assert hw()['targets'][slider_name]['pressed']
+                finally:
+                    send('b 0')
+                results['readbackWhilePointerHeld'] = dragged
+                field('hardware.brightness.percent', 37, 'Return')
+                verified = wait_for(lambda: ready() and readback(37), 'Exact 37% did not reach ASUS')
+                assert hw()['snapshot']['brightnessPercent'] == 37 and hw()['rgb'] == color
+                assert hw()['curveDirty'] and hw()['points'] == draft, 'Brightness write discarded the fan draft'
+                assert all(verified[key] == before[key] for key in ('profiles', 'activeProfile', 'slash'))
+                results.update(screen=state()['screenName'], percent=37, originalRgb=color,
+                               asusReadbackRgb=verified['rgb'], nativeBrightness=verified['brightness'],
+                               fanDraftAndSlashPreserved=True)
+                capture('hardware-keyboard-brightness-live.png')
+
+                # A new shell can recover the saved percentage from the same ASUS readback.
+                subprocess.run(['omarchy', 'restart', 'shell'], check=True)
+                # The shell may answer its own IPC before the island plugin registers.
+                wait_for(lambda: subprocess.run(['omarchy-shell', 'island', 'state'],
+                                                capture_output=True).returncode == 0,
+                         'Shell did not reload the island')
+                ipc('island', 'openCategory', 'hardware')
+                wait_for(lambda: ready() and hw()['snapshot'].get('brightnessPercent') == 37,
+                         'Saved percentage did not return after restarting the shell')
+                results['shellRestartRestoresPercent'] = True
+                ipc('island', 'collapse')
+                # Change the native brightness outside the bridge, leaving its saved intent in place.
+                Hardware.set_property(verified['keyboard'], Hardware.AURA_INTERFACE, 'Brightness', 'u', 1)
+                ipc('island', 'openCategory', 'hardware')
+                wait_for(lambda: ready() and hw()['brightnessPercent'] == 33 and hw()['rgb'] == verified['rgb'],
+                         'Reopening did not reveal the external change')
+                results['reopeningShowsExternalChange'] = True
+                return
             if color_only:
                 def capture_color(name):
                     # Move off the picker so the selection state is visible.
@@ -189,7 +270,7 @@ def main(color_only=False, slash_only=False):
                 set_picker_open(False)
                 click('hardware.picker.0.preset.purple')
                 preset = [128, 0, 255]
-                wait_for(lambda: ready() and Hardware.status()['rgb'] == preset, 'Preset color did not reach ASUS')
+                wait_for(lambda: ready() and current_settings()['rgb'] == preset, 'Preset color did not reach ASUS')
                 assert hw()['rgb'] == preset
                 results['presetRgb'] = preset
                 capture_color('hardware-keyboard-overview-live.png')
@@ -197,22 +278,22 @@ def main(color_only=False, slash_only=False):
                 set_picker_open(True)
                 field('hardware.picker.0.hex', '#bb00ff')
                 entered_rgb = [187, 0, 255]
-                wait_for(lambda: ready() and Hardware.status()['rgb'] == entered_rgb, 'HEX color did not reach ASUS')
+                wait_for(lambda: ready() and current_settings()['rgb'] == entered_rgb, 'HEX color did not reach ASUS')
                 assert hw()['rgb'] == entered_rgb
                 results['enteredHexRgb'] = entered_rgb
                 click('hardware.picker.0.hue')
                 click('hardware.picker.0.plane', .75, .25)
                 chosen = hw()['rgb']
                 assert 0 < chosen[0] < 90 and chosen[1] > 140 and chosen[2] > 140, chosen
-                wait_for(lambda: ready() and Hardware.status()['rgb'] == chosen, 'Picker color did not reach ASUS')
+                wait_for(lambda: ready() and current_settings()['rgb'] == chosen, 'Picker color did not reach ASUS')
                 results['pickerApplied'] = True
                 results['screen'] = state()['screenName']
                 results['pickedRgb'] = chosen
                 capture_color('hardware-keyboard-editor-live.png')
                 click('hardware.resetColor.0')
-                wait_for(lambda: ready() and Hardware.status()['rgb'] == [255, 0, 0], 'Reset color did not reach ASUS')
+                wait_for(lambda: ready() and current_settings()['rgb'] == [255, 0, 0], 'Reset color did not reach ASUS')
                 assert hw()['rgb'] == [255, 0, 0]
-                applied = Hardware.status()
+                applied = current_settings()
                 assert all(applied[key] == before[key] for key in ('rgb2', 'effect', 'brightness', 'speed', 'profiles', 'activeProfile'))
                 results['resetAppliedAndPreservedOtherSettings'] = True
                 results['resetRgb'] = applied['rgb']
@@ -248,10 +329,10 @@ def main(color_only=False, slash_only=False):
                     assert hw()['targets'][slider_name]['pressed'], 'RGB write interrupted drag'
                     assert hw()['targets'][slider_name]['enabled'], 'RGB write disabled slider'
                     if value in (80, 120, 160):
-                        observed.add(Hardware.status()['rgb'][1])
+                        observed.add(current_settings()['rgb'][1])
                 assert len(observed) > 1, 'RGB did not keep updating during continuous movement'
                 held_value = hw()['rgb'][1]
-                wait_for(lambda: Hardware.status()['rgb'][1] == held_value, 'No RGB update before pointer release')
+                wait_for(lambda: current_settings()['rgb'][1] == held_value, 'No RGB update before pointer release')
                 assert hw()['targets'][slider_name]['pressed'], 'Slider released before hardware update'
                 results['rgbUpdatesWhileDragging'] = True
                 for value in range(180, 81, -3):
@@ -260,7 +341,7 @@ def main(color_only=False, slash_only=False):
                 final_value = hw()['rgb'][1]
             finally:
                 send('b 0')
-            wait_for(lambda: ready() and Hardware.status()['rgb'][1] == final_value, 'Final drag value was lost')
+            wait_for(lambda: ready() and current_settings()['rgb'][1] == final_value, 'Final drag value was lost')
             assert hw()['rgb'][1] == final_value, 'Old acknowledgement overwrote latest RGB value'
             results['rapidDragKeepsLatestValue'] = True
             green = (before['rgb'][1] + 1) % 256
@@ -269,35 +350,40 @@ def main(color_only=False, slash_only=False):
                 capture('hardware-input-failure.png')
                 print(json.dumps({'hardware': hw(), 'state': {k: state()[k] for k in ('focusGrab', 'keyboardMode', 'panelOpen')}}, indent=2), flush=True)
             assert hw()['rgb'][1] == green, 'RGB input did not edit draft'
-            wait_for(lambda: ready() and Hardware.status()['rgb'][1] == green, 'Automatic RGB update failed: ' + hw()['error'])
-            applied = Hardware.status()
+            wait_for(lambda: ready() and current_settings()['rgb'][1] == green, 'Automatic RGB update failed: ' + hw()['error'])
+            applied = current_settings()
             assert applied['rgb'][1] == green
             assert applied['profiles'] == before['profiles'], 'RGB modified fans'
             assert hw()['curveDirty'] and hw()['points'] == fan_draft, 'RGB apply discarded fan draft'
             results['rgbApplyPreservesFanDraft'] = True
             field('hardware.color.0.1', before['rgb'][1])
-            wait_for(lambda: ready() and Hardware.status()['rgb'] == before['rgb'], 'RGB restore failed')
+            wait_for(lambda: ready() and current_settings()['rgb'] == before['rgb'], 'RGB restore failed')
             results['rgbFieldsApplyAutomatically'] = True
             results['rgbDoesNotChangeFans'] = True
-            changed_brightness = (before['brightness'] + 1) % 4
-            click('hardware.brightness.' + str(changed_brightness))
-            wait_for(lambda: ready() and Hardware.status()['brightness'] == changed_brightness, 'Brightness did not apply automatically')
-            click('hardware.brightness.' + str(before['brightness']))
-            wait_for(lambda: ready() and Hardware.status()['brightness'] == before['brightness'], 'Brightness restore failed')
+            if before['effect'] == 'Static':
+                percent = 40 if before.get('brightnessPercent') != 40 else 60
+                field('hardware.brightness.percent', percent)
+                wait_for(lambda: ready() and current_settings().get('brightnessPercent') == percent,
+                         'Brightness did not apply automatically')
+            else:
+                changed_brightness = (before['brightness'] + 1) % 4
+                click('hardware.brightness.' + str(changed_brightness))
+                wait_for(lambda: ready() and Hardware.status()['brightness'] == changed_brightness,
+                         'Brightness did not apply automatically')
             results['brightnessAppliesAutomatically'] = True
             capture('hardware-keyboard-live.png')
 
             # Applying the fan draft must preserve the automatically applied RGB.
             keyboard_draft_green = (before['rgb'][1] + 2) % 256
             field('hardware.color.0.1', keyboard_draft_green)
-            wait_for(lambda: ready() and Hardware.status()['rgb'][1] == keyboard_draft_green, 'Keyboard update failed')
+            wait_for(lambda: ready() and current_settings()['rgb'][1] == keyboard_draft_green, 'Keyboard update failed')
             click('hardware.fans')
             assert hw()['fan'] == 'CPU'
             assert hw()['curveDirty'] and hw()['points'][0]['temp'] == temperature
             assert Hardware.status()['profiles'] == before['profiles'], 'Fan draft applied early'
             click('hardware.applyCurve')
             wait_for(lambda: ready() and not hw()['curveDirty'] and hw()['receipt'], 'Fan apply failed: ' + hw()['error'])
-            after = Hardware.status()
+            after = current_settings()
             assert after['profiles'][profile]['CPU']['points'][0]['temp'] == temperature
             assert not after['profiles'][profile]['CPU']['enabled'], 'Disabled curve unexpectedly enabled'
             assert after['activeProfile'] == before['activeProfile'], 'Editing changed active profile'
@@ -330,7 +416,7 @@ def main(color_only=False, slash_only=False):
             click('hardware.keyboard')
             click('hardware.pickColor.0')
             field('hardware.color.0.1', before['rgb'][1])
-            wait_for(lambda: ready() and Hardware.status()['rgb'] == before['rgb'], 'Keyboard restore failed')
+            wait_for(lambda: ready() and current_settings()['rgb'] == before['rgb'], 'Keyboard restore failed')
             # Reveal the top of the fan page for the review capture.
             click('hardware.fans')
             for _ in range(10): send('s -100')
@@ -344,7 +430,7 @@ def main(color_only=False, slash_only=False):
             results['bothAppearances'] = True
     finally:
         # Restore through ASUS's public bridge even if a UI assertion failed.
-        current = Hardware.status()
+        current = current_settings()
         if slash_only and current['slash'] != before['slash']:
             # Restore the adjustable properties with power on, then match the saved power state.
             if any(current['slash'][key] != before['slash'][key] for key in ('mode', 'brightness')):
@@ -352,12 +438,13 @@ def main(color_only=False, slash_only=False):
                 for setting in ('mode', 'brightness'):
                     Hardware.execute(dict(action='slash', setting=setting, value=before['slash'][setting]))
             Hardware.execute(dict(action='slash', setting='enabled', value=before['slash']['enabled']))
-        if any(current[k] != before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')):
-            Hardware.execute(dict(action='rgb', **{k: before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness')}))
-        if profile and current['profiles'][profile]['CPU'] != previous:
+        if brightness_only or any(current.get(key) != before.get(key) for key in keyboard_keys):
+            Hardware.execute(dict(action='rgb', **restore_keyboard))
+        if profile and not brightness_only and current['profiles'][profile]['CPU'] != previous:
             Hardware.execute(dict(action='curve', profile=profile, fan='CPU', **previous))
-        final = Hardware.status()
-        results['originalHardwareRestored'] = all(final[k] == before[k] for k in ('effect', 'rgb', 'rgb2', 'speed', 'brightness', 'profiles', 'activeProfile', 'slash'))
+        final = current_settings()
+        results['originalHardwareRestored'] = all(final.get(key) == before.get(key)
+                                                 for key in (*keyboard_keys, 'profiles', 'activeProfile', 'slash'))
         ipc('island', 'setStyle', original['style'])
         ipc('island', 'collapse')
         if pointer:
@@ -365,6 +452,7 @@ def main(color_only=False, slash_only=False):
             pointer.stdin.close(); pointer.wait(timeout=3)
         focus(focused)
         evidence = ('hardware-slash-verification.json' if slash_only else
+                    'hardware-keyboard-brightness-verification.json' if brightness_only else
                     'hardware-keyboard-layout-verification.json' if color_only else 'hardware-verification.json')
         (ROOT / 'review-assets' / evidence).write_text(json.dumps(results, indent=2) + '\n')
         assert results['originalHardwareRestored']
@@ -375,6 +463,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--keyboard-color', action='store_true')
+    mode.add_argument('--keyboard-brightness', action='store_true')
     mode.add_argument('--slash', action='store_true')
     args = parser.parse_args()
-    main(color_only=args.keyboard_color, slash_only=args.slash)
+    main(color_only=args.keyboard_color, slash_only=args.slash, brightness_only=args.keyboard_brightness)

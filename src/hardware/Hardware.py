@@ -3,6 +3,7 @@
 No polling daemon, root privileges, shell interpolation or direct EC writes.
 Writes affect only the selected lighting device or fan/profile, through asusd.
 """
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ PROFILES = {"Balanced": 0, "Performance": 1, "Quiet": 2}
 FANS = {"CPU", "GPU", "MID"}
 EFFECTS = {"Static": 0, "Breathe": 1, "Rainbow cycle": 2,
            "Rainbow wave": 3, "Pulse": 10}
+AURA_INTERFACE = "xyz.ljones.Aura"
+RGB_FIELDS = ("effect", "rgb", "rgb2", "speed", "brightness")
 SLASH_INTERFACE = "xyz.ljones.Slash"
 # ASUS SlashMode values are firmware IDs, not positions in the effect list.
 SLASH_MODES = {"Static": 0x06, "Bounce": 0x10, "Slash": 0x12, "Loading": 0x13,
@@ -139,6 +142,10 @@ def validate_request(request):
             for channel in value:
                 integer(channel, 0, 255, "RGB channel")
         integer(request.get("brightness"), 0, 3, "Brightness")
+        if "brightnessPercent" in request:
+            if request["effect"] != "Static":
+                raise ValueError("Percentage brightness requires the Static effect.")
+            integer(request["brightnessPercent"], 0, 100, "Brightness percentage")
         if request.get("speed") not in ("Low", "Med", "High"):
             raise ValueError("Choose a supported effect speed.")
     elif action in ("curve", "firmware"):
@@ -182,7 +189,7 @@ def telemetry():
 def status():
     paths = device_paths()
     path = keyboard(paths)
-    interface = "xyz.ljones.Aura"
+    interface = AURA_INTERFACE
     mode = get(path, interface, "LedModeData")
     current = get(ROOT, "xyz.ljones.Platform", "PlatformProfile")
     profiles = {}
@@ -205,12 +212,69 @@ def status():
             "profiles": profiles, "slash": slash, **telemetry()}
 
 
+def state_directory():
+    return Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "omarchy/island-hardware"
+
+
 def backup(snapshot):
-    directory = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "omarchy/island-hardware"
+    directory = state_directory()
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"before-{time.time_ns()}.json"
     path.write_text(json.dumps(snapshot, indent=2) + "\n")
     return str(path)
+
+
+def keyboard_wire(request):
+    settings = {key: request[key] for key in RGB_FIELDS}
+    percent = request.get("brightnessPercent")
+    if percent is not None:
+        settings["brightness"] = 3 if percent else 0
+        if percent:
+            # Static uses the primary RGB color. Round exact halves up in byte space.
+            settings["rgb"] = [(channel * percent + 50) // 100 for channel in request["rgb"]]
+    return settings
+
+
+def keyboard_intent(state):
+    # Keep original color and percent only while the complete ASUS readback agrees.
+    try:
+        intent = json.loads((state_directory() / "keyboard.json").read_text())
+        if not isinstance(intent, dict) or "brightnessPercent" not in intent:
+            return state
+        validate_request(dict(intent, action="rgb"))
+    except (OSError, ValueError, TypeError):
+        return state
+    if all(state[key] == value for key, value in keyboard_wire(intent).items()):
+        return dict(state, rgb=intent["rgb"], brightnessPercent=intent["brightnessPercent"])
+    return state
+
+
+def apply_keyboard(request):
+    directory = state_directory()
+    directory.mkdir(parents=True, exist_ok=True)
+    intent_path = directory / "keyboard.json"
+    # Serialize the write, verification and saved intent across bridge processes.
+    with (directory / "keyboard.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        before = status()
+        if request["effect"] not in before["effects"]:
+            raise ValueError("This keyboard does not support that effect.")
+        saved = backup(before)
+        settings = keyboard_wire(request)
+        path = before["keyboard"]
+        set_property(path, AURA_INTERFACE, "LedModeData",
+                     "(uu(yyy)(yyy)ss)", EFFECTS[settings["effect"]], 0,
+                     *settings["rgb"], *settings["rgb2"], settings["speed"], "Right")
+        set_property(path, AURA_INTERFACE, "Brightness", "u", settings["brightness"])
+        after = status()
+        if any(after[key] != value for key, value in settings.items()):
+            raise RuntimeError(f"ASUS did not retain the requested settings. Reload and retry. Previous settings: {saved}")
+        if "brightnessPercent" in request:
+            intent = {key: request[key] for key in (*RGB_FIELDS, "brightnessPercent")}
+            atomic_write(intent_path, json.dumps(intent, indent=2) + "\n")
+        else:
+            intent_path.unlink(missing_ok=True)
+        return {"ok": True, "state": keyboard_intent(after), "backup": saved}
 
 
 def curve_document(request):
@@ -234,8 +298,7 @@ def read_curve(text, request):
 
 
 def transfer_curve(request, action):
-    directory = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "omarchy/island-hardware/curves"
-    path = directory / f'{request["profile"]}-{request["fan"]}.json'
+    path = state_directory() / "curves" / f'{request["profile"]}-{request["fan"]}.json'
     if action == "paste":
         return {"ok": True, "curve": read_curve(run("wl-paste", "--no-newline"), request)}
     if action == "load":
@@ -250,18 +313,22 @@ def transfer_curve(request, action):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=8, check=True)
         return {"ok": True}
-    directory.mkdir(parents=True, exist_ok=True)
-    # Replace atomically so interrupted saves leave the previous preset intact.
+    atomic_write(path, text)
+    return {"ok": True, "savedPath": str(path)}
+
+
+def atomic_write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Interrupted saves must leave the previous verified settings intact.
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as stream:
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
             stream.write(text)
         temporary.replace(path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    return {"ok": True, "savedPath": str(path)}
 
 
 def execute(request):
@@ -273,20 +340,15 @@ def execute(request):
         return {"ok": True, "telemetry": telemetry()}
     if action == "slash":
         return apply_slash(request)
+    if action == "rgb":
+        return apply_keyboard(request)
     before = status()
     saved = ""
     if action != "status":
-        if action == "rgb" and request["effect"] not in before["effects"]:
-            raise ValueError("This keyboard does not support that effect.")
-        if action in ("curve", "firmware") and request["fan"] not in before["profiles"][request["profile"]]:
+        if request["fan"] not in before["profiles"][request["profile"]]:
             raise ValueError("This fan is unavailable in the selected profile.")
         saved = backup(before)
-        if action == "rgb":
-            set_property(before["keyboard"], "xyz.ljones.Aura", "LedModeData",
-                         "(uu(yyy)(yyy)ss)", EFFECTS[request["effect"]], 0,
-                         *request["rgb"], *request["rgb2"], request["speed"], "Right")
-            set_property(before["keyboard"], "xyz.ljones.Aura", "Brightness", "u", request["brightness"])
-        elif action == "firmware":
+        if action == "firmware":
             call("SetProfileFanCurveEnabled", "usb", PROFILES[request["profile"]], request["fan"], "false")
         else:
             points = request["points"]
@@ -295,9 +357,7 @@ def execute(request):
                  *(p["pwm"] for p in points), *(p["temp"] for p in points),
                  str(request["enabled"]).lower())
     after = status() if saved else before
-    if action == "rgb":
-        matched = all(after[key] == request[key] for key in ("effect", "rgb", "rgb2", "speed", "brightness"))
-    elif action == "curve":
+    if action == "curve":
         matched = after["profiles"][request["profile"]][request["fan"]] == {
             "points": request["points"], "enabled": request["enabled"]}
     elif action == "firmware":
@@ -306,7 +366,7 @@ def execute(request):
         matched = True
     if not matched:
         raise RuntimeError(f"ASUS did not retain the requested settings. Reload and retry. Previous settings: {saved}")
-    return {"ok": True, "state": after, "backup": saved}
+    return {"ok": True, "state": keyboard_intent(after), "backup": saved}
 
 
 def main():

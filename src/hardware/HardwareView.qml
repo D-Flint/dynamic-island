@@ -30,6 +30,10 @@ Column {
   property bool effectChoicesOpen: false
   property int openColorPicker: -1
   property int brightness: 2
+  // A native readback has only four levels until the user chooses a percentage.
+  property int selectedBrightnessPercent: -1
+  readonly property int staticBrightness: selectedBrightnessPercent >= 0
+    ? selectedBrightnessPercent : Math.round(brightness * 100 / 3)
   property string speed: "Med"
   property bool keyboardQueued: false
   readonly property var slash: snapshot.slash
@@ -54,6 +58,7 @@ Column {
     if ((action === "status" || action === "rgb") && !keyboardQueued) {
       effect = value.effect; rgb = value.rgb; rgb2 = value.rgb2
       brightness = value.brightness; speed = value.speed
+      selectedBrightnessPercent = value.brightnessPercent ?? -1
     }
     if (action === "status" || action === "curve" || action === "firmware") loadCurve()
   }
@@ -77,7 +82,26 @@ Column {
   function flushKeyboard() {
     if (!keyboardQueued || request.running) return
     keyboardQueued = false
-    send({action: "rgb", effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, speed: speed})
+    var payload = {action: "rgb", effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, speed: speed}
+    if (effect === "Static" && selectedBrightnessPercent >= 0)
+      payload.brightnessPercent = selectedBrightnessPercent
+    send(payload)
+  }
+  function setStaticBrightness(percent) {
+    if (selectedBrightnessPercent === percent) return
+    selectedBrightnessPercent = percent
+    brightness = percent > 0 ? 3 : 0
+    queueKeyboard()
+  }
+  function selectEffect(nextEffect) {
+    if (effect === nextEffect) return
+    if (effect === "Static" && selectedBrightnessPercent >= 0) {
+      // Animations use native levels and the color already held by the picker.
+      brightness = Math.round(selectedBrightnessPercent * 3 / 100)
+      selectedBrightnessPercent = -1
+    }
+    effect = nextEffect
+    queueKeyboard()
   }
   function pointBound(index, key, direction) {
     var neighbor = points[index + direction]
@@ -140,7 +164,8 @@ Column {
     collect(view)
     return {section: section, ready: ready, busy: busy, error: error, receipt: receipt,
       profile: profile, fan: fan, curveDirty: curveDirty, points: points, selectedPoint: selectedPoint,
-      effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, snapshot: snapshot,
+      effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness,
+      brightnessPercent: effect === "Static" ? staticBrightness : null, snapshot: snapshot,
       origin: {x: origin.x, y: origin.y}, targets: targets}
   }
   onEffectChanged: openColorPicker = -1
@@ -355,17 +380,51 @@ Column {
             onClicked: {
               if (option.activeFocus) effectControl.forceActiveFocus()
               view.effectChoicesOpen = false
-              if (view.effect !== modelData) {
-                view.effect = modelData
-                view.queueKeyboard()
-              }
+              view.selectEffect(modelData)
             }
           }
         }
       }
     }
+    Column {
+      width: parent.width; spacing: 6; visible: view.effect === "Static"
+      RowLayout {
+        width: parent.width; spacing: 8
+        Caption { text: view.hub.tr("hardwareBrightness"); color: view.hub.mutedInk }
+        Slider {
+          objectName: "hardware.brightness.slider"
+          Layout.fillWidth: true
+          to: 100; value: view.staticBrightness
+          snapMode: Controls.Slider.SnapAlways
+          Accessible.name: view.hub.tr("hardwareKeyboardBrightnessPercent")
+          onMoved: view.setStaticBrightness(Math.round(value))
+        }
+        Field {
+          objectName: "hardware.brightness.percent"
+          Layout.preferredWidth: 48
+          maximum: 100; value: view.staticBrightness; commitOnFinish: true
+          label: view.hub.tr("hardwareKeyboardBrightnessPercent")
+          onEdited: function(number) { view.setStaticBrightness(number) }
+        }
+        Caption { text: "%"; color: view.hub.mutedInk }
+      }
+      Row {
+        id: brightnessPresets
+        width: parent.width; spacing: 4
+        Repeater { model: [20, 40, 60, 80, 100]
+          delegate: IslandButton {
+            required property int modelData
+            objectName: "hardware.brightness.preset." + modelData
+            hub: view.hub; width: (brightnessPresets.width - brightnessPresets.spacing * 4) / 5
+            text: view.hub.tr("hardwarePercent").arg(modelData)
+            selected: view.staticBrightness === modelData; checkable: true
+            onClicked: view.setStaticBrightness(modelData)
+          }
+        }
+      }
+    }
     RowLayout {
-      width: parent.width; spacing: 8
+      width: parent.width; spacing: 8; visible: view.effect !== "Static"
       Caption {
         Layout.fillWidth: true
         text: view.hub.tr("hardwareBrightness"); color: view.hub.mutedInk

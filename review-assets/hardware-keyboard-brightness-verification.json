@@ -1,0 +1,20 @@
+{
+  "readbackWhilePointerHeld": 71,
+  "screen": "eDP-2",
+  "percent": 37,
+  "originalRgb": [
+    255,
+    0,
+    0
+  ],
+  "asusReadbackRgb": [
+    94,
+    0,
+    0
+  ],
+  "nativeBrightness": 3,
+  "fanDraftAndSlashPreserved": true,
+  "shellRestartRestoresPercent": true,
+  "reopeningShowsExternalChange": true,
+  "originalHardwareRestored": true
+}

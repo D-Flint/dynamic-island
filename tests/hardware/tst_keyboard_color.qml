@@ -18,7 +18,8 @@ TestCase {
       const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
         hardwareSelectedPoint: "Point %1 of %2", hardwarePickColorName: "Pick %1",
         hardwareEffectChoice: "Lighting effect, %1", hardwareSlashModeChoice: "Slash light animation, %1",
-        hardwareResetColorName: "Reset %1", hardwarePickColor: "Edit color", hardwareResetColor: "Reset color"}
+        hardwareResetColorName: "Reset %1", hardwarePickColor: "Edit color", hardwareResetColor: "Reset color",
+        hardwarePercent: "%1%"}
       return formats[key] || key
     }
     function revealFocus(item) {}
@@ -60,6 +61,8 @@ TestCase {
     return payload
   }
   function apply(payload) {
+    // The bridge drops verified percentage intent when a native write succeeds.
+    delete hardwareState.brightnessPercent
     hardwareState = Object.assign({}, hardwareState, payload)
     reply()
   }
@@ -68,6 +71,112 @@ TestCase {
     keyClick(Qt.Key_A, Qt.ControlModifier)
     for (const character of value) keyClick(character)
     keyClick(finish)
+  }
+  function staticLighting(percent) {
+    hardwareState.effect = "Static"
+    hardwareState.brightnessPercent = percent
+    view.loadState(hardwareState, "status")
+  }
+  function test_static_brightness_presets_and_exact_entry() {
+    staticLighting(66)
+    verify(!target("brightness.1").visible)
+    const slider = target("brightness.slider")
+    const field = target("brightness.percent.input")
+    verify(waitForRendering(slider))
+    for (const percent of [20, 40, 60, 80, 100]) {
+      const preset = target("brightness.preset." + percent)
+      mouseClick(preset)
+      const payload = readWrite()
+      compare(payload.brightnessPercent, percent)
+      compare(payload.brightness, 3)
+      apply(payload)
+      compare(slider.value, percent)
+      compare(field.text, String(percent))
+      verify(preset.selected)
+    }
+    for (const percent of [37, 0, 100]) {
+      enterHex(field, String(percent), Qt.Key_Return)
+      const payload = readWrite()
+      compare(payload.brightnessPercent, percent)
+      compare(payload.brightness, percent ? 3 : 0)
+      compare(payload.rgb, [255, 0, 255])
+      apply(payload)
+      compare(slider.value, percent)
+      compare(target("picker.0.hex.input").text, "#FF00FF")
+    }
+    enterHex(field, "101", Qt.Key_Return)
+    compare(field.text, "100")
+    verify(!view.busy)
+  }
+  function test_static_brightness_drag_arrows_latest_edit_and_retry() {
+    staticLighting(37)
+    hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce"}
+    view.loadState(hardwareState, "status")
+    view.curveDirty = true
+    const slider = target("brightness.slider")
+    verify(waitForRendering(slider))
+    slider.forceActiveFocus()
+    keyClick(Qt.Key_Right)
+    const first = readWrite()
+    compare(first.brightnessPercent, 38)
+
+    mousePress(slider, slider.width * 0.38, slider.height / 2)
+    mouseMove(slider, slider.width * 0.74, slider.height / 2)
+    verify(slider.pressed && slider.enabled)
+    const latest = view.staticBrightness
+    verify(latest > 65)
+    apply(first)
+    compare(view.staticBrightness, latest)
+    const second = readWrite()
+    compare(second.brightnessPercent, latest)
+    verify(slider.pressed)
+    mouseRelease(slider, slider.width * 0.74, slider.height / 2)
+    process.stdout.text = JSON.stringify({ok: false, error: "ASUS write failed"})
+    process.running = false
+    process.exited(1, 0)
+    compare(view.error, "ASUS write failed")
+    compare(view.staticBrightness, latest)
+    const retryButton = target("applyRgb")
+    verify(waitForRendering(retryButton))
+    mouseClick(retryButton)
+    const retry = readWrite()
+    compare(retry, second)
+    apply(retry)
+    compare(view.error, "")
+    verify(view.curveDirty)
+    compare(view.slash, hardwareState.slash)
+  }
+  function test_static_brightness_effect_switch_and_reopen() {
+    staticLighting(37)
+    target("effect").activate()
+    target("effect.Breathe").activate()
+    const animated = readWrite()
+    compare(animated.brightness, 1)
+    compare(animated.rgb, [255, 0, 255])
+    verify(animated.brightnessPercent === undefined)
+    apply(animated)
+    verify(target("brightness.1").selected)
+    verify(!target("brightness.slider").visible)
+
+    target("effect").activate()
+    target("effect.Static").activate()
+    apply(readWrite())
+    compare(view.staticBrightness, 33)
+    enterHex(target("brightness.percent.input"), "61", Qt.Key_Tab)
+    apply(readWrite())
+    compare(view.staticBrightness, 61)
+
+    view.visible = false
+    // External controller sets a native brightness and a new primary color.
+    delete hardwareState.brightnessPercent
+    hardwareState.brightness = 2
+    hardwareState.rgb = [94, 0, 47]
+    view.visible = true
+    tryCompare(process, "running", true)
+    compare(JSON.parse(process.command[2]).action, "status")
+    reply()
+    compare(view.staticBrightness, 67)
+    compare(target("picker.0.hex.input").text, "#5E002F")
   }
   function test_tabs_keep_their_outline_without_a_fill() {
     const keyboard = target("keyboard")
@@ -131,6 +240,7 @@ TestCase {
     acknowledge("brightness", 129)
     compare(brightness.value, 129)
     // The preview moves during a drag and the hardware write waits for release.
+    verify(waitForRendering(brightness))
     mousePress(brightness, brightness.width / 2, brightness.height / 2)
     mouseMove(brightness, brightness.width * 0.7, brightness.height / 2)
     verify(!process.running)

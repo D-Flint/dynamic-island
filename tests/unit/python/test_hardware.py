@@ -19,6 +19,11 @@ def snapshot():
 
 
 class HardwareTests(unittest.TestCase):
+    def setUp(self):
+        # Bridge writes need a private state directory even when ASUS is mocked.
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_STATE_HOME=directory))
+
     def curve(self):
         return {"action": "curve", "profile": "Balanced", "fan": "CPU",
                 "points": deepcopy(snapshot()["profiles"]["Balanced"]["CPU"]["points"]), "enabled": False}
@@ -45,6 +50,66 @@ class HardwareTests(unittest.TestCase):
         request = self.curve()
         request["points"][7]["temp"] = 90
         self.assertEqual(Hardware.validate_request(request), "curve")
+
+    def test_percentage_validation_keeps_native_animations_compatible(self):
+        for change in ({"brightnessPercent": True}, {"brightnessPercent": 37.5},
+                       {"brightnessPercent": -1}, {"brightnessPercent": 101},
+                       {"brightnessPercent": None}, {"brightnessPercent": 37, "effect": "Breathe"}):
+            with self.subTest(change=change), patch.object(Hardware, "status") as status:
+                with self.assertRaises(ValueError):
+                    Hardware.execute(dict(self.rgb(), **change))
+                status.assert_not_called()
+        self.assertEqual(Hardware.validate_request(dict(self.rgb(), effect="Breathe")), "rgb")
+
+    def test_static_percentage_writes_verified_bytes_and_restores_unscaled_color(self):
+        for percent, channels, level in ((0, [255, 50, 128], 0), (1, [3, 1, 1], 3),
+                                         (37, [94, 19, 47], 3), (100, [255, 50, 128], 3)):
+            request = dict(self.rgb(), brightnessPercent=percent, rgb=[255, 50, 128])
+            before = snapshot()
+            wire = dict(before, rgb=channels, brightness=level)
+            with self.subTest(percent=percent), patch.object(Hardware, "status", side_effect=[before, wire, wire]), \
+                    patch.object(Hardware, "backup", return_value="saved") as backup, \
+                    patch.object(Hardware, "set_property") as write:
+                result = Hardware.execute(request)["state"]
+                self.assertEqual(result, dict(wire, rgb=request["rgb"], brightnessPercent=percent))
+                self.assertEqual(write.call_args_list[0].args[6:9], tuple(channels))
+                self.assertEqual(write.call_args_list[1].args[-1], level)
+                backup.assert_called_once_with(before)
+                # A fresh status request reads the same intent after reopening/restart.
+                self.assertEqual(Hardware.execute({"action": "status"})["state"], result)
+
+    def test_external_change_overrides_saved_intent_and_legacy_write_clears_it(self):
+        before = snapshot()
+        request = dict(self.rgb(), brightnessPercent=37)
+        wire = dict(before, rgb=[94, 0, 47], brightness=3)
+        external = dict(wire, brightness=1)
+        animated = dict(before, effect="Breathe", brightness=1)
+        with patch.object(Hardware, "status", side_effect=[before, wire, external, external, animated]), \
+                patch.object(Hardware, "backup", return_value="saved"), patch.object(Hardware, "set_property") as write:
+            Hardware.execute(request)
+            self.assertEqual(Hardware.execute({"action": "status"})["state"], external)
+            Hardware.execute(dict(self.rgb(), effect="Breathe", brightness=1))
+            self.assertEqual(write.call_args_list[2].args[6:9], tuple(before["rgb"]))
+            self.assertFalse((Hardware.state_directory() / "keyboard.json").exists())
+
+    def test_failed_readback_or_save_preserves_last_verified_intent_for_retry(self):
+        before = snapshot()
+        first = dict(self.rgb(), brightnessPercent=37)
+        wire = dict(before, rgb=[94, 0, 47], brightness=3)
+        retry = dict(self.rgb(), brightnessPercent=60)
+        retry_wire = dict(before, rgb=[153, 0, 77], brightness=3)
+        with patch.object(Hardware, "status", side_effect=[before, wire, wire, wire, wire, retry_wire, retry_wire, retry_wire]), \
+                patch.object(Hardware, "backup", return_value="saved"), patch.object(Hardware, "set_property"):
+            Hardware.execute(first)
+            path = Hardware.state_directory() / "keyboard.json"
+            saved = path.read_text()
+            with self.assertRaisesRegex(RuntimeError, "did not retain"):
+                Hardware.execute(retry)
+            self.assertEqual(path.read_text(), saved)
+            with patch.object(Path, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                Hardware.execute(retry)
+            self.assertEqual(path.read_text(), saved)
+            self.assertEqual(Hardware.execute(retry)["state"]["brightnessPercent"], 60)
 
     def test_rgb_targets_only_builtin_keyboard_and_never_fans(self):
         with patch.object(Hardware, "status", return_value=snapshot()), \

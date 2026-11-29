@@ -1,6 +1,8 @@
 # Current handoff
 
-Updated 2026-11-28.
+Updated 2026-11-30.
+
+- Hardware → Keyboard RGB now has an installed Static percentage slider with exact entry and five presets. ASUS read back RGB [94, 0, 0] at 37% for the selected [255, 0, 0]. The original settings were restored after checking restart, external changes, and fan and Slash isolation. Physical observation of dimming remains pending. See the [guide](../HARDWARE.md) and [desktop evidence](../review-assets/hardware-keyboard-brightness-verification.json).
 
 - Installed the hover-dismissal fix. Header navigation keeps the hub tied to the pointer, and a hover preview closes when follow-focus moves it to a different output. The [live pointer test](../tests/live_input.py) passed in both appearances.
 

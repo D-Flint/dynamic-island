@@ -1,5 +1,17 @@
 # Decisions
 
+## 2026-11-30 — Scale the Static color while keeping native levels for animations
+
+The ASUS keyboard exposes three lit levels. The
+[Hardware bridge](../src/hardware/Hardware.py) scales Static RGB bytes at
+High for finer increments, preserves the original color at Off, and writes the
+requested color and percentage atomically after verified readback. The stored
+values apply only while the full ASUS lighting state agrees. For legacy or
+external settings, the [view](../src/hardware/HardwareView.qml) displays the
+raw color with the native level translated to 0%, 33%, 67%, or 100%, and keeps that
+level until a percentage is chosen. Switching to an animation sends the
+unscaled color and rounds the percentage to the nearest native level.
+
 ## 2026-11-28 — Keep hover dismissal independent of keyboard focus
 
 Clicking a header control can give the hub focus for editing while the original

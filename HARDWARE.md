@@ -4,7 +4,12 @@ Hover the island, then choose **Hardware**. Keyboard RGB, Slash light and fan
 curves have separate controls.
 
 **Keyboard RGB:** select the current **Lighting effect** to see the available
-effects. Set **Brightness** or choose a preset swatch directly. Select
+effects. In **Static**, drag **Brightness**, focus it and use an arrow key to
+adjust by 1%, or enter a whole number from 0 to 100 and press Enter or Tab.
+The shortcuts set 20%, 40%, 60%, 80%, and 100%. At 0% the keyboard turns off
+and keeps its selected color. Animated effects offer **Off**, **Low**,
+**Medium**, and **High**. Switching from Static to an animation uses the
+nearest level and restores the full selected color. Choose a color swatch or select
 **Edit color** to open the inline picker and exact color controls. Choose a hue
 on the spectrum, then adjust saturation and brightness in the color area. Tab
 to these controls and use the arrow keys to adjust them. The **HEX** field
@@ -17,6 +22,15 @@ black for the second) and preserves the effect, speed, and keyboard brightness.
 Breathe lets you pick or reset each color separately. Lighting updates
 automatically as you edit. Fast edits are combined into the latest value, and
 controls stay active while ASUS applies the change.
+
+Static percentages represent the requested intensity of the selected RGB
+color. The bridge rounds each scaled channel to the nearest byte and uses the
+ASUS High level for 1–100%. The picker, HEX field, and swatches continue to use
+the full color. The bridge saves the original color and percentage in
+`$XDG_STATE_HOME/omarchy/island-hardware/keyboard.json` after ASUS verifies the
+write. Reopening the panel or restarting the shell recovers the saved values
+while the readback matches. If another control changes the keyboard, the panel
+uses the current ASUS color and shows the native level as 0%, 33%, 67%, or 100%.
 
 **Slash light:** open the **Slash light** section to control the LED bar on
 the back of the laptop lid. Turn it on to adjust brightness (0–255) or choose
@@ -92,6 +106,7 @@ python tools/check.py python test_hardware test_install_manifest
 python tools/check.py qml hardware
 node tests/unit/node/test_island_model.mjs
 python tests/live_hardware.py --keyboard-color
+python tests/live_hardware.py --keyboard-brightness
 python tests/live_hardware.py --slash
 python tests/live_hardware.py
 python tests/live_hardware_transfer.py
@@ -100,6 +115,11 @@ python tests/live_hardware_transfer.py
 The picker check verifies graphical color selection, reset, and isolation from
 other hardware settings through real Wayland input and ASUS readback. The Qt
 suite also covers keyboard use, Breathe's second color, and edits during writes.
+
+The brightness check drags the slider with real Wayland input, verifies 37%
+through ASUS readback, and checks restart, external changes, and isolation from
+the fan draft and Slash light. It restores the original settings. A physical
+view of the keys is required to confirm the visible dimming separately.
 
 The Slash check verifies power, brightness and animation through Wayland input
 and ASUS readback, captures Island and Notch, and restores the original settings.

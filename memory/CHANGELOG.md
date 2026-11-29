@@ -1,5 +1,27 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Add percentage brightness for Static keyboard RGB
+
+[HardwareView.qml](../src/hardware/HardwareView.qml) adds live drag, 1% arrow
+steps, exact entry and 20–100% presets. [Hardware.py](../src/hardware/Hardware.py)
+scales the Static color at ASUS High, uses native Off at 0%, and atomically
+saves the original color and percentage after verified readback. Animated
+effects use native levels. See the [Hardware guide](../HARDWARE.md).
+
+Passed 100 Python checks, 12 Node suites and 134 Qt Quick checks, including
+percentage validation, endpoints, presets, rapid updates, error retry and
+effect switching in the [bridge tests](../tests/unit/python/test_hardware.py)
+and [Hardware Qt checks](../tests/hardware/tst_keyboard_color.qml). Installed
+and restarted Omarchy Shell with backup `backups/20261130-000532/`. The
+[live check](../tests/live_hardware.py) reached 71% during a held drag, then
+verified 37% as RGB [94, 0, 0] at High on eDP-2. It preserved the fan draft and
+Slash light, recovered 37% after shell restart, showed a subsequent external
+change on reopen, and restored the original hardware settings. See the
+[panel capture](../review-assets/hardware-keyboard-brightness-live.png) and
+[verification record](../review-assets/hardware-keyboard-brightness-verification.json).
+ASUS also read back the expected bytes at 20%, 60% and 100% and Off at 0%.
+Physical observation of visible dimming remains pending.
+
 ## 2026-11-28 — Dismiss the expanded hover preview on pointer exit
 
 [Osd.qml](../src/shell/Osd.qml) keeps hover dismissal active through header
