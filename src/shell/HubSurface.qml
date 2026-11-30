@@ -54,9 +54,10 @@ Rectangle {
     target: surface; property: "morph"
     easing.type: Easing.OutCubic
   }
+  // Keep expanded panel resizes snappy so bounds track view switches without lagging.
   component ResizeAnimation: NumberAnimation {
-    duration: Style.duration(280)
-    easing.type: Easing.InOutSine
+    duration: Style.duration(220)
+    easing.type: Easing.OutCubic
   }
   ResizeAnimation { id: widthAnimation; target: surface; property: "drawnWidth" }
   ResizeAnimation { id: heightAnimation; target: surface; property: "drawnHeight" }

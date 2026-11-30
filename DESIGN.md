@@ -132,10 +132,8 @@ visible. Choosing a display collapses the capsule on its destination display.
 Events pause expiry while Settings is open.
 
 The hub expands over 260 ms and collapses over 220 ms with OutCubic easing.
-Panel resizing takes 280 ms with Sine easing softening the start and end of
-the geometry change, and compact pill movement takes 220 ms with OutCubic
-easing. Content fades in over 180 ms and out over 130 ms with OutCubic
-easing.
+Panel resizing and compact pill movement take 220 ms with OutCubic easing.
+Content fades in over 180 ms and out over 130 ms with OutCubic easing.
 Keyboard controls settle immediately, and both reduced-motion settings bypass
 these transitions. The three-line activity mark animates only during actual work
 or playback. Lyrics retain the existing bounded scrolling behavior.

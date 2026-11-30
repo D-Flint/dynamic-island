@@ -1,5 +1,23 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Tighten HubSurface ResizeAnimation easing and duration
+
+Updated `ResizeAnimation` in [HubSurface.qml](../src/shell/HubSurface.qml) from
+`Style.duration(280)` with `Easing.InOutSine` to `Style.duration(220)` with
+`Easing.OutCubic` per [plan 005](../animation-plans/005-hub-surface-resize-easing.md),
+preserving `morphAnimation`, `widthAnimation`, and `heightAnimation` targets.
+Documented the updated panel resizing timing in [DESIGN.md](../DESIGN.md) and
+[README.md](../README.md).
+
+Passed `/usr/lib/qt6/bin/qmllint src/shell/HubSurface.qml` (exited `0`;
+unresolved `qs.Commons` / `Style` import warnings only) and all 9 offline Qt
+Quick suites (`python tools/check.py qml`: 21 agents, 15 audio, 7 display, 16
+hardware, 22 layout, 35 music, 12 notifications, 4 settings, 13 timer). Installed
+the plugin (`python install.py --restart-shell`, backup
+`backups/20261130-124900/`) and verified live `omarchy-shell island expand` /
+`collapse` / `state` transitions back to collapsed state (`expanded: false`,
+`morph: 0`). Manual visual feel-check on the desktop remains for the user.
+
 ## 2026-11-30 — Tighten CompactGeometryAnimation easing and duration
 
 Updated `CompactGeometryAnimation` in [Osd.qml](../src/shell/Osd.qml) from
