@@ -1,5 +1,28 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Centralize shared hub preview and focus transitions
+
+[HubTransitions.qml](../src/shell/HubTransitions.qml) owns preview entry,
+pointer dismissal, focused previews, explicit opens, and cancellation on
+output changes. [Osd.qml](../src/shell/Osd.qml) applies focus, hit testing,
+the selected page, and surface geometry. The display controller retains
+ownership of rollback.
+
+Passed 19 [layout Qt results](../tests/layout/), including stale pointer exit,
+header focus, display hold, and output relocation. The [isolated compact
+layout check](../tests/layout/compact_runtime.py) passed in both appearances.
+The integrated run passed 103 Python tests, 12 Node suites and 142 Qt results.
+
+The [desktop pointer check](../tests/live_input.py) passed hover, header focus,
+dismissal, explicit opening, and click-through in Island and Notch on eDP-2.
+The fixture now accounts for nonzero monitor origins. The occupancy regression
+uses the merged QML pointer binding, which avoids reading stale input during a
+hover signal. Output relocation was covered in Qt with one desktop output
+connected. The installed Hardware tab loaded keyboard, profiles, and Slash
+status in a read-only smoke check.
+
+Installed and restarted Omarchy Shell. The backup is `backups/20261130-094017/`.
+
 ## 2026-11-30 — Limit keyboard RGB transactions and fan telemetry
 
 [Hardware.py](../src/hardware/Hardware.py) reads and verifies the keyboard

@@ -371,7 +371,7 @@ Item {
     transientRemaining = activeNotice.duration || 0
     transientNotificationActive = true
     if (activeNotice.persistent && !expandedAny) {
-      captureOrigin("notification"); notificationCenterOpen = true; panelOpen = true
+      captureOrigin("notification"); notificationCenterOpen = true; focusHub(false)
     }
     resumeTransient()
   }
@@ -456,8 +456,7 @@ Item {
   property date now: new Date()
   property bool hovered: false
   property bool clusterHovered: false
-  property bool hoverPreview: false
-  property string hoverCategory: ""
+  readonly property bool hoverPreview: hubTransitions.isPreview
   property bool barPanelHandoff: false
   function openBarPanel(target) {
     if (displayClient.holding) return
@@ -475,17 +474,25 @@ Item {
     })
   }
   Timer { id: barPanelCooldown; interval: 400; onTriggered: root.barPanelHandoff = false }
-  function syncHoverState() {
+  HubTransitions {
+    id: hubTransitions
+    previewAllowed: !root.expandedAny && root.clusterHovered && root.islandEnabled && !root.barPanelHandoff && !root.draggedPill
+    closeProtected: displayClient.holding && root.islandEnabled
     // Hiding the compact item during expansion is not a pointer departure.
-    var inside = clusterHover.hovered || panelHover.hovered || musicView.scrubbing
-    if (inside) {
-      hoverExit.stop()
-      clusterHovered = true
-      hovered = true
-    } else hoverExit.restart()
+    pointerInside: clusterHover.hovered || panelHover.hovered || (root.expandedAny && musicView.scrubbing)
+    onPreviewRequested: function(category) { root.previewCategory(category) }
+    onPointerOccupied: {
+      root.clusterHovered = true
+      root.hovered = true
+    }
+    onPointerDeparted: {
+      root.hovered = false; root.clusterHovered = false
+      root.barPanelHandoff = false
+    }
+    onCloseRequested: root.close()
   }
   property bool keyboardMode: false
-  property bool panelOpen: false
+  readonly property bool panelOpen: hubTransitions.isFocused
   property bool displayChooserOpen: false
   property string appearance: "island"
   property bool islandEnabled: true
@@ -495,7 +502,7 @@ Item {
   property string displayChoice: "follow"
   property string activeTab: "activity"
   property string expandedCategory: "agents"
-  readonly property bool expandedAny: panelOpen || hoverPreview || displayChooserOpen || notificationCenterOpen
+  readonly property bool expandedAny: hubTransitions.isOpen || displayChooserOpen || notificationCenterOpen
   readonly property var battery: UPower.displayDevice
   readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
   readonly property int inset: 12
@@ -644,17 +651,12 @@ Item {
     panelScroll.settlePage()
     panelScroll.updateVisibility(false)
   }
-  function focusHub(keepPreview) {
-    // A click can give the hub keyboard focus for text inputs while it still
-    // belongs to the original hover preview.
-    panelOpen = true
-    if (keepPreview !== true) hoverPreview = false
-  }
+  function focusHub(keepPreview) { hubTransitions.focus(keepPreview) }
   onPanelOpenChanged: {
     if (panelOpen) {
       focusPrimed = false; focusPrime.restart()
-      Qt.callLater(function() { panel.forceActiveFocus() })
-    } else { focusPrime.stop(); focusGrab.active = false }
+      Qt.callLater(function() { if (root.panelOpen) panel.forceActiveFocus() })
+    } else { focusPrime.stop(); grabArm.stop(); focusGrab.active = false }
   }
   Timer { id: focusPrime; interval: 120; onTriggered: { root.focusPrimed = true; grabArm.restart() } }
   Timer { id: grabArm; interval: 30; onTriggered: if (root.panelOpen) focusGrab.active = true }
@@ -682,7 +684,7 @@ Item {
       else root.openCategory("displays")
     }
     // A quick display request may have deferred the pointer's departure.
-    onHoldingChanged: if (!holding && root.hoverPreview) root.syncHoverState()
+    onHoldingChanged: if (!holding && root.hoverPreview) hubTransitions.syncPointer()
   }
 
   readonly property var connectedScreens: Quickshell.screens
@@ -769,18 +771,18 @@ Item {
   function close() {
     // A compositor focus grab can clear while the island migrates off a
     // disabled output. Keep the confirmation reachable on the fallback.
-    if (displayClient.holding && islandEnabled) return
+    if (hubTransitions.closeProtected) return
     if (expandedAny) {
       panel.prepareCollapse()
       if (transientNotificationActive && activeNotice.persistent) finishNotice(false)
     }
     closingPanel = true
-    hoverEnter.stop(); hoverCategory = ""; hoverPreview = false
-    keyboardMode = false; opened = false; hovered = false; panelOpen = false
+    keyboardMode = false; opened = false; hovered = false
+    hubTransitions.close()
     displayChooserOpen = false; notificationCenterOpen = false; overflowOpen = false; timerSetupOpen = false; activeTab = "activity"
     closingPanel = false
     if (!agentsPin.shown) agentsView = "list"
-    hoverExit.stop(); hideTimer.stop(); resumeTransient()
+    hideTimer.stop(); resumeTransient()
   }
   function openCategory(name, preview) {
     if (name === "notifications") { if (!notificationCenterOpen) bell(preview); return true }
@@ -790,7 +792,7 @@ Item {
     if (name === "agents" && agentsPin.shown) { if (wasExpanded || preview !== true) agentsPin.focusPanel(); return true }
     if (!wasExpanded) captureOrigin(name)
     expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false
-    if (preview === true && !wasExpanded) hoverPreview = true
+    if (preview === true && !wasExpanded) hubTransitions.showPreview()
     else focusHub(preview)
     noteActivity(name); return true
   }
@@ -822,29 +824,13 @@ Item {
   onDisplayChooserOpenChanged: { if (displayChooserOpen) pauseEvent(); else resumeEvent() }
   Timer { id: hideTimer; onTriggered: { root.opened = false } }
   Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
-  Timer {
-    id: hoverEnter; interval: 180
-    onTriggered: {
-      if (root.expandedAny || !root.clusterHovered || !root.islandEnabled || root.barPanelHandoff || root.draggedPill) return
-      root.openingPointerX = cluster.x + clusterHover.point.position.x
-      var category = root.hoverCategory
-      if (category === "clock" || category === "event") { root.captureOrigin(category); root.chooseDefaultCategory(); root.hoverPreview = true; return }
-      if (category === "notification") { root.captureOrigin("notification"); root.hoverPreview = true; root.notificationCenterOpen = true; return }
-      if (category !== "music" && category !== "agents" && category !== "timer") return
-      // A hover preview never focuses a separately pinned window.
-      if (root.panelSettings(category).enabled === true) return
-      root.openCategory(category, true)
-    }
-  }
-  Timer {
-    id: hoverExit; interval: 280
-    onTriggered: {
-      // A late compact-exit event must not close an occupied expanded panel.
-      if (clusterHover.hovered || panelHover.hovered || musicView.scrubbing) { root.syncHoverState(); return }
-      root.hovered = false; root.clusterHovered = false
-      root.barPanelHandoff = false
-      if (root.hoverPreview) root.close()
-    }
+  function previewCategory(category) {
+    openingPointerX = cluster.x + clusterHover.point.position.x
+    if (category === "clock" || category === "event") { captureOrigin(category); chooseDefaultCategory(); hubTransitions.showPreview(); return }
+    if (category === "notification") { captureOrigin("notification"); hubTransitions.showPreview(); notificationCenterOpen = true; return }
+    if (category !== "music" && category !== "agents" && category !== "timer") return
+    // A hover preview never focuses a separately pinned window.
+    if (panelSettings(category).enabled !== true) openCategory(category, true)
   }
 
   Connections {
@@ -953,9 +939,8 @@ Item {
     outputScreen: root.selectedScreen
     requestedVisible: root.islandEnabled
     onScreenChanged: {
-      // The hover preview's pointer and geometry belong to the previous output.
-      if (root.hoverPreview) root.close()
-      hoverExit.stop(); root.hovered = false; root.clusterHovered = false
+      hubTransitions.outputChanged()
+      root.hovered = false; root.clusterHovered = false
       if (displayClient.holding && root.panelOpen && screen) {
         root.focusPrimed = false
         focusPrime.restart()
@@ -986,7 +971,12 @@ Item {
         height: root.islandEnabled && panel.visible ? Math.ceil(panel.y + panel.height) - y : 0
       }
     }
-    HyprlandFocusGrab { id: focusGrab; windows: [window]; onCleared: if (root.expandedAny) root.close() }
+    HyprlandFocusGrab {
+      id: focusGrab
+      windows: [window]
+      // Clearing our own focus during collapse must not start a second close.
+      onCleared: if (root.expandedAny && !root.closingPanel) root.close()
+    }
 
     // ---- Compact cluster (independent pills) ----
     Item {
@@ -1014,7 +1004,6 @@ Item {
       }
       HoverHandler {
         id: clusterHover
-        onHoveredChanged: root.syncHoverState()
       }
       Item {
         id: clusterRow
@@ -1173,7 +1162,7 @@ Item {
       border.width: 1; border.color: "#42e2e2e2"; clip: true
       focus: root.keyboardMode
       Keys.onEscapePressed: function(event) { root.withoutPanelMotion(root.close); event.accepted = true }
-      HoverHandler { id: panelHover; onHoveredChanged: root.syncHoverState() }
+      HoverHandler { id: panelHover }
       Rectangle { anchors.fill: parent; anchors.margins: 1; radius: Math.max(0, parent.radius - 1); topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius; color: "transparent"; border.width: 1; border.color: "#12ffffff" }
 
       Item {
@@ -1350,7 +1339,6 @@ Item {
           enabled: root.expandedAny
           opacity: panelScroll.pageOpacity
           width: parent.width
-          onScrubbingChanged: if (root.expandedAny) root.syncHoverState()
         }
 
         Item {
@@ -1495,11 +1483,10 @@ Item {
     HoverHandler {
       onHoveredChanged: {
         if (hovered) {
-          hoverExit.stop(); root.clusterHovered = true
-          root.hoverCategory = pill.kind
-          if (!root.draggedPill) hoverEnter.restart()
+          root.clusterHovered = true
+          hubTransitions.pillEntered(pill.kind, !!root.draggedPill)
         } else {
-          if (root.hoverCategory === pill.kind) hoverEnter.stop()
+          hubTransitions.pillLeft(pill.kind)
         }
       }
     }
@@ -1515,7 +1502,7 @@ Item {
         pressPillX = pill.presentedX
         positionSpring.stop()
         root.draggedPill = pill
-        hoverEnter.stop()
+        hubTransitions.cancelPreviewEntry()
       }
       onPositionChanged: function(mouse) {
         if (pressed && pill.dragging) {

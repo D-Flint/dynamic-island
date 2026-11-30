@@ -42,7 +42,7 @@ dynamic-island/
 
 | Element | Source | Relevant checks |
 | --- | --- | --- |
-| Compact pill, chip ordering, overflow, hover, and shared hub | [Osd.qml](src/shell/Osd.qml), [IslandModel.js](src/shell/IslandModel.js), [HubSurface.qml](src/shell/HubSurface.qml) | [Geometry suite](tests/layout/), [island model](tests/unit/node/test_island_model.mjs) |
+| Compact pill, chip ordering, overflow, hover, and shared hub | [Osd.qml](src/shell/Osd.qml), [IslandModel.js](src/shell/IslandModel.js), [hub transitions](src/shell/HubTransitions.qml), [surface animation](src/shell/HubSurface.qml) | [Geometry suite](tests/layout/), [hub transitions](tests/layout/tst_hub_transitions.qml), [island model](tests/unit/node/test_island_model.mjs) |
 | Shared button styling and text labels | [IslandButton.qml](src/shell/IslandButton.qml), [English strings](src/i18n/en.json) | Qt Quick suite for the affected panel |
 | Expanded Music, progress, and playback buttons | [MusicView.qml](src/music/MusicView.qml), [MusicModel.js](src/music/MusicModel.js) | [Music suite](tests/music/), [MPRIS transport](tests/mpris_runtime/run.py) |
 | Compact media title and lyrics | [CompactMediaTitle.qml](src/music/CompactMediaTitle.qml), [Lyrics.py](src/music/Lyrics.py), [compact bindings in Osd.qml](src/shell/Osd.qml) | [Compact media](tests/music/tst_compact_media.qml), [lyrics helper](tests/unit/python/test_lyrics.py) |

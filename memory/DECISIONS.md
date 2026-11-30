@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-30 — Keep shared hub lifetime and focus effects distinct
+
+The [hub transition module](../src/shell/HubTransitions.qml) represents a
+closed hub, hover preview, focused hover preview, and explicit open as distinct
+modes. [Osd.qml](../src/shell/Osd.qml) still owns hit geometry, surface effects
+and actual focus. Moving outputs cancels pending pointer-based previews.
+Display confirmation can hold the hub open while its output changes.
+
 ## 2026-11-30 — Use keyboard-only readback for RGB writes
 
 The [keyboard transaction](../src/hardware/Hardware.py) verifies the

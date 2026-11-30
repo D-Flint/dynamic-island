@@ -17,6 +17,7 @@ PLUGIN_FILES = {
     "IslandModel.js": SOURCE / "shell/IslandModel.js",
     "OsdModel.js": SOURCE / "shell/OsdModel.js",
     "HubSurface.qml": SOURCE / "shell/HubSurface.qml",
+    "HubTransitions.qml": SOURCE / "shell/HubTransitions.qml",  # Shared hub lifetime and hover timers.
     "IslandButton.qml": SOURCE / "shell/IslandButton.qml",
     # The hook may load before any Quickshell window exists.
     "DisplayRules.lua": SOURCE / "display/DisplayRules.lua",

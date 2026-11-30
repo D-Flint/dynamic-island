@@ -46,8 +46,12 @@ def main():
     monitor = next(m for m in monitors if m['name'] == original['screenName'])
     focused = next(m['name'] for m in monitors if m['focused'])
     cursor = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j']))
-    width = max(m['x'] + round((m['height'] if m['transform'] % 2 else m['width']) / m['scale']) for m in monitors)
-    height = max(m['y'] + round((m['width'] if m['transform'] % 2 else m['height']) / m['scale']) for m in monitors)
+    # Hyprland scales virtual-pointer coordinates across the active layout's
+    # bounding box. Its top-left can differ from global zero after hotplug.
+    left = min(m['x'] for m in monitors)
+    top = min(m['y'] for m in monitors)
+    width = max(m['x'] + round((m['height'] if m['transform'] % 2 else m['width']) / m['scale']) for m in monitors) - left
+    height = max(m['y'] + round((m['width'] if m['transform'] % 2 else m['height']) / m['scale']) for m in monitors) - top
     pointer = probe = None
     report = []
     explicit_open = output_relocation = display_changed = False
@@ -67,15 +71,18 @@ def main():
                     result = subprocess.run(['quickshell', 'ipc', '-p', str(config), 'call', 'probe', 'count'], capture_output=True, text=True)
                     return int(result.stdout.strip()) if result.returncode == 0 else -1
 
-                wait_for(lambda: count() >= 0, 'Probe did not start: ' + (directory / 'probe.log').read_text())
-
                 def send(command):
                     pointer.stdin.write(command + '\n')
                     pointer.stdin.flush()
                     assert pointer.stdout.readline().strip() == 'ok'
 
+                def move_global(x, y):
+                    send(f'm {round(x - left)} {round(y - top)}')
+
+                wait_for(lambda: count() >= 0, 'Probe did not start: ' + (directory / 'probe.log').read_text())
+
                 def move(x, y):
-                    send(f'm {round(monitor["x"] + x)} {round(monitor["y"] + y)}')
+                    move_global(monitor['x'] + x, monitor['y'] + y)
                     time.sleep(.15)
 
                 def hover_pill():
@@ -154,7 +161,7 @@ def main():
                     wait_for(lambda: state()['morph'] == 0, 'Explicit hub did not finish collapsing')
                     hover_pill()
                     wait_for(lambda: state()['expanded'], 'Hover did not open before output switch')
-                    send(f'm {other["x"] + 20} {other["y"] + 300}')
+                    move_global(other['x'] + 20, other['y'] + 300)
                     focus(other['name'])
                     wait_for(lambda: (s := state())['screenName'] == other['name'] and not s['expanded'],
                              'Leaving a hover preview during output relocation did not collapse it')
@@ -165,7 +172,7 @@ def main():
             probe.terminate()
             probe.wait(timeout=5)
         if pointer:
-            send(f'm {cursor["x"]} {cursor["y"]}')
+            move_global(cursor['x'], cursor['y'])
             pointer.stdin.close()
             pointer.wait(timeout=3)
         focus(focused)
