@@ -18,7 +18,7 @@ TestCase {
     readonly property color hairline: "#22dfdfdf"
     readonly property color accent: "#cacaca"
     readonly property bool preferencesReady: true
-    readonly property bool motionEnabled: false
+    property bool motionEnabled: false
     readonly property string appearance: "island"
     readonly property string placement: "center"
     readonly property int compactWidthLimit: 360
@@ -27,9 +27,9 @@ TestCase {
     readonly property bool displayMissing: false
     readonly property string displayChoice: "follow"
     readonly property string displayLabel: "Follow focused display"
-    readonly property string shortcut: "SUPER + ALT + I"
-    readonly property bool shortcutUpdating: false
-    readonly property string shortcutResult: ""
+    property string shortcut: "SUPER + ALT + I"
+    property bool shortcutUpdating: false
+    property string shortcutResult: ""
     readonly property var timerState: ({active: false})
     property var categoryOrder: ["music", "agents", "timer"]
     property bool userOrdered: false
@@ -42,6 +42,7 @@ TestCase {
       return labels[key] || key
     }
     function revealFocus(item) {}
+    function setShortcut(value) { shortcutUpdating = true }
     function setLayout(changes) {
       if ("userOrdered" in changes) userOrdered = changes.userOrdered
       if ("reduceMotion" in changes) reduceMotion = changes.reduceMotion
@@ -67,6 +68,10 @@ TestCase {
     preferences.categoryOrder = ["music", "agents", "timer"]
     preferences.userOrdered = false
     preferences.reduceMotion = false
+    preferences.motionEnabled = false
+    preferences.shortcut = "SUPER + ALT + I"
+    preferences.shortcutUpdating = false
+    preferences.shortcutResult = ""
   }
 
   function test_manualOrderKeepsFocusAndRemembersOrder() {
@@ -103,5 +108,40 @@ TestCase {
     verify(!preferences.reduceMotion && !toggle.checked)
     preferences.reduceMotion = true
     verify(toggle.checked)
+  }
+
+  function test_switchThumbAndShortcutSubmitStates() {
+    const toggle = findChild(settings, "settings.reduceMotion")
+    const thumb = findChild(settings, "settings.reduceMotion.thumb")
+    verify(thumb)
+    // Reduced motion settles the thumb position immediately on both pointer and keyboard toggles.
+    compare(thumb.mapToItem(thumb.parent, 0, 0).x, 3)
+    mouseClick(toggle)
+    compare(thumb.mapToItem(thumb.parent, 0, 0).x, 19)
+    preferences.motionEnabled = true
+    mouseClick(toggle)
+    tryVerify(() => Math.abs(thumb.mapToItem(thumb.parent, 0, 0).x - 3) < 0.01)
+    // Keyboard activation settles immediately even while motionEnabled is true.
+    toggle.forceActiveFocus()
+    keyClick(Qt.Key_Space)
+    compare(thumb.mapToItem(thumb.parent, 0, 0).x, 19)
+
+    // Shortcut choice transitions idle -> loading -> success and stays unscaled under reduced motion.
+    preferences.motionEnabled = false
+    const choice = findChild(settings, "settings.shortcut.SUPER + CTRL + I")
+    const spinner = findChild(choice, "settings.shortcut.SUPER + CTRL + I.spinner")
+    const successMark = findChild(choice, "settings.shortcut.SUPER + CTRL + I.successMark")
+    compare(choice.submitState, "idle")
+    mouseClick(choice)
+    compare(choice.submitState, "loading")
+    compare(spinner.opacity, 1)
+    compare(spinner.scale, 1)
+    compare(successMark.scale, 1)
+    preferences.shortcut = "SUPER + CTRL + I"
+    preferences.shortcutResult = "Shortcut updated"
+    preferences.shortcutUpdating = false
+    compare(choice.submitState, "success")
+    compare(successMark.opacity, 1)
+    compare(successMark.scale, 1)
   }
 }

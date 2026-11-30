@@ -495,4 +495,53 @@ TestCase {
     verify(target("pickColor.0").visible)
     verify(!target("picker.0.plane").visible)
   }
+
+  function test_curveApplyLoadingToSuccessAndReset() {
+    hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [
+      {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
+      {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
+    ]}}}
+    view.send({action: "status"})
+    reply()
+    view.section = "fans"
+
+    const applyCurve = target("applyCurve")
+    const spinner = target("applyCurve.spinner")
+    const successMark = target("applyCurve.successMark")
+    compare(applyCurve.submitState, "idle")
+    verify(waitForRendering(applyCurve))
+
+    // Edit point 0 temperature so the curve becomes dirty, then submit and confirm success.
+    view.editPoint(0, 35, 12)
+    verify(applyCurve.enabled)
+    applyCurve.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(applyCurve.submitState, "loading")
+    compare(applyCurve.text, "hardwareApplying")
+    compare(spinner.opacity, 1)
+    compare(spinner.scale, 1)
+
+    process.stdout.text = JSON.stringify({ok: true, state: hardwareState, backup: "/tmp/backup.json"})
+    process.running = false
+    process.exited(0, 0)
+    compare(applyCurve.submitState, "success")
+    compare(applyCurve.text, "hardwareApplied")
+    compare(successMark.opacity, 1)
+    compare(successMark.scale, 1)
+
+    // Further edits clear the success confirmation back to idle, and failed writes reset to idle.
+    view.editPoint(0, 32, 12)
+    compare(applyCurve.submitState, "idle")
+    applyCurve.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(applyCurve.submitState, "loading")
+    process.stdout.text = JSON.stringify({ok: false, error: "write failed"})
+    process.running = false
+    process.exited(0, 0)
+    compare(applyCurve.submitState, "idle")
+
+    // Restore keyboard section and settle layout before the next test reads collapsedHeight.
+    view.section = "keyboard"
+    verify(waitForRendering(view))
+  }
 }

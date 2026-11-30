@@ -36,10 +36,19 @@ Column {
     ? selectedBrightnessPercent : Math.round(brightness * 100 / 3)
   property string speed: "Med"
   property bool keyboardQueued: false
+  property string curveSubmitState: "idle"
+  readonly property bool motionActive: view.hub.motionEnabled
   readonly property var slash: snapshot.slash
   property bool slashModesOpen: false
   readonly property bool busy: request.running || keyboardQueued
   readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
+
+  Timer { id: curveSuccessTimer; interval: 1800; onTriggered: view.curveSubmitState = "idle" }
+  onMotionActiveChanged: if (!motionActive) {
+    errorReveal.stop(); errorCaption.opacity = 1
+    receiptReveal.stop(); receiptCaption.opacity = 1
+  }
+  onCurveDirtyChanged: if (curveDirty) { curveSuccessTimer.stop(); curveSubmitState = "idle" }
 
   function loadCurve() {
     var curve = snapshot.profiles && snapshot.profiles[profile] ? snapshot.profiles[profile][fan] : null
@@ -71,6 +80,13 @@ Column {
   }
   function send(payload) {
     if (request.running) return
+    if (payload.action === "curve") {
+      curveSuccessTimer.stop()
+      curveSubmitState = "loading"
+    } else if (payload.action !== "telemetry") {
+      curveSuccessTimer.stop()
+      curveSubmitState = "idle"
+    }
     if (payload.action !== "telemetry") { error = ""; receipt = "" }
     pendingAction = payload.action
     request.command = ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), JSON.stringify(payload)]
@@ -180,12 +196,18 @@ Column {
     effectChoicesOpen = false
     openColorPicker = -1
     slashModesOpen = false
+    curveSuccessTimer.stop()
+    curveSubmitState = "idle"
   }
   onVisibleChanged: {
     if (!visible) {
       effectChoicesOpen = false
       openColorPicker = -1
       slashModesOpen = false
+      curveSuccessTimer.stop()
+      curveSubmitState = "idle"
+      errorReveal.stop(); errorCaption.opacity = 1
+      receiptReveal.stop(); receiptCaption.opacity = 1
     }
     else if (!busy) send({action: "status"})
   }
@@ -198,7 +220,7 @@ Column {
     onExited: function(exitCode, exitStatus) {
       try {
         var result = JSON.parse(stdout.text)
-        if (!result.ok) { view.error = result.error; return }
+        if (!result.ok) { curveSuccessTimer.stop(); view.curveSubmitState = "idle"; view.error = result.error; return }
         if (result.state) view.loadState(result.state, view.pendingAction)
         if (result.slash) view.snapshot = Object.assign({}, view.snapshot, {slash: result.slash})
         if (result.curve) {
@@ -206,11 +228,15 @@ Column {
           view.curveEnabled = result.curve.enabled
           view.curveDirty = true
         }
+        if (view.pendingAction === "curve") {
+          view.curveSubmitState = "success"
+          curveSuccessTimer.restart()
+        }
         if (view.pendingAction === "copy") view.receipt = view.hub.tr("hardwareCopied")
         if (view.pendingAction === "paste" || view.pendingAction === "load") view.receipt = view.hub.tr("hardwareCurveLoaded")
         if (result.savedPath) view.receipt = view.hub.tr("hardwarePresetSaved").arg(result.savedPath)
         if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
-      } catch (e) { view.error = view.hub.tr("hardwareFailed") }
+      } catch (e) { curveSuccessTimer.stop(); view.curveSubmitState = "idle"; view.error = view.hub.tr("hardwareFailed") }
       finally {
         if (view.pendingAction === "slash") slashBrightness.reset()
         // Acknowledging an older write must not discard newer slider values.
@@ -330,11 +356,25 @@ Column {
     }
   }
   Caption {
+    id: errorCaption
     width: parent.width; visible: !!view.error; text: view.error
     wrapMode: Text.Wrap; color: view.hub.ink; Accessible.role: Accessible.AlertMessage
+    NumberAnimation { id: errorReveal; target: errorCaption; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+    onTextChanged: {
+      if (errorCaption.text && view.visible && view.hub.motionEnabled) errorReveal.restart()
+      else { errorReveal.stop(); opacity = 1 }
+    }
   }
   Caption { visible: !view.ready && !view.error; text: view.hub.tr("hardwareLoading") }
-  Caption { width: parent.width; visible: !!view.receipt; text: view.receipt; wrapMode: Text.Wrap }
+  Caption {
+    id: receiptCaption
+    width: parent.width; visible: !!view.receipt; text: view.receipt; wrapMode: Text.Wrap
+    NumberAnimation { id: receiptReveal; target: receiptCaption; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+    onTextChanged: {
+      if (receiptCaption.text && view.visible && view.hub.motionEnabled) receiptReveal.restart()
+      else { receiptReveal.stop(); opacity = 1 }
+    }
+  }
 
   Column {
     width: parent.width; spacing: 12; visible: view.ready && view.section === "keyboard"
@@ -374,6 +414,7 @@ Column {
             anchors.right: parent.right; anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             rotation: effectControl.selected ? 180 : 0
+            Behavior on rotation { enabled: view.hub.motionEnabled; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
             Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
             Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
           }
@@ -561,7 +602,9 @@ Column {
       }
     }
     IslandButton { objectName: "hardware.applyRgb"; hub: view.hub; width: parent.width; primary: true
-      visible: !!view.error && view.pendingAction !== "slash"; enabled: !view.busy; text: view.hub.tr("hardwareApplyRgb")
+      visible: !!view.error && view.pendingAction !== "slash"; enabled: !view.busy
+      submitState: request.running && view.pendingAction === "rgb" ? "loading" : "idle"
+      text: view.hub.tr(request.running && view.pendingAction === "rgb" ? "hardwareApplying" : "hardwareApplyRgb")
       onClicked: view.queueKeyboard()
     }
   }
@@ -632,6 +675,7 @@ Column {
               anchors.right: parent.right; anchors.rightMargin: 10
               anchors.verticalCenter: parent.verticalCenter
               rotation: slashMode.selected ? 180 : 0
+              Behavior on rotation { enabled: view.hub.motionEnabled; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
               Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
               Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
             }
@@ -963,7 +1007,10 @@ Column {
       onClicked: { view.commitPointFields(); view.curveEnabled = !view.curveEnabled; view.curveDirty = true }
     }
     Row { width: parent.width; spacing: 8
-      IslandButton { objectName: "hardware.applyCurve"; hub: view.hub; width: (parent.width - 8) / 2; primary: true; text: view.hub.tr("hardwareApplyCurve"); enabled: !view.busy && view.curveHasEdits
+      IslandButton { objectName: "hardware.applyCurve"; hub: view.hub; width: (parent.width - 8) / 2; primary: true
+        submitState: view.curveSubmitState
+        text: view.hub.tr(view.curveSubmitState === "loading" ? "hardwareApplying" : view.curveSubmitState === "success" ? "hardwareApplied" : "hardwareApplyCurve")
+        enabled: !view.busy && view.curveHasEdits
         onClicked: view.transferCurve("curve")
       }
       IslandButton { objectName: "hardware.discard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareDiscard"); enabled: !view.busy && view.curveHasEdits; onClicked: view.loadCurve() }

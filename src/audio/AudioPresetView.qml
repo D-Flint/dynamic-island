@@ -18,6 +18,7 @@ Column {
   property string queuedPreset: ""
   property bool ready: false
   property bool showApplying: false
+  readonly property bool motionActive: view.hub.motionEnabled
   readonly property string messageKey: operation === "apply" ? "audioApplying"
     : operation === "status" ? "audioLoading"
     : applyError || statusError || (presets.length === 0 ? "audioEmpty" : "")
@@ -76,9 +77,17 @@ Column {
     Qt.callLater(flushRequests)
   }
 
+  onMotionActiveChanged: if (!motionActive) {
+    audioMessageReveal.stop()
+    audioPresetsMessage.opacity = 1
+  }
   onVisibleChanged: {
     if (ready && visible) refresh()
-    if (!visible) presetStrip.interruptScroll()
+    if (!visible) {
+      presetStrip.interruptScroll()
+      audioMessageReveal.stop()
+      audioPresetsMessage.opacity = 1
+    }
   }
   onOperationChanged: showApplying = false
   Timer {
@@ -309,6 +318,7 @@ Column {
     }
   }
   Text {
+    id: audioPresetsMessage
     objectName: "audioPresetsMessage"
     width: parent.width
     // Keep the carousel in place when feedback appears or disappears.
@@ -319,6 +329,11 @@ Column {
     font.family: Style.font.family
     font.pixelSize: 12
     wrapMode: Text.Wrap
+    NumberAnimation { id: audioMessageReveal; target: audioPresetsMessage; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+    onVisibleChanged: {
+      if (visible && view.visible && view.hub.motionEnabled) audioMessageReveal.restart()
+      else { audioMessageReveal.stop(); opacity = 1 }
+    }
   }
 
   component CarouselButton: IslandButton {

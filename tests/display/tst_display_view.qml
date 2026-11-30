@@ -132,4 +132,41 @@ TestCase {
     compare(request.action, "revert")
     compare(request.fields.token, "preview")
   }
+
+  function test_submitLoadingToSuccessAndReducedMotion() {
+    const apply = button("displayApply")
+    const keep = button("displayKeep")
+    const spinner = button("displayApply.spinner")
+    const successMark = button("displayApply.successMark")
+
+    // Edit an output so Apply becomes enabled, then verify loading -> confirm -> success.
+    button("displayRotation-3").forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(apply.submitState, "idle")
+    mouseClick(apply, apply.width / 2, apply.height / 2)
+    view.busy = true
+    compare(apply.submitState, "loading")
+    compare(spinner.opacity, 1)
+    compare(spinner.scale, 1)
+
+    view.status = {displays: fixture, generation: "second", pending: {token: "preview", seconds: 15}}
+    view.busy = false
+    tryCompare(keep, "activeFocus", true)
+    keyClick(Qt.Key_Return)
+    view.busy = true
+    compare(keep.submitState, "loading")
+
+    view.status = {displays: fixture, generation: "third", pending: null}
+    view.busy = false
+    compare(apply.submitState, "success")
+    compare(apply.text, "displayApplied")
+    compare(successMark.opacity, 1)
+    compare(successMark.scale, 1)
+
+    // Starting a new edit clears the transient Applied receipt back to idle immediately.
+    button("displayRotation-1").forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(apply.submitState, "idle")
+    compare(apply.text, "displayApply")
+  }
 }

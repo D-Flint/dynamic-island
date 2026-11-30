@@ -15,7 +15,14 @@ ColumnLayout {
   property var edits: ({})
   property var drag: null
   property bool showRates: false
+  property string lastRequestAction: ""
+  property bool confirmSucceeded: false
+  readonly property bool motionActive: view.hub.motionEnabled
   onSelectedNameChanged: showRates = false
+  Timer { id: displaySuccessTimer; interval: 1800; onTriggered: view.confirmSucceeded = false }
+  onMotionActiveChanged: if (!motionActive) { displayStatusReveal.stop(); displayStatus.opacity = 1 }
+  onEditsChanged: if (Object.keys(edits).length > 0) { displaySuccessTimer.stop(); confirmSucceeded = false }
+  onErrorChanged: if (error) { displaySuccessTimer.stop(); confirmSucceeded = false }
   readonly property var rows: (status.displays || []).map(row => Object.assign({}, row, edits[row.name]))
   readonly property var selected: rows.find(row => row.name === selectedName)
   readonly property var pending: status.pending || null
@@ -38,9 +45,35 @@ ColumnLayout {
 
   onStatusChanged: sync()
   Component.onCompleted: sync()
-  onVisibleChanged: if (visible && pending) Qt.callLater(focusConfirmation)
-  onBusyChanged: if (!busy && pending && !pendingWasFocused) Qt.callLater(focusConfirmation)
-  onPendingChanged: if (pending && !pendingWasFocused) Qt.callLater(focusConfirmation)
+  onVisibleChanged: {
+    if (visible && pending) Qt.callLater(focusConfirmation)
+    if (!visible) {
+      displaySuccessTimer.stop()
+      confirmSucceeded = false
+      displayStatusReveal.stop()
+      displayStatus.opacity = 1
+    }
+  }
+  onBusyChanged: {
+    if (busy) {
+      displaySuccessTimer.stop()
+      confirmSucceeded = false
+    } else {
+      if (lastRequestAction === "confirm" && !pending && !error) {
+        confirmSucceeded = true
+        displaySuccessTimer.restart()
+      }
+      lastRequestAction = ""
+      if (pending && !pendingWasFocused) Qt.callLater(focusConfirmation)
+    }
+  }
+  onPendingChanged: {
+    if (pending) {
+      displaySuccessTimer.stop()
+      confirmSucceeded = false
+      if (!pendingWasFocused) Qt.callLater(focusConfirmation)
+    }
+  }
   property string focusedToken: ""
   readonly property bool confirmationHasFocus: keep.activeFocus
   readonly property bool pendingWasFocused: !!pending && pending.token === focusedToken
@@ -331,8 +364,18 @@ ColumnLayout {
   }
 
   Caption {
+    id: displayStatus
     objectName: "displayStatus"
     visible: text.length > 0
+    // Track semantic phase rather than countdown text so 1-second ticks do not re-trigger the reveal.
+    readonly property string statusPhase: view.error ? "error"
+      : view.conflict.length ? "conflict"
+      : !view.pending && view.rows.length && !Arrangement.tiles(view.rows).length ? "lastOutput"
+      : view.pending ? "pending"
+      : view.status.fallback ? "fallback"
+      : !view.rows.length ? "empty"
+      : Object.keys(view.edits).length ? ""
+      : view.status.message ? "message" : ""
     color: view.error || view.conflict.length ? "#e2ac91" : view.hub.mutedInk
     text: view.error || (view.conflict.length ? view.hub.tr("displayOverlap").arg(view.conflict[0]).arg(view.conflict[1])
       : !view.pending && view.rows.length && !Arrangement.tiles(view.rows).length ? view.hub.tr("displayLastOutput")
@@ -340,6 +383,11 @@ ColumnLayout {
       : view.status.fallback ? view.hub.tr("displayRecovery").arg(view.status.fallback)
       : !view.rows.length ? view.hub.tr(view.generation ? "displayInventoryEmpty" : "displayInventory")
       : Object.keys(view.edits).length ? "" : view.status.message || "")
+    NumberAnimation { id: displayStatusReveal; target: displayStatus; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+    onStatusPhaseChanged: {
+      if (statusPhase && view.visible && view.hub.motionEnabled) displayStatusReveal.restart()
+      else { displayStatusReveal.stop(); opacity = 1 }
+    }
   }
 
   RowLayout {
@@ -355,9 +403,13 @@ ColumnLayout {
       objectName: "displayApply"
       hub: view.hub
       primary: true
-      text: view.hub.tr(view.busy ? "displayApplying" : "displayApply")
+      submitState: view.busy && !view.pending ? "loading" : view.confirmSucceeded ? "success" : "idle"
+      text: view.hub.tr(view.busy ? "displayApplying" : view.confirmSucceeded ? "displayApplied" : "displayApply")
       enabled: view.canApply && !view.locked
-      onClicked: view.request("preview", {generation: view.generation, edits: view.edits})
+      onClicked: {
+        view.lastRequestAction = "preview"
+        view.request("preview", {generation: view.generation, edits: view.edits})
+      }
     }
   }
 
@@ -369,16 +421,23 @@ ColumnLayout {
       hub: view.hub
       text: view.hub.tr("displayRevert")
       enabled: !view.busy
-      onClicked: view.request("revert", {token: view.pending.token})
+      onClicked: {
+        view.lastRequestAction = "revert"
+        view.request("revert", {token: view.pending.token})
+      }
     }
     IslandButton {
       id: keep
       objectName: "displayKeep"
       hub: view.hub
       primary: true
+      submitState: view.busy && !!view.pending ? "loading" : "idle"
       text: view.hub.tr("displayKeep")
       enabled: !view.busy
-      onClicked: view.request("confirm", {token: view.pending.token})
+      onClicked: {
+        view.lastRequestAction = "confirm"
+        view.request("confirm", {token: view.pending.token})
+      }
     }
   }
 }

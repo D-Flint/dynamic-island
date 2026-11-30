@@ -251,6 +251,7 @@
   "displayResetDraft": "Reset edits",
   "displayApply": "Apply",
   "displayApplying": "Applying…",
+  "displayApplied": "Applied",
   "displayKeep": "Keep changes",
   "displayRevert": "Revert",
   "hardwareKeyboard": "Keyboard RGB",
@@ -359,6 +360,8 @@
   "hardwareCurveLoaded": "Curve loaded into draft. Click Apply curve to use it.",
   "hardwarePresetSaved": "Preset saved: %1",
   "hardwareApplyCurve": "Apply curve",
+  "hardwareApplying": "Applying…",
+  "hardwareApplied": "Applied",
   "hardwareDiscard": "Discard edits",
   "hardwareUseBios": "Use BIOS curve for this fan"
 }

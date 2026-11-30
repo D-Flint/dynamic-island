@@ -11,7 +11,32 @@ Column {
   readonly property int labelWidth: 96
   readonly property var widths: [360, 500, 700]
   readonly property var shortcuts: ["SUPER + ALT + I", "SUPER + CTRL + I", "off"]
+  property string pendingShortcut: ""
+  property string confirmedShortcut: ""
+  readonly property bool shortcutBusy: view.hub.shortcutUpdating
+  readonly property bool motionActive: view.hub.motionEnabled
   spacing: 12
+
+  Timer { id: shortcutSuccessTimer; interval: 1600; onTriggered: view.confirmedShortcut = "" }
+  onShortcutBusyChanged: {
+    if (!shortcutBusy && pendingShortcut) {
+      if (view.hub.shortcut === pendingShortcut) {
+        confirmedShortcut = pendingShortcut
+        shortcutSuccessTimer.restart()
+      }
+      pendingShortcut = ""
+    }
+  }
+  onVisibleChanged: if (!visible) {
+    shortcutSuccessTimer.stop()
+    confirmedShortcut = ""
+    shortcutResultReveal.stop()
+    shortcutResultCaption.opacity = 1
+  }
+  onMotionActiveChanged: if (!motionActive) {
+    shortcutResultReveal.stop()
+    shortcutResultCaption.opacity = 1
+  }
 
   function shortcutLabel(value) {
     return value === "off" ? hub.tr("off") : value.replace("SUPER", "Super")
@@ -67,7 +92,8 @@ Column {
     id: choice
     hub: view.hub
     width: Math.min(parent.width, implicitWidth)
-    implicitWidth: Math.max(32, metrics.advanceWidth + 16)
+    // Reserve room for inline loading/success glyphs without clipping shortcut labels.
+    implicitWidth: Math.max(32, metrics.advanceWidth + 16 + (choice.showingSubmitState ? 18 : 0))
     implicitHeight: 30
     textSize: 11
     radius: 7
@@ -247,26 +273,43 @@ Column {
         model: view.shortcuts
         delegate: Choice {
           required property string modelData
+          objectName: "settings.shortcut." + modelData
           text: view.shortcutLabel(modelData)
           accessibleName: view.hub.tr("settingsShortcutChoice").arg(text)
           selected: view.hub.shortcut === modelData
           enabled: view.hub.preferencesReady && !view.hub.shortcutUpdating
-          onClicked: view.hub.setShortcut(modelData)
+          submitState: view.hub.shortcutUpdating && view.pendingShortcut === modelData ? "loading"
+            : view.confirmedShortcut === modelData ? "success" : "idle"
+          onClicked: {
+            shortcutSuccessTimer.stop()
+            view.confirmedShortcut = ""
+            view.pendingShortcut = modelData
+            view.hub.setShortcut(modelData)
+            if (!view.hub.shortcutUpdating) view.pendingShortcut = ""
+          }
         }
       }
     }
     Caption {
+      id: shortcutResultCaption
       width: parent.width
       visible: !!text
+      readonly property string resultText: view.hub.shortcutResult
       text: view.hub.shortcutResult || (!view.shortcuts.includes(view.hub.shortcut) ? view.shortcutLabel(view.hub.shortcut) : "")
       color: view.hub.mutedInk
       wrapMode: Text.Wrap
+      NumberAnimation { id: shortcutResultReveal; target: shortcutResultCaption; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+      onResultTextChanged: {
+        if (resultText && view.visible && view.hub.motionEnabled) shortcutResultReveal.restart()
+        else { shortcutResultReveal.stop(); opacity = 1 }
+      }
     }
     Setting {
       title: view.hub.tr("reducedMotion")
       Controls.Switch {
         id: motionSwitch
         objectName: "settings.reduceMotion"
+        property bool instantToggle: false
         padding: 0
         implicitWidth: 36
         implicitHeight: 30
@@ -275,8 +318,18 @@ Column {
         checked: view.hub.reduceMotion
         Accessible.name: view.hub.tr("reducedMotion")
         onActiveFocusChanged: if (activeFocus) view.hub.revealFocus(this)
-        onToggled: view.hub.setLayout({reduceMotion: checked})
+        Keys.onPressed: function(event) {
+          // Keyboard toggles settle immediately rather than sliding across the track.
+          if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            instantToggle = true
+          event.accepted = false
+        }
+        onToggled: {
+          view.hub.setLayout({reduceMotion: checked})
+          Qt.callLater(function() { instantToggle = false })
+        }
         indicator: Rectangle {
+          id: switchTrack
           width: 34
           height: 18
           y: (motionSwitch.height - height) / 2
@@ -285,13 +338,24 @@ Column {
           color: "transparent"
           border.width: 1
           border.color: motionSwitch.activeFocus ? view.hub.ink : motionSwitch.checked ? view.hub.accent : motionSwitch.hovered ? "#8a8a8a" : "#777777"
+          Behavior on border.color { enabled: view.hub.motionEnabled && !motionSwitch.instantToggle; ColorAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
           Rectangle {
-            x: motionSwitch.visualPosition === 1 ? parent.width - width - 3 : 3
+            id: switchThumb
+            objectName: "settings.reduceMotion.thumb"
+            x: 3
             anchors.verticalCenter: parent.verticalCenter
             width: 12
             height: 12
             radius: width / 2
             color: view.hub.ink
+            // Compress slightly under pointer press while keeping drag 1:1 and keyboard instant.
+            scale: motionSwitch.pressed && !motionSwitch.instantToggle && view.hub.motionEnabled ? 0.92 : 1
+            Behavior on scale { enabled: view.hub.motionEnabled && !motionSwitch.instantToggle; NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
+            transform: Translate {
+              id: thumbOffset
+              x: motionSwitch.visualPosition * (switchTrack.width - switchThumb.width - 6)
+              Behavior on x { enabled: view.hub.motionEnabled && !motionSwitch.instantToggle && !motionSwitch.pressed; NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
+            }
           }
         }
       }

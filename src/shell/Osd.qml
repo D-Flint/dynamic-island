@@ -1583,6 +1583,10 @@ Item {
     opacity: enabled ? 1 : 0.45
     border.width: activeFocus || selected || primary || actionPointer.containsMouse ? 1 : 0
     border.color: activeFocus ? root.ink : selected || primary ? root.accent : "#8a8a8a"
+    // Match IslandButton's subtle pointer-only tactile press while keeping keyboard activation instant.
+    scale: actionPointer.pressed && enabled && root.motionEnabled ? 0.97 : 1
+    Behavior on scale { enabled: root.motionEnabled; NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    Behavior on border.color { enabled: root.motionEnabled; ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     activeFocusOnTab: true
     onActiveFocusChanged: if (activeFocus) root.revealFocus(this)
     function activateImmediately() { if (enabled) root.withoutPanelMotion(() => clicked()) }
@@ -1609,8 +1613,11 @@ Item {
     Keys.onSpacePressed: activateImmediately()
     border.width: activeFocus ? 2 : primary || pointer.containsMouse ? 1 : 0
     border.color: activeFocus ? root.ink : primary ? root.accent : "#8a8a8a"
-    Label { anchors.centerIn: parent; text: parent.text; font.pixelSize: 18; scale: pointer.pressed && root.motionEnabled ? 0.88 : 1
-      Behavior on scale { NumberAnimation { duration: root.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } } }
+    // Align inline transport/header controls with IslandButton's 0.97 pointer press scale.
+    scale: pointer.pressed && enabled && root.motionEnabled ? 0.97 : 1
+    Behavior on scale { enabled: root.motionEnabled; NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    Behavior on border.color { enabled: root.motionEnabled; ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    Label { anchors.centerIn: parent; text: parent.text; font.pixelSize: 18 }
     MouseArea { id: pointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }
 }
