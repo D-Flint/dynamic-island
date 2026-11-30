@@ -51,7 +51,14 @@ Column {
     curveDirty = false
   }
   function loadState(value, action) {
-    snapshot = value; ready = true
+    // A keyboard write returns verified keyboard fields only. Keep the other
+    // sections' snapshot data and drop any now-cleared Static brightness intent.
+    if (action === "rgb") {
+      var next = Object.assign({}, snapshot, value)
+      if (value.brightnessPercent === undefined) delete next.brightnessPercent
+      snapshot = next
+    } else snapshot = value
+    ready = true
     if (!profile) profile = value.activeProfile
     // Applying one feature must not overwrite another feature's draft.
     // Explicit Reload/reopening uses "status" and reloads all features.
@@ -215,6 +222,7 @@ Column {
   // This process only reads sysfs; ASUS writes remain serialized in request.
   Process {
     id: telemetryRequest
+    objectName: "hardware.telemetryRequest"
     command: ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), '{"action":"telemetry"}']
     stdout: StdioCollector {}
     onExited: {
@@ -224,8 +232,12 @@ Column {
       } catch (e) {}
     }
   }
-  Timer { interval: 3000; repeat: true; running: view.visible && view.ready
-    onTriggered: if (!view.busy && !view.error && !telemetryRequest.running) telemetryRequest.running = true
+  Timer {
+    // Fans is the sole consumer. Read immediately on entry, then while visible.
+    objectName: "hardware.telemetryTimer"
+    interval: 3000; repeat: true; triggeredOnStart: true
+    running: view.visible && view.ready && view.section === "fans"
+    onTriggered: if (!telemetryRequest.running) telemetryRequest.running = true
   }
 
   component Caption: Text {

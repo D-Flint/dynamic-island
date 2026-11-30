@@ -1,5 +1,19 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Limit keyboard RGB transactions and fan telemetry
+
+[Hardware.py](../src/hardware/Hardware.py) reads and verifies the keyboard
+alone during RGB transactions. [HardwareView.qml](../src/hardware/HardwareView.qml)
+merges the partial readback with the existing snapshot. Periodic telemetry
+starts on entering Fans and runs while it is visible.
+
+Passed 24 [Python Hardware tests](../tests/unit/python/test_hardware.py) and 16
+[Hardware Qt results](../tests/hardware/tst_keyboard_color.qml). The mocked RGB
+path used eight ASUS subprocess calls, including two writes and no fan, Slash,
+or sensor reads. Timing and call counts on physical hardware were not measured.
+
+Installed and restarted Omarchy Shell. The backup is `backups/20261130-093410/`.
+
 ## 2026-11-30 — Share one Codex discovery traversal per poll
 
 [AgentStatus.py](../src/agents/AgentStatus.py) uses [CodexStatus.py](../src/agents/CodexStatus.py)

@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-30 — Use keyboard-only readback for RGB writes
+
+The [keyboard transaction](../src/hardware/Hardware.py) verifies the
+device it backed up under the write lock shared with Fn controls. The [view](../src/hardware/HardwareView.qml)
+merges keyboard state into its broader snapshot so other Hardware drafts and
+values survive RGB writes. Full status supplies the initial view. The Fans
+section owns periodic sensor demand.
+
 ## 2026-11-30 — Share process traversal across both Codex liveness rules
 
 Keep exact-inode liveness for a bound session and path eligibility for

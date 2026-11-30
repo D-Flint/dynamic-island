@@ -198,6 +198,11 @@ def keyboard_state(path):
             "brightness": get(path, AURA_INTERFACE, "Brightness")}
 
 
+def keyboard_effects(path):
+    supported = get(path, AURA_INTERFACE, "SupportedBasicModes")
+    return [name for name, value in EFFECTS.items() if value in supported]
+
+
 def status():
     paths = device_paths()
     path = keyboard(paths)
@@ -209,14 +214,14 @@ def status():
         profiles[name] = {fan: {"enabled": enabled, "points": [
             {"temp": t, "pwm": p} for t, p in zip(temps, pwms)]}
             for fan, pwms, temps, enabled in curves}
-    supported = get(path, AURA_INTERFACE, "SupportedBasicModes")
+    effects = keyboard_effects(path)
     try:
         slash = slash_status(paths)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError):
         # A missing or older Slash interface must not disable keyboard or fan controls.
         slash = None
     return {**lighting, "effect": lighting["effect"] or "Static",
-            "effects": [k for k, v in EFFECTS.items() if v in supported],
+            "effects": effects,
             "activeProfile": next((k for k, v in PROFILES.items() if v == current), "Unknown"),
             "profiles": profiles, "slash": slash, **telemetry()}
 
@@ -268,7 +273,7 @@ def keyboard_lock():
         yield directory / "keyboard.json"
 
 
-def write_keyboard(request, before, read_state, intent_path):
+def write_keyboard(request, before, intent_path):
     saved = backup(before)
     settings = keyboard_wire(request)
     path = before["keyboard"]
@@ -276,7 +281,8 @@ def write_keyboard(request, before, read_state, intent_path):
                  "(uu(yyy)(yyy)ss)", EFFECTS[settings["effect"]], 0,
                  *settings["rgb"], *settings["rgb2"], settings["speed"], "Right")
     set_property(path, AURA_INTERFACE, "Brightness", "u", settings["brightness"])
-    after = read_state()
+    # Verify the same device that was backed up, independent of fan or Slash state.
+    after = keyboard_state(path)
     if any(after[key] != value for key, value in settings.items()):
         raise RuntimeError(f"ASUS did not retain the requested settings. Reload and retry. Previous settings: {saved}")
     if "brightnessPercent" in request:
@@ -289,10 +295,10 @@ def write_keyboard(request, before, read_state, intent_path):
 
 def apply_keyboard(request):
     with keyboard_lock() as intent_path:
-        before = status()
-        if request["effect"] not in before["effects"]:
+        path = keyboard()
+        if request["effect"] not in keyboard_effects(path):
             raise ValueError("This keyboard does not support that effect.")
-        return write_keyboard(request, before, status, intent_path)
+        return write_keyboard(request, keyboard_state(path), intent_path)
 
 
 def step_keyboard(direction):
@@ -307,7 +313,7 @@ def step_keyboard(direction):
             percent = max(0, min(100, current + step * 10))
             if percent != current:
                 request = dict(lighting, brightnessPercent=percent)
-                write_keyboard(request, before, lambda: keyboard_state(path), intent_path)
+                write_keyboard(request, before, intent_path)
             return {"ok": True, "brightnessPercent": percent}
 
         # Animated effects use the hardware steps. Leave their mode and colors intact.

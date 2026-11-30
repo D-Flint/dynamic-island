@@ -16,7 +16,7 @@ TestCase {
     property bool motionEnabled: false
     function tr(key) {
       const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
-        hardwareSelectedPoint: "Point %1 of %2", hardwarePickColorName: "Pick %1",
+        hardwareSelectedPoint: "Point %1 of %2", hardwarePointValue: "Point %1, %2°C, %3% fan duty", hardwarePickColorName: "Pick %1",
         hardwareEffectChoice: "Lighting effect, %1", hardwareSlashModeChoice: "Slash light animation, %1",
         hardwareResetColorName: "Reset %1", hardwarePickColor: "Edit color", hardwareResetColor: "Reset color",
         hardwarePercent: "%1%"}
@@ -30,8 +30,8 @@ TestCase {
     Island.HardwareView { id: view; x: 12; y: 12; width: 416; hub: hub }
   }
   function target(name) { return findChild(view, "hardware." + name) }
-  function reply() {
-    process.stdout.text = JSON.stringify({ok: true, state: hardwareState})
+  function reply(state = hardwareState) {
+    process.stdout.text = JSON.stringify({ok: true, state: state})
     process.running = false
     process.exited(0, 0)
   }
@@ -53,6 +53,7 @@ TestCase {
   function cleanup() {
     if (process.running) reply()
     tryCompare(view, "busy", false)
+    target("telemetryRequest").running = false
   }
   function readWrite() {
     tryCompare(process, "running", true)
@@ -64,7 +65,9 @@ TestCase {
     // The bridge drops verified percentage intent when a native write succeeds.
     delete hardwareState.brightnessPercent
     hardwareState = Object.assign({}, hardwareState, payload)
-    reply()
+    const lighting = Object.assign({}, payload)
+    delete lighting.action
+    reply(lighting)
   }
   function enterHex(field, value, finish) {
     field.forceActiveFocus()
@@ -111,6 +114,9 @@ TestCase {
   function test_static_brightness_drag_arrows_latest_edit_and_retry() {
     staticLighting(37)
     hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce"}
+    hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [{temp: 30, pwm: 12}]}}}
+    hardwareState.cpuTemp = 50
+    hardwareState.rpm = {CPU: 1600}
     view.loadState(hardwareState, "status")
     view.curveDirty = true
     const slider = target("brightness.slider")
@@ -145,6 +151,9 @@ TestCase {
     compare(view.error, "")
     verify(view.curveDirty)
     compare(view.slash, hardwareState.slash)
+    compare(view.snapshot.profiles, hardwareState.profiles)
+    compare(view.snapshot.cpuTemp, 50)
+    compare(view.snapshot.rpm.CPU, 1600)
   }
   function test_static_brightness_effect_switch_and_reopen() {
     staticLighting(37)
@@ -157,6 +166,7 @@ TestCase {
     apply(animated)
     verify(target("brightness.1").selected)
     verify(!target("brightness.slider").visible)
+    compare(view.snapshot.brightnessPercent, undefined)
 
     target("effect").activate()
     target("effect.Static").activate()
@@ -207,6 +217,33 @@ TestCase {
     keyClick(Qt.Key_Return)
     compare(view.section, "keyboard")
     compare(keyboard.color.a, 0)
+  }
+  function test_fan_telemetry_follows_visible_fans_tab() {
+    const telemetry = target("telemetryRequest")
+    const poll = target("telemetryTimer")
+    verify(!poll.running && !telemetry.running)
+    target("slash").activate()
+    verify(!poll.running && !telemetry.running)
+
+    // A sensor refresh can start as soon as Fans opens, even during Reload.
+    view.send({action: "status"})
+    target("fans").activate()
+    tryCompare(telemetry, "running", true, 500)
+    verify(process.running && poll.running)
+    compare(JSON.parse(telemetry.command[2]), {action: "telemetry"})
+    reply()
+    telemetry.stdout.text = JSON.stringify({ok: true, telemetry: {cpuTemp: 52, rpm: {CPU: 1500}}})
+    telemetry.running = false
+    telemetry.exited(0, 0)
+    compare(view.snapshot.cpuTemp, 52)
+    compare(view.snapshot.rpm.CPU, 1500)
+
+    view.visible = false
+    verify(!poll.running)
+    view.visible = true
+    tryCompare(telemetry, "running", true, 500)
+    target("keyboard").activate()
+    verify(!poll.running)
   }
   function test_slash_controls_apply_only_the_selected_setting() {
     hardwareState.slash = {enabled: false, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
