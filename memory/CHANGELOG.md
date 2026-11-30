@@ -1,5 +1,17 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Stop the agent monitor when the island is off
+
+[Osd.qml](../src/shell/Osd.qml) waits for saved preferences before starting
+`AgentStatus.py`. Turning the island off stops the follower and cancels any
+scheduled retry. Turning it back on resumes monitoring.
+
+Passed 40 targeted Python checks, 20 Agents Qt checks, and the
+[desktop lifecycle check](../tests/live_agent_monitor.py) for enabled retry,
+disabled retry cancellation, and toggle stop and resume. Installed and
+restarted Omarchy Shell with backup `backups/20261130-071726/`. The installed
+QML matched source, and the live check restored the user's disabled setting.
+
 ## 2026-11-30 — Use percentage brightness on the ASUS Fn keys
 
 The [GA403UV hwdb entry](../src/hardware/90-island-ga403uv-keyboard.hwdb) routes

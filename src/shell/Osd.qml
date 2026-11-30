@@ -237,10 +237,15 @@ Item {
     else { panelScroll.contentY = 0; Qt.callLater(function() { agentsPanel.focusDetail() }) }
     return true
   }
+  // Wait for saved preferences so a disabled island never starts the poller.
+  readonly property bool agentMonitorEnabled: preferencesReady && islandEnabled
+  onAgentMonitorEnabledChanged: {
+    codexRestart.stop()
+    codexStatus.running = agentMonitorEnabled
+  }
   Process {
     id: codexStatus
     command: ["python3", "-u", decodeURIComponent(Qt.resolvedUrl("AgentStatus.py").toString().replace(/^file:\/\//, "")), "follow", "--snapshots"]
-    running: true
     stdout: SplitParser {
       onRead: function(line) {
         try {
@@ -255,10 +260,10 @@ Item {
     onExited: {
       root.codex = {provider: root.codex.provider, sessionId: root.codex.sessionId, threadId: root.codex.threadId, providerLabel: root.codex.providerLabel, phase: "offline", title: root.codex.title, disconnected: "source-unavailable", selectionMode: root.codex.selectionMode}
       root.agentSnapshots = [root.codex]
-      codexRestart.restart()
+      if (root.agentMonitorEnabled) codexRestart.restart()
     }
   }
-  Timer { id: codexRestart; interval: 5000; onTriggered: codexStatus.running = true }
+  Timer { id: codexRestart; interval: 5000; onTriggered: if (root.agentMonitorEnabled) codexStatus.running = true }
 
   // ---- Daemon-admitted notifications; bounded history and priority queue ----
   property var notificationQueue: []
