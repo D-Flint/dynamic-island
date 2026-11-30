@@ -12,14 +12,23 @@ from pathlib import Path
 import time
 
 
-def codex_open_logs(proc_root=Path('/proc')):
-    """Find session logs held open by local Codex processes, without scanning history."""
-    sessions = (Path.home() / '.codex' / 'sessions').resolve()
+def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path('/proc')):
+    """Read bound liveness and discoverable rollout paths in one process traversal."""
+    sessions = (Path.home() / '.codex' / 'sessions').resolve() if discover else None
+    target = None
+    if bound_path is not None:
+        try:
+            target = os.stat(bound_path)
+        except OSError:
+            pass  # A missing binding does not stop automatic discovery.
     found = set()
+    bound_open = False
+    if target is None and not discover:
+        return bound_open, found
     try:
         processes = list(proc_root.iterdir())
     except OSError:
-        return found
+        return bound_open, found
     for process in processes:
         if not process.name.isdecimal():
             continue
@@ -27,40 +36,37 @@ def codex_open_logs(proc_root=Path('/proc')):
             if Path(os.readlink(process / 'exe')).name != 'codex':
                 continue
             for descriptor in (process / 'fd').iterdir():
-                try:
-                    path = Path(os.readlink(descriptor))
-                    if path.is_absolute() and path.is_relative_to(sessions) and path.name.startswith('rollout-') and path.suffix == '.jsonl':
+                # The bound inode may be held through an alternate path outside
+                # the discoverable tree, so the two descriptor checks are independent.
+                if target is not None and not bound_open:
+                    try:
+                        opened = descriptor.stat()
+                        bound_open = (opened.st_dev, opened.st_ino) == (target.st_dev, target.st_ino)
+                        if bound_open and not discover:
+                            return bound_open, found
+                    except OSError:
+                        pass
+                if discover:
+                    try:
+                        path = Path(os.readlink(descriptor))
+                    except OSError:
+                        continue
+                    if (path.is_absolute() and path.is_relative_to(sessions)
+                            and path.name.startswith('rollout-') and path.suffix == '.jsonl'):
                         found.add(str(path))
-                except OSError:
-                    continue
         except OSError:
             continue  # Processes and descriptors can disappear during the scan.
-    return found
+    return bound_open, found
+
+
+def codex_open_logs(proc_root=Path('/proc')):
+    """Find session logs held open by local Codex processes, without scanning history."""
+    return scan_codex_sessions(proc_root=proc_root)[1]
 
 
 def session_is_open(path, proc_root=Path('/proc')):
     """A bound log is live only while a Codex process holds that exact inode."""
-    try:
-        target = os.stat(path)
-        processes = list(proc_root.iterdir())
-    except OSError:
-        return False
-    for process in processes:
-        if not process.name.isdecimal():
-            continue
-        try:
-            if Path(os.readlink(process / 'exe')).name != 'codex':
-                continue
-            for descriptor in (process / 'fd').iterdir():
-                try:
-                    opened = descriptor.stat()
-                    if (opened.st_dev, opened.st_ino) == (target.st_dev, target.st_ino):
-                        return True
-                except OSError:
-                    continue
-        except OSError:
-            continue
-    return False
+    return scan_codex_sessions(path, discover=False, proc_root=proc_root)[0]
 
 
 class SessionFollower:

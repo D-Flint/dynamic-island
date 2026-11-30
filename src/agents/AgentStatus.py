@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from CodexStatus import SessionFollower, session_is_open, codex_open_logs
+from CodexStatus import SessionFollower, scan_codex_sessions
 from HermesStatus import HermesFollower
 
 
@@ -186,7 +186,11 @@ class AgentFollower:
         self.observed = {}
 
     def codex_snapshot(self, now):
+        return self._read_codex(now, discover=False)[0]
+
+    def _read_codex(self, now, *, discover):
         session_id, title = "", ""
+        open_logs = None
         try:
             binding = read_json(self.binding)
             session_id, path = binding["threadId"], binding["rolloutPath"]
@@ -196,7 +200,8 @@ class AgentFollower:
                 self.codex = SessionFollower(session_id, path)
                 self.codex_status = None
             phase = self.codex.poll()
-            if not session_is_open(path):
+            bound_open, open_logs = scan_codex_sessions(path, discover=discover)
+            if not bound_open:
                 phase = "offline"
             status = (session_id, phase)
             if status != self.codex_status:
@@ -205,18 +210,23 @@ class AgentFollower:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.codex = None
             phase = "offline"
+        # A malformed or stale binding can fail before the shared scan.
+        if discover and open_logs is None:
+            _, open_logs = scan_codex_sessions()
         limits = metadata({"limits": self.codex.limits}).get("limits", []) if self.codex and phase != "offline" else []
         # Keep reset evidence; the UI marks expired readings as awaiting update.
-        return dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
+        snapshot = dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
                     phase=phase, title=title, changedAt=self.codex_changed,
                     metadata={"limits": limits} if limits else {},
                     source="Bound Codex lifecycle", disconnected="session-closed" if self.codex and phase == "offline" else "source-unavailable" if phase == "offline" else "")
+        return snapshot, open_logs
 
     def snapshots(self, now=None):
         now = time.time() if now is None else now
-        snapshots = [self.codex_snapshot(now)]
+        bound, open_logs = self._read_codex(now, discover=True)
+        snapshots = [bound]
         live = {}
-        for path in sorted(codex_open_logs())[:MAX_SESSIONS]:
+        for path in sorted(open_logs)[:MAX_SESSIONS]:
             try:
                 entry = self.live_codex.get(path)
                 if entry is None:

@@ -1,5 +1,12 @@
 # Decisions
 
+## 2026-11-30 — Share process traversal across both Codex liveness rules
+
+Keep exact-inode liveness for a bound session and path eligibility for
+discovery in the same [scan](../src/agents/CodexStatus.py). These rules can
+classify the same descriptor differently. The follower shares enumeration
+and handles a missing or malformed binding while preserving automatic discovery.
+
 ## 2026-11-30 — Separate Agents countdown time from session projection
 
 Own report selection in the [Agents projection](../src/shell/IslandModel.js).

@@ -24,7 +24,8 @@ class HermesStatusTests(unittest.TestCase):
         self.gateway = self.home / "gateway_state.json"
         self.follower = AgentFollower(self.home / "bridge", self.home / "binding", self.home / "pin")
         self.follower.hermes = HermesFollower(self.home, self.proc)
-        discovery = patch("AgentStatus.codex_open_logs", return_value=set())
+        # Keep Codex's shared process scan outside the Hermes fixture.
+        discovery = patch("AgentStatus.scan_codex_sessions", return_value=(False, set()))
         discovery.start()
         self.addCleanup(discovery.stop)
 

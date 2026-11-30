@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Share one Codex discovery traversal per poll
+
+[AgentStatus.py](../src/agents/AgentStatus.py) uses [CodexStatus.py](../src/agents/CodexStatus.py)
+to inspect the bound session and discover other logs in one process-tree walk.
+The bound check matches an exact inode. Automatic discovery uses qualifying
+rollout paths under the sessions directory.
+
+Passed 41 targeted Python checks. The [process fixture](../tests/unit/python/test_agent_status.py)
+recorded one enumeration for bound and discovered sessions, covered an
+out-of-tree inode, log replacement, malformed binding fallback, and exit.
+
+The [desktop monitor check](../tests/live_agent_monitor.py) passed for toggle,
+restart, retry cancellation, and restoration of the original enabled state.
+
+Installed and restarted Omarchy Shell. The backup is `backups/20261130-093410/`.
+
 ## 2026-11-30 — Refresh Agents capacity at quota resets
 
 [IslandModel.js](../src/shell/IslandModel.js) projects quota availability
