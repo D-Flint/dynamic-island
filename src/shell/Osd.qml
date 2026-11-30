@@ -196,11 +196,14 @@ Item {
   // Inspection never changes the compact follower. Explicit identities survive loss.
   property string followedAgentKey: ""
   property string agentFollowMode: "inherit"
-  property double capacityNow: Date.now()
+  // Reuse the wall clock for countdown labels, but publish a new cluster only
+  // for telemetry, following, or a change in which reset deadlines have elapsed.
+  readonly property double capacityNow: now.getTime()
   readonly property string effectiveFollowedAgentKey: agentFollowMode === "manual" ? followedAgentKey : agentFollowMode === "auto" ? "" : (codex.selectionMode === "manual" ? codex.provider + "\0" + codex.sessionId : "")
   readonly property string effectiveAgentKey: selectedAgentKey
-  readonly property var agentCluster: Island.consolidateAgents(agentSnapshots.length ? agentSnapshots : [codex], effectiveFollowedAgentKey, capacityNow)
-  Timer { interval: 1000; running: true; repeat: true; onTriggered: root.capacityNow = Date.now() }
+  readonly property var agentProjection: Island.agentProjection(agentSnapshots.length ? agentSnapshots : [codex], effectiveFollowedAgentKey)
+  readonly property double agentCapacityCutoff: agentProjection.cutoffAt(capacityNow)
+  readonly property var agentCluster: agentProjection.clusterAt(agentCapacityCutoff)
   function followAgent(provider, session) {
     if (typeof provider !== "string" || typeof session !== "string" || !provider || !session || provider.length > 40 || session.length > 256) return false
     followedAgentKey = provider + "\0" + session; agentFollowMode = "manual"; return true

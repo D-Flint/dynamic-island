@@ -101,7 +101,7 @@ function quotaInfo(value) {
 
 // Capacity is shared by provider (one account per desktop). Select whole reports,
 // never merge values or use lifecycle/heartbeat timestamps as quota observations.
-function providerCapacity(rows, now) {
+function selectProviderCapacity(rows) {
   var groups = Object.create(null)
   ;(rows || []).filter(function(r) { return r.phase !== "offline" }).forEach(function(row) {
     var group = groups[row.provider] || (groups[row.provider] = {provider: row.provider, providerLabel: row.providerLabel, sessionCount: 0, reports: Object.create(null)})
@@ -123,11 +123,34 @@ function providerCapacity(rows, now) {
     }).map(function(w) {
       var q = Object.assign({}, group.reports[w])
       delete q.selectionKey
-      q.status = q.resetAt && Date.parse(q.resetAt) <= now ? "awaiting" : "available"
       return q
     })
     return {provider: provider, providerLabel: group.providerLabel, sessionCount: group.sessionCount, windows: windows}
   })
+}
+
+// Only quota availability needs wall time. Keep the selected report and its
+// observations intact when a reset invalidates the displayed values.
+function projectProviderCapacity(capacities, now) {
+  var projected = null
+  capacities.forEach(function(provider, providerIndex) {
+    var windows = null
+    provider.windows.forEach(function(report, reportIndex) {
+      if (report.resetAt && Date.parse(report.resetAt) <= now) {
+        if (!windows) windows = provider.windows.slice()
+        windows[reportIndex] = Object.assign({}, report, {status: "awaiting"})
+      }
+    })
+    if (windows) {
+      if (!projected) projected = capacities.slice()
+      projected[providerIndex] = Object.assign({}, provider, {windows: windows})
+    }
+  })
+  return projected || capacities
+}
+
+function providerCapacity(rows, now) {
+  return projectProviderCapacity(selectProviderCapacity(rows), now)
 }
 
 function compactCapacity(capacities, provider) {
@@ -141,8 +164,7 @@ function sessionLabel(row, rows) {
   return (row.name || row.providerLabel) + (!row.name || duplicate ? " · " + displayText(row.sessionId.slice(-8), 8) : "")
 }
 
-function consolidateAgents(snapshots, selectedKey, now) {
-  now = typeof now === "number" ? now : Date.now()
+function collectAgents(snapshots, selectedKey) {
   var all = [], keys = []
   for (var i = 0; i < Math.min((snapshots || []).length, 129); i++) {
     var clean = agentSnapshot(snapshots[i]), key = clean.provider + "\0" + clean.sessionId
@@ -170,7 +192,7 @@ function consolidateAgents(snapshots, selectedKey, now) {
     attentionCount: attention.length,
     agents: rows,
     allAgents: all,
-    capacities: providerCapacity(rows, now),
+    capacities: selectProviderCapacity(rows),
     disconnectedCount: all.length - rows.length,
     selected: selectedKey ? primary : null,
     primary: primary,
@@ -182,6 +204,40 @@ function consolidateAgents(snapshots, selectedKey, now) {
       total: rows.length,
       quota: primary.quota
     } : null
+  }
+}
+
+function projectAgentCapacity(cluster, now) {
+  var capacities = projectProviderCapacity(cluster.capacities, now)
+  return capacities === cluster.capacities ? cluster : Object.assign({}, cluster, {capacities: capacities})
+}
+
+function consolidateAgents(snapshots, selectedKey, now) {
+  return projectAgentCapacity(collectAgents(snapshots, selectedKey), typeof now === "number" ? now : Date.now())
+}
+
+// The shell uses the latest elapsed reset as a scalar QML dependency. Ordinary
+// clock ticks leave it unchanged, while clock jumps can cross it either way.
+function agentProjection(snapshots, selectedKey) {
+  var cluster = collectAgents(snapshots, selectedKey)
+  var resets = new Set()
+  cluster.capacities.forEach(function(provider) {
+    provider.windows.forEach(function(report) {
+      if (report.resetAt) resets.add(Date.parse(report.resetAt))
+    })
+  })
+  var deadlines = Array.from(resets).sort(function(a, b) { return a - b })
+  return {
+    cutoffAt: function(now) {
+      var start = 0, end = deadlines.length
+      while (start < end) {
+        var middle = Math.floor((start + end) / 2)
+        if (deadlines[middle] <= now) start = middle + 1
+        else end = middle
+      }
+      return start ? deadlines[start - 1] : -Infinity
+    },
+    clusterAt: function(cutoff) { return projectAgentCapacity(cluster, cutoff) }
   }
 }
 
@@ -417,6 +473,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     agentSnapshot: agentSnapshot,
     consolidateAgents: consolidateAgents,
+    agentProjection: agentProjection,
     agentProviders: agentProviders,
     quotaInfo: quotaInfo,
     remainingQuotaPercent: remainingQuotaPercent,

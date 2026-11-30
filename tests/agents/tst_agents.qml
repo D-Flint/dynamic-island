@@ -12,8 +12,11 @@ TestCase {
   property var snapshots: []
   QtObject {
     id: hub
-    property var agentCluster: Model.consolidateAgents(test.snapshots, effectiveFollowedAgentKey, capacityNow)
-    property double capacityNow: Date.now()
+    property date clock: new Date()
+    readonly property double capacityNow: clock.getTime()
+    readonly property var agentProjection: Model.agentProjection(test.snapshots, effectiveFollowedAgentKey)
+    readonly property double agentCapacityCutoff: agentProjection.cutoffAt(capacityNow)
+    readonly property var agentCluster: agentProjection.clusterAt(agentCapacityCutoff)
     property string effectiveFollowedAgentKey: ""
     property string selectedAgentKey: ""
     property string effectiveAgentKey: selectedAgentKey
@@ -31,6 +34,7 @@ TestCase {
     function revealFocus(item) {}
     function selectAgent(provider, session) { selectedAgentKey = provider + "\0" + session; agentsView = "detail"; view.focusDetail() }
   }
+  SignalSpy { id: clusterChanges; target: hub; signalName: "agentClusterChanged" }
   Rectangle {
     id: scene
     width: 500; height: view.implicitHeight + 32; color: "#08090B"
@@ -43,6 +47,7 @@ TestCase {
     test.forceActiveFocus()
     view.visible = true; view.historyOpen = false; view.focusedRowKey = ""; hub.effectiveFollowedAgentKey = ""
     hub.selectedAgentKey = ""; hub.agentsView = "list"; hub.motionEnabled = false
+    hub.clock = new Date()
     snapshots = [live("working", {action: "Running tests", activity: "executing"})]
     wait(0)
     child("agentSessions").contentY = 0
@@ -60,6 +65,44 @@ TestCase {
     const meter = child("remainingQuotaMeter")
     verify(!!meter)
     compare(meter.width, meter.parent.width * 0.96)
+  }
+  function test_capacity_clock_only_publishes_at_resets() {
+    const resetAt = "2026-11-11T13:00:00Z"
+    const deadline = Date.parse(resetAt)
+    hub.clock = new Date(deadline - 120000)
+    snapshots = [live("working", {limits: [{window: "5h", source: "Fixture", usedPercent: 40, resetAt: resetAt}]})]
+    wait(0)
+    const rows = hub.agentCluster.agents
+    const delegate = child("agentRow-one")
+    const report = hub.agentCluster.capacities[0].windows[0]
+    clusterChanges.clear()
+
+    // Countdown text advances independently of any session or quota publication.
+    compare(view.resetText(report), "quotaResetMinutes 2")
+    hub.clock = new Date(deadline - 60000)
+    compare(view.resetText(report), "quotaResetMinutes 1")
+    compare(clusterChanges.count, 0)
+
+    hub.clock = new Date(deadline)
+    compare(hub.agentCluster.capacities[0].windows[0].status, "awaiting")
+    compare(view.resetText(hub.agentCluster.capacities[0].windows[0]), "quotaResetPassed")
+    compare(clusterChanges.count, 1)
+    verify(hub.agentCluster.agents === rows)
+    compare(child("agentRow-one"), delegate)
+
+    hub.clock = new Date(deadline + 1000)
+    compare(clusterChanges.count, 1)
+    hub.clock = new Date(deadline - 1000)
+    compare(hub.agentCluster.capacities[0].windows[0].status, "available")
+    compare(clusterChanges.count, 2)
+    verify(hub.agentCluster.capacities[0].windows[0] === report)
+
+    // A newer report and reset replace the projection even if the wall clock
+    // hasn't ticked since the earlier window expired.
+    hub.clock = new Date(deadline)
+    snapshots = [live("working", {limits: [{window: "5h", source: "Fixture", usedPercent: 5, resetAt: "2026-11-11T18:00:00Z"}]})]
+    compare(hub.agentCluster.capacities[0].windows[0].status, "available")
+    compare(view.overviewValue(hub.agentCluster.capacities[0].windows[0]), "quotaRemaining 95")
   }
   function test_keyboard_selection_and_stability() {
     const row = child("agentRow-one")

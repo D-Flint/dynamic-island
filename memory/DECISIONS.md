@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-11-30 — Separate Agents countdown time from session projection
+
+Own report selection in the [Agents projection](../src/shell/IslandModel.js).
+The [shell](../src/shell/Osd.qml) uses the latest elapsed reset as the clock
+dependency of the projected cluster, so countdown text can continue ticking
+while session rows remain stable. Rechecking wall time in both directions
+covers clock changes.
+
 ## 2026-11-30 — Keep notification history separate from live presentation
 
 The [notification daemon](../src/notifications/Notifications.qml) owns

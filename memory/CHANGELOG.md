@@ -1,5 +1,19 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Refresh Agents capacity at quota resets
+
+[IslandModel.js](../src/shell/IslandModel.js) projects quota availability
+from the reports selected during session consolidation. [Osd.qml](../src/shell/Osd.qml)
+uses the existing wall clock for countdowns and republishes the Agents cluster
+when snapshots, following, or elapsed reset deadlines change.
+
+The [Agents Qt checks](../tests/agents/tst_agents.qml) verified zero publications
+between resets, a status update at reset, stable session rows and delegates,
+clock reversal, and fresh reports. All 21 Agents Qt results and all 12 Node
+suites passed.
+
+Installed and restarted Omarchy Shell. The backup is `backups/20261130-093410/`.
+
 ## 2026-11-30 — Reconcile notification history in batches
 
 [Notifications.qml](../src/notifications/Notifications.qml) caches the
