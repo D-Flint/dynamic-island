@@ -1203,7 +1203,8 @@ Item {
         transformOrigin: Item.Top
         // Ease panel opacity out quickly so entering/exiting content responds immediately with the surface morph.
         NumberAnimation { id: panelFade; target: panelScroll; property: "opacity"; easing.type: Easing.OutCubic }
-        NumberAnimation { id: pageReveal; target: panelScroll; property: "pageOpacity"; to: 1; duration: Style.duration(200); easing.type: Easing.OutSine }
+        // Match AgentView's 160ms OutCubic entrance so tab page reveals feel cohesive across expanded views.
+        NumberAnimation { id: pageReveal; target: panelScroll; property: "pageOpacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
         function resetScroll() { cancelFlick(); contentY = 0 }
         function updateVisibility(animate) {
           const endpoint = root.expandedAny ? 1 : 0

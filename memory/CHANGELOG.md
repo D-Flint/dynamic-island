@@ -1,5 +1,23 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Align pageReveal easing and duration with codebase standard
+
+Updated `pageReveal` in [Osd.qml](../src/shell/Osd.qml) from `Style.duration(200)`
+with `Easing.OutSine` to `Style.duration(160)` with `Easing.OutCubic` (matching
+[AgentView.qml](../src/agents/AgentView.qml)) per
+[plan 007](../animation-plans/007-page-reveal-cohesion.md), preserving `panelFade`,
+`settlePage()`, and `revealPage()`.
+
+Passed `/usr/lib/qt6/bin/qmllint src/shell/Osd.qml` (exited `0`; 0 syntax errors
+and 0 warnings on `pageReveal`) and all 9 offline Qt Quick suites
+(`python tools/check.py qml`: 21 agents, 15 audio, 7 display, 16 hardware, 22
+layout, 35 music, 12 notifications, 4 settings, 13 timer). Installed the plugin
+(`python install.py --restart-shell`, backup `backups/20261130-130004/`) and
+verified live `omarchy-shell island expand` / `selectTab configuration` /
+`selectTab activity` / `collapse` / `state` transitions back to collapsed state
+(`expanded: false`, `morph: 0`). Manual visual feel-check of switching tabs inside
+the expanded Dynamic Island remains for the user.
+
 ## 2026-11-30 — Tighten notificationBell rotation timing and easing
 
 Updated `notificationBell` `SequentialAnimation on rotation` in [Osd.qml](../src/shell/Osd.qml)
