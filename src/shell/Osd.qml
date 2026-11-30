@@ -558,9 +558,10 @@ Item {
     instantCompactChange = true
     try { change() } finally { Qt.callLater(restoreCompactMotion) }
   }
+  // Responsive deceleration (220ms OutCubic) for compact pill width/position changes while honoring Style.duration(...) scaling.
   component CompactGeometryAnimation: NumberAnimation {
-    duration: Style.duration(280)
-    easing.type: Easing.InOutSine
+    duration: Style.duration(220)
+    easing.type: Easing.OutCubic
   }
   function moveCompactGeometry(animation, endpoint, animated) {
     animation.stop()
