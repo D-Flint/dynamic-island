@@ -81,6 +81,12 @@ This direction supersedes the colored accent and cool-tinted values above; it is
 
 Use the shell's configured Style.font.family throughout. Headline, title and body roles distinguish status from its session title and supporting metadata. Compact labels fit the native bar. Notification titles wrap to three lines and bodies to six; session names and track titles wrap to two lines.
 
+Compact synced lyrics stay on one line at the normal 12px font size. Grow and
+shrink the pill to each line's measured width plus artwork, controls, agent
+indicator, gaps and padding. Lyrics can exceed the saved compact width limit;
+only the display edges bound them. Lines wider than the display retain the
+existing marquee. Keep bar height unchanged and do not wrap or shrink lyrics.
+
 ## Layout
 
 **Current compact-pill direction:** Each compact pill follows the configured bar

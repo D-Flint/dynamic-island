@@ -1,5 +1,28 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Preserve hover-preview dismissal through display confirmation
+
+[Osd.qml](../src/shell/Osd.qml) now enters display confirmation via
+`openCategory("displays", root.hoverPreview)` instead of dropping hover-preview
+ownership, and re-arms `focusGrab` when confirmation ends if the compositor
+cleared the grab during reload. [HubTransitions.qml](../src/shell/HubTransitions.qml)
+re-evaluates `syncPointer()` when `closeProtected` lifts on an open preview so
+leaving during or after confirmation closes the expanded island automatically.
+
+Added three regression cases in [tst_hub_transitions.qml](../tests/layout/tst_hub_transitions.qml).
+Passed 22 layout/hub Qt results and 7 [display Qt results](../tests/display/tst_display_view.qml)
+(`python tools/check.py qml layout display`), and all 12 Node model suites (15 test
+items via `python tools/check.py node`). On the live desktop (`eDP-2`, single
+connected output), `python tests/live_input.py` passed in both Island and Notch
+appearances, and a live virtual-pointer check verified hover → Displays → real
+refresh-rate preview/confirm (120 Hz → 60 Hz) → unhover auto-close both when
+leaving after **Keep changes** and when already outside when confirmation ends.
+Restored the original 60 Hz layout (`island-displays.json`), cursor, and
+collapsed state. Output-migration hold behavior was covered in Qt tests with one
+physical display connected.
+
+Installed and restarted Omarchy Shell. The backup is `backups/20261130-104436/`.
+
 ## 2026-11-30 — Centralize shared hub preview and focus transitions
 
 [HubTransitions.qml](../src/shell/HubTransitions.qml) owns preview entry,
@@ -362,6 +385,20 @@ Confirmed the installed view and catalog match source. Opened the 440 px live
 tab on eDP-2 with 40 retained rows and collapsed it again. Group clicks,
 keyboard focus, and acknowledgement were exercised in Qt Quick.
 
+## 2026-11-20 — Group notification history by source
+
+[NotificationView.qml](../src/notifications/NotificationView.qml) groups history
+by originating app. Source headers show a notification count and can collapse or
+expand their rows independently; filters, unread state, and message disclosures
+continue to apply. Compact notification previews remain unchanged.
+
+Passed all 9 [notification Qt checks](../tests/notifications/tst_notification_view.qml),
+including source grouping and collapse, plus JSON parsing for the English strings.
+Installed the view and English strings directly, preserving the earlier files in
+`backups/notifications-source-group-20261120/`. Restarted Omarchy Shell and
+visually confirmed source headers and grouped rows on eDP-2. Groups start expanded;
+select a source header to collapse its rows.
+
 ## 2026-11-20 — Reserve button outlines for emphasis
 
 [Shared buttons](../src/shell/IslandButton.qml) and
@@ -430,6 +467,12 @@ with the project installer and restarted Omarchy Shell, with backup
 `backups/20261120-070829/`. Verified both tab switches live on eDP-2 and
 collapsed the preview. See [Keyboard RGB selected](../review-assets/hardware-tabs-both-outlined-keyboard.png)
 and [Fan curves selected](../review-assets/hardware-tabs-both-outlined-fans.png).
+
+## 2026-11-20 — Set a three-size lyric hierarchy
+
+`MusicView.qml` renders the active lyric at 16 px, the next at 14 px, and the
+third at 12 px. The Qt music suite covers all three sizes; installation and
+desktop verification are pending.
 
 ## 2026-11-20 — Use outlines for the Hardware tabs
 
@@ -838,6 +881,25 @@ pointer and focus restored; panel collapsed and hardware unchanged. Evidence:
 `hardware-transfer-{island,notch}.png`. Save replaces one local preset per
 selection; additional versions can be kept by copying JSON into separate files.
 
+## 2026-11-14 — Return idle agent sessions to the clock
+
+`IslandModel.js` admits only active work or attention to the compact activity
+policy. `Osd.qml` filters idle sessions out of compact rows and provider icons,
+retaining their details and capacity in the Agents panel. Ready, Inactive and
+Interrupted sessions return to the clock even when followed or preferred;
+Working, Waiting and Error still surface Agents with existing activity priority.
+
+Installed with shell restart, backup `backups/20261114-125705/`. Five Node suites
+passed, including the new lifecycle/follow/preference/indicator regression in
+`test_agent_idle_clock.mjs`; all 36 agent/Codex Python checks passed. Live state
+confirmed the idle session no longer occupied compact space. Installed QML was
+also exercised in a separate temporary Quickshell with isolated state and
+synthetic lifecycle transitions in both appearances. `tests/live_agent_idle.py`
+records that check; evidence is `review-assets/idle-clock-verification.json` and
+the visually inspected `idle-clock-SYNTHETIC-*.png` captures. The active production
+conversation remained working during verification; no actual completion capture
+was taken. The preview process was removed and the production island collapsed.
+
 ## 2026-11-14 — Use an icon for the Hardware tab
 
 `Osd.qml` replaces the Hardware label with a chip icon in a 36 px tab, matching
@@ -959,3 +1021,302 @@ the native panel was open. Header captures were visually reviewed:
 focus release, restored appearance and preserved playback. Left the island
 collapsed. Right/middle clicks and keyboard activation were not separately
 exercised; they use the existing clock IPC, timezone command and button handlers.
+
+## 2026-11-13 — Show remaining quota consistently
+
+`IslandModel.js`, `AgentView.qml` and `Osd.qml` now present remaining percentages
+and meter fill throughout the overview, detail and compact status. Prefer an
+explicit remaining value, otherwise subtract reported usage from 100. Raw reports
+are preserved; missing/expired readings do not become invented percentages.
+`DESIGN.md` records the new convention. Installed with shell restart using
+`python install.py --restart-shell` (backup `backups/20261113-222816/`). All 19
+Agents QML tests, the new quota conversion suite, and the capacity, island and
+music/agent handoff model suites passed. Inspected live screenshot:
+`review-assets/quota-remaining-live.png`; both providers show remaining capacity.
+Playback was preserved and the panel left collapsed.
+
+## 2026-11-13 — Keep music visible alongside agent activity
+
+`IslandModel.js` lowers ordinary Agents recency during playback, allowing the
+existing music-pill provider logo and working indicator to remain visible.
+Completion keeps the media player visible. Attention states, explicit Agents
+preference, notifications, OSD and timer priority retain their existing behavior.
+Installed with `python install.py --restart-shell`; backup:
+`backups/20261113-220522/`. Live IPC and an inspected cropped screenshot confirm
+music and Codex working together (`review-assets/media-agent-handoff-live.png`).
+`test_media_agent_handoff.mjs` covers work, completion, offline and interrupted
+states, indicator width, attention and priority exceptions. It and the island,
+indicator and capacity model suites passed, plus all 41 agent/Codex/lyrics Python
+tests. Completion was verified by model regression; this active conversation
+was still working during the live capture. Playback was left unchanged.
+
+## 2026-11-13 — Discover running Codex sessions
+
+`CodexStatus.py` and `AgentStatus.py` discover session logs held open by live
+local Codex processes, without scanning saved history. Completed subagents and
+the internal guardian are excluded, while working and attention states remain
+visible. Installed with `python install.py` (backup `backups/20261113-075724/`)
+and restarted the shell. Live IPC showed one agent, `Codex · Working`, for the
+current conversation. All 41 agent, Codex and lyrics tests and the island model
+tests passed. Discovery requires access to `/proc` and the standard
+`~/.codex/sessions` directory; manually followed offline sessions remain visible.
+
+## 2026-11-13 — Stop showing closed Codex sessions as ready
+
+`CodexStatus.py` and `AgentStatus.py` now report the bound Codex session offline
+when no local Codex process holds its exact log open, allowing the clock to
+return. The check uses Linux `/proc` and depends on access to the process file
+descriptors. A manually followed offline session still appears as Unavailable.
+Installed with `python install.py` (backup `backups/20261113-075326/`) and
+restarted the shell. The live island reported the bound session offline, zero
+agents and the clock; the check also recognized the current live Codex log.
+All 37 agent, Codex and lyrics Python tests and the island model tests passed.
+The existing binding still follows only its specified conversation.
+
+## 2026-11-12 — Remove island glass highlight
+
+- Replaced the compact and expanded surface gradients with a uniform translucent dark tint and removed the inner highlight in `Osd.qml`; compositor blur remains scoped to the island.
+- Installed with `python install.py` and restarted the shell. `node tests/unit/node/test_island_model.mjs` and `git diff --check` passed. Live visual inspection and compositor blur verification remain outstanding.
+
+# Change log
+
+Record user-visible changes here when they are implemented. Include the relevant
+files, installation state, verification performed, and any known limitations.
+Keep older entries as history; update `HANDOFF.md` when current guidance changes.
+
+## 2026-11-12 — Match activity tab button sizes
+
+The Music, Agents and active Timer tabs in `Osd.qml` now use the same 36×32
+icon-button dimensions as the notification and settings controls. Installed with
+`python install.py` (backup `backups/20261112-214219/`) and restarted the shell.
+`node tests/unit/node/test_island_model.mjs` passed. The rendered panel was not independently
+captured or visually inspected after installation.
+
+## 2026-11-12 — Follow the current Codex conversation
+
+`codex-session.json` now points to the current conversation instead of the
+previous session, which was reporting Ready while this one was working. Installed
+with `python install.py --restart-shell` (backup `backups/20261112-212348/`).
+Live island state showed music playing, Codex working and `codex` in the music
+pill's provider list. The binding follows one exact conversation and needs
+updating when switching sessions; visual rendering was not independently captured.
+
+## 2026-11-12 — Verify lyric and OSD fixes
+
+`Lyrics.py` skips invalid, non-finite, negative or boolean candidate durations
+when matching a recording. `Osd.qml` pauses OSD expiry while settings are open
+and resumes it on close. Installed with `python install.py` (backup
+`backups/20261112-210546/`) and restarted the shell. Installed sources match;
+nine lyric tests and `tests/live_osd.py` passed, including settings pause,
+replacement and expiry. Physical hardware transitions remain untested.
+
+## 2026-11-12 — Synchronize notification quiet state
+
+`Notifications.qml` informs `Osd.qml` when DND changes; the island relies on
+the daemon's delivery decision, including allowed critical exceptions. This
+fixes previews remaining suppressed after DND is turned off. Installed with
+`python install.py` (backup `backups/20261112-172624/`) and restarted the shell.
+Python, JavaScript and QML parser checks passed. Live tests passed for normal
+suppression, the daemon-approved critical exception and previews after DND;
+temporary notifications were dismissed and the original DND state restored.
+
+## 2026-11-12 — Recognize the existing Lua shortcut
+
+`ConfigureShortcut.py` recognizes the island's existing Hyprland Lua binding
+when the single live binding matches the exact saved island binding and its
+description. It still rejects duplicate and conflicting bindings. Shortcut
+unit tests passed, including Lua and duplicate cases. Installed with
+`python install.py` (backup `backups/20261112-172011/`) and restarted the
+shell. Reselecting the current shortcut succeeded without changing the user
+bindings file. A synthetic keypress did not trigger the binding, so physical
+keyboard activation remains unverified.
+
+## 2026-11-12 — Handle malformed OSD maximum
+
+`OsdModel.js` falls back to a maximum of 100 for an invalid maximum, avoiding
+NaN percentages. `install.py` now includes and backs up the imported model.
+The OSD model regressions, JavaScript suites and installer import-manifest
+check passed. Installed with `python install.py` (backup
+`backups/20261112-171611/`) and restarted the shell. Live synthetic volume
+and brightness OSD previews, including an invalid maximum and expiry, passed
+without changing actual audio or display brightness.
+
+## 2026-11-12 — Fix active notification acknowledgement
+
+`NotificationView.qml` retains the hub and notice identity before updating the
+notification list, whose update can destroy the clicked delegate synchronously.
+Acknowledging an active notice now also clears its transient presentation.
+The Qt notification interaction tests cover filtering, mark-all, opening and
+acknowledging full and compact notices; all five cases passed. The JavaScript
+island model suite and live panel smoke check passed. Installed with
+`python install.py` (backup `backups/20261112-165925/`) and restarted the shell;
+the installed view matches the source. The acknowledgement was exercised with
+a test hub, not a real daemon notification. The broader feature audit continues.
+
+## 2026-11-12 — Bind the current Codex session
+
+Updated `codex-session.json` to this conversation's rollout. Installed with
+`python install.py` (backup `backups/20261112-165010/`) and restarted the shell.
+Live state reports Codex working and includes its logo beside music. The agents
+pill is in overflow at the current compact width. The binding follows this exact
+conversation and must be updated when switching to another Codex session.
+
+## 2026-11-12 — Use icons for expanded activity tabs
+
+`Osd.qml` shows music, agent and timer icons in the expanded activity tabs,
+retaining accessible names, keyboard navigation and the agent attention marker.
+Installed with `python install.py` (backup `backups/20261112-164842/`) and
+restarted the shell. The model test currently fails on an unrelated notification
+priority expectation; the changed controls have not been visually verified.
+
+## 2026-11-12 — Show only working agents beside music
+
+`Osd.qml` filters music-pill logos to providers with a working session. The
+local Codex binding was updated to the current conversation; the old binding
+followed an interrupted session. Nine Codex status tests passed. Installed with
+`python install.py` (backup `backups/20261112-160527/`) and restarted the shell.
+Live state showed one Codex logo for a working session and excluded a ready
+Antigravity session. The indicator clearing after this turn was not observed.
+The binding follows this exact conversation and must be updated for another.
+
+## 2026-11-12 — Show connected agent logos beside music
+
+`Osd.qml` includes all non-offline agent providers beside the music pill,
+including ready and interrupted sessions; the activity ring still runs only
+while working. The 18 agent Qt tests passed. Installed with `python install.py`
+(backup `backups/20261112-160326/`) and restarted the shell. Live state showed
+the music pill selecting Antigravity and Codex; appearance was not separately
+captured.
+
+## 2026-11-12 — Match Liner video titles
+
+`Lyrics.py` removes recognized descriptive pipe suffixes such as “Low Bass
+Singer Cover” before searching, retaining exact artist and duration checks.
+All five lyric unit tests passed. The actual Liner track “Sixteen Tons” by Geoff
+Castellucci matched 46 synced lines from LRCLIB; after installation and a shell
+restart, the running island reported those lyrics ready and active. Backup:
+`backups/20261112-160048/`. Other title formats and tracks without matching
+synced lyrics can still remain unavailable.
+
+## 2026-11-12 — Increase lyric lead to 350 ms
+
+`MusicModel.js` selects synced lyrics 350 ms before their timestamps. The
+lyric model tests passed. Installed with `python install.py` (backup
+`backups/20261112-155656/`) and restarted the shell. Player position accuracy
+and the 50 ms refresh interval affect perceived timing.
+
+## 2026-11-12 — Increase lyric lead to 300 ms
+
+`MusicModel.js` selects synced lyrics 300 ms before their timestamps. The
+lyric model tests passed. Installed with `python install.py` (backup
+`backups/20261112-155512/`) and restarted the shell. Player position accuracy
+and the 50 ms refresh interval affect perceived timing.
+
+## 2026-11-12 — Increase lyric lead
+
+`MusicModel.js` now selects synced lines 250 ms ahead of their timestamps.
+The lyric model tests passed. Installed with `python install.py` (backup
+`backups/20261112-155315/`) and restarted the shell. Player position accuracy
+and the 50 ms refresh interval still affect perceived timing.
+
+## 2026-11-12 — Keep compact lyric through gaps
+
+`MusicModel.js` and `Osd.qml` keep the last nonblank lyric in the compact pill
+during timed instrumental gaps. Before the first lyric or without lyrics, the
+track title remains the fallback. The lyric model checks and all 27 music Qt
+tests passed. Installed with `python install.py` (backup
+`backups/20261112-155112/`) and restarted the shell; a live instrumental gap was
+not separately observed.
+
+## 2026-11-12 — Earlier synced lyrics
+
+`MusicModel.js` selects synced lyric lines 200 ms before their timestamps;
+`Osd.qml` refreshes playback position every 50 ms while playing. The timing
+boundary and seek model tests pass (`node tests/unit/node/test_music_model.mjs`). Installed with
+`python install.py` (backup `backups/20261112-154821/`) and restarted the shell.
+Actual display timing remains subject to polling and player position accuracy.
+
+## 2026-11-12 — Restore playing media after shell restart
+
+`Osd.qml` no longer treats the first arriving agent snapshot as newer activity
+when media is already playing. Later agent changes still update activity
+recency. Installed with `python install.py` (backup `backups/20261112-154604/`)
+and restarted the shell. Live island state showed music playing and selected
+after agent sessions loaded, without changing playback. The first agent snapshot
+while music is playing is treated as startup state even if it arrives later.
+
+## 2026-11-12 — Compact audio visualizer placement
+
+Moved the five audio bars to the left of the artwork and enlarged them in
+`Osd.qml`, adjusting compact width allocation to fit. Installed with
+`python install.py`; backup: `backups/20261112-154153/`. The music Qt suite
+passed 27 tests and `git diff --check` passed. The installer reported a playing
+media session after reload; the live appearance and audio response were not
+visually verified.
+
+## 2026-11-12 — Agents and compact media refinement
+
+**Installed:** Changes below were installed with `python install.py`; the latest
+installation backup is `backups/20261112-153420/`. Installation rescans the
+plugin and collapses the island. The shell was also restarted earlier in this
+session. These changes are present in the working tree and were not committed.
+
+**Agents overview:** `AgentView.qml` shows at most one five-hour and one weekly
+usage window per provider, with the reported percentage, a matching bar, and a
+relative reset time. `IslandModel.js` selects named windows such as `3p-5h` and
+`3p-weekly`, preferring the most recently observed candidate; unspecified windows
+are not guessed. This can select one of several named buckets for a provider, so
+the overview does not represent all model-specific quotas. Expired readings show
+that an update is awaited. Session rows use provider logos and status icons;
+working status animates when motion is enabled. Missing action text and the
+disconnected count are omitted from the overview; session inspection remains.
+
+**Sizing:** `Osd.qml` sizes the fixed transparent Wayland surface to the display
+and lets the visible panel grow with its content up to the screen boundary.
+`AgentView.qml` shares its bounded list space between capacity and sessions,
+which remain scrollable when necessary. Width follows category-specific content
+rules; it is not an unrestricted measurement of every child.
+
+**Compact Agents:** `Osd.qml` shows up to three session logo/status pairs,
+separated by `|`, followed by an overflow count when needed. A current five-hour
+usage percentage appears between each logo and status. If only remaining
+percentage is reported, the display calculates usage as `100 - remaining`;
+expired or unavailable values are omitted. Provider-level usage is shared among
+that provider's displayed sessions.
+
+**Compact media:** A divider separates the player from agent indicators. Only
+providers with a `working` session appear beside media. `AudioLevels.py` samples
+the default output monitor using `pactl` and `parec` and calculates five
+frequency-band levels locally; `Osd.qml` displays them as five bars. The helper
+runs only while media is playing, the compact player is visible, and motion is
+enabled; it stops on collapse into another view, pause, or reduced motion. It
+monitors the default output, which may include other applications and may not be
+the player's actual output if the player is routed elsewhere. The installer now
+copies and backs up the helper.
+
+**Verification:** The Agents Qt suite passed 18 tests, the shared-surface Qt
+suite passed 11 tests, and the music Qt suite passed 27 tests at the relevant
+stages. Python compilation of `AudioLevels.py` and `install.py` passed, as did
+`git diff --check` for the edited files. The broader `node tests/unit/node/test_island_model.mjs`
+run failed on an existing notification-priority assertion (`important` versus
+`action`), after the new window-selection assertions passed. Live visual checks
+of the later sizing, compact indicators, and audio response were not completed;
+the sandbox could not connect to the desktop audio server. Verify on the live
+desktop, including playback, output changes, pause, reduced motion and clipping.
+## 2026-11-14 — Enlarge navigation icons
+
+`Osd.qml` increases the expanded activity, Hardware, notification and settings
+icons from 10 to 16 px while retaining the existing button dimensions. The
+island model checks passed and `git diff --check` reported no whitespace errors.
+Installed with shell restart; backup `backups/20261114-083209/`. A desktop
+capture confirmed all four visible icons render larger without clipping; the
+island was collapsed afterward. The installer also deployed existing workspace
+changes at the user's request.
+## 2026-11-14 — Center navigation icons
+
+`Osd.qml` offsets the navigation glyphs to visually center them and places the
+agent attention dot independently so it does not move the icon. Installed with
+shell restart; backup `backups/20261114-134433/`. A live desktop capture was
+visually checked with music, agents, hardware, notifications and settings tabs;
+the island was collapsed afterward. The attention-dot state was not exercised.
+

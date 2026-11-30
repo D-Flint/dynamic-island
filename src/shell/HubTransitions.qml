@@ -14,6 +14,9 @@ QtObject {
 
   property bool previewAllowed: true
   property bool closeProtected: false
+  // Re-evaluate pointer occupancy when protection lifts so a preview whose
+  // pointer left during a display confirmation closes without extra movement.
+  onCloseProtectedChanged: if (!closeProtected && isPreview) syncPointer()
   property bool pointerInside: false
   // Observe the combined binding after it changes. A handler on one input
   // can otherwise run before the binding has received that input's new value.

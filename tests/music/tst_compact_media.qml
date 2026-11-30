@@ -1,27 +1,37 @@
 import QtQuick
 import QtTest
 import "../.." as Island
+import "../../IslandModel.js" as Model
 
 TestCase {
   id: test
   name: "CompactMediaTitle"
-  width: 400; height: 100
+  width: 1440; height: 100
   when: windowShown
   visible: true
   readonly property string longTitle: "RIZER - ចងចាំ //(Remember) // [Lyrics Song with a deliberately long title]"
 
+  property bool lyricMode: false
+  property real screenBudget: 1424
+  readonly property real mediaChrome: 132
+  readonly property var lyricLayout: Model.compactLayout({
+    music: {active: true, fitContent: lyricMode},
+    contentWidths: {music: label.implicitWidth + 78},
+    agentIndicatorWidth: 54, availableWidth: 360, screenWidth: screenBudget
+  })
   Rectangle {
     id: scene
-    width: 360; height: 26; radius: 13; color: "#202228"
+    width: test.lyricMode ? test.lyricLayout.width : 360; height: 26; radius: 13; color: "#202228"
     Rectangle { x: 12; y: 4; width: 18; height: 18; radius: 5; color: "#606060" }
     Island.CompactMediaTitle {
       id: label
       x: 38; width: 282; height: implicitHeight; anchors.verticalCenter: parent.verticalCenter
       font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12; color: "#f6f6f6"
     }
-    Text { x: 328; width: 20; anchors.verticalCenter: parent.verticalCenter; text: "Ⅱ"; color: "#f6f6f6" }
+    Text { x: scene.width - 32; width: 20; anchors.verticalCenter: parent.verticalCenter; text: "Ⅱ"; color: "#f6f6f6" }
   }
   function init() {
+    lyricMode = false; screenBudget = 1424
     label.width = 282; label.active = true; label.motionEnabled = true
     label.targetWidth = Qt.binding(function() { return label.width })
     label.visible = true; label.text = longTitle
@@ -108,6 +118,68 @@ TestCase {
     label.targetWidth = 20
     label.width = 20
     verify(label.scrolling, "Lyrics wider than the available space must still scroll")
+  }
+  function enableLyric(text) {
+    label.text = text
+    lyricMode = true
+    label.width = Qt.binding(function() { return Math.max(0, scene.width - test.mediaChrome) })
+  }
+  function test_dynamic_lyric_width_data() {
+    return [
+      {tag: "normal", text: "A complete synthetic lyric line"},
+      {tag: "long", text: "A longer synthetic lyric stays visible from its beginning to its ending"},
+      {tag: "beyond-old-cap", text: "A synthetic line long enough to exceed the old seven hundred pixel cap at the normal font size"},
+      {tag: "khmer", text: "សូរិយា ចងចាំ សូរិយា ចងចាំ"},
+      {tag: "rtl", text: "هذا سطر تجريبي كامل لاختبار عرض الكلمات"},
+      {tag: "literal", text: "<b>Literal synthetic lyric</b>"}
+    ]
+  }
+  function test_dynamic_lyric_width(data) {
+    enableLyric(data.text)
+    wait(0)
+    compare(scene.width, label.implicitWidth + mediaChrome)
+    compare(label.width, label.implicitWidth)
+    compare(label.overflow, 0)
+    compare(label.scrolling, false)
+    compare(label.font.pixelSize, 12)
+    verify(scene.width <= screenBudget)
+    label.motionEnabled = false
+    compare(label.overflow, 0)
+    compare(label.offset, 0)
+  }
+  function test_lyric_grows_and_shrinks() {
+    enableLyric("Short synthetic line")
+    wait(0)
+    var shortWidth = scene.width
+    label.text = "A longer synthetic lyric stays visible from its beginning to its ending"
+    wait(0)
+    verify(scene.width > shortWidth)
+    verify(scene.width > 360, "Lyrics must grow beyond the saved compact limit")
+    compare(label.overflow, 0)
+    label.text = "Short synthetic line"
+    wait(0)
+    compare(scene.width, shortWidth)
+    lyricMode = false
+    wait(0)
+    verify(scene.width <= 360, "Other media must retain the saved width limit")
+  }
+  function test_display_bounds() {
+    enableLyric("An exceptionally long synthetic lyric. ".repeat(12))
+    wait(0)
+    compare(scene.width, screenBudget)
+    verify(label.scrolling, "Only lines wider than the screen should scroll")
+    screenBudget = 624
+    wait(0)
+    compare(scene.width, 624)
+    label.text = "Short synthetic line"
+    wait(0)
+    compare(label.overflow, 0)
+    compare(label.offset, 0)
+  }
+  function test_render_lyric_fixture() {
+    enableLyric("A longer synthetic lyric stays visible from its beginning to its ending")
+    waitForRendering(scene)
+    grabImage(scene).save(Qt.resolvedUrl("../../review-assets/lyric-fit-synthetic.png").toString().replace(/^file:\/\//, ""))
   }
   function test_render_fixture() {
     waitForRendering(scene)

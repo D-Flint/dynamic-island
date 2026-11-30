@@ -343,3 +343,55 @@ class AgentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class AntigravityCliTests(unittest.TestCase):
+    def test_status_line_preserves_distinct_buckets_and_state(self):
+        from AntigravityStatus import translate
+        session, phase, data = translate({"conversation_id": "conv", "agent_state": "tool_use",
+            "tool_confirmation_pending": True, "model": {"display_name": "Model"},
+            "quota": {"gemini-5h": {"remaining_fraction": 0.25, "reset_time": "2030-01-01T00:00:00Z"},
+                      "claude-5h": {"remaining_fraction": 0.75}, "invalid": {"remaining_fraction": True},
+                      "disabled": {"remaining_fraction": 1, "disabled": True}}}, 1000)
+        self.assertEqual((session, phase, data["model"]), ("conv", "waiting", "Model"))
+        self.assertEqual([(r["window"], r["remainingPercent"]) for r in data["limits"]],
+                         [("gemini-5h", 25), ("claude-5h", 75)])
+        self.assertTrue(data["limits"][0]["observedAt"])
+        self.assertIsNone(translate({"conversation_id": ""}))
+
+    def test_new_cli_snapshot_replaces_quota_without_retaining_old_buckets(self):
+        from AntigravityStatus import translate
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            base = {"conversation_id": "cli", "agent_state": "working"}
+            for fraction in (0.8, 0.4):
+                session, phase, display = translate({**base, "quota": {"gemini-5h": {"remaining_fraction": fraction}}})
+                publish(directory, "antigravity", session, phase, display=display)
+            row = read_json(record_path(directory, "antigravity", "cli"))
+            self.assertEqual(row["metadata"]["limits"][0]["remainingPercent"], 40)
+
+    def test_hook_preserves_live_cli_quota(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            display = {"limits": [{"window": "gemini-5h", "source": "CLI", "remainingPercent": 30}]}
+            publish(directory, "antigravity", "cli", "working", owner_pid=os.getpid(), display=display)
+            subprocess.run([sys.executable, str(AGENTS_SOURCE / "AgentStatus.py"), "--directory", tmp,
+                            "hook", "--provider", "antigravity", "--event", "Stop"],
+                           input=json.dumps({"conversationId": "cli", "terminationReason": "model_stop"}),
+                           text=True, check=True, capture_output=True)
+            row = read_json(record_path(directory, "antigravity", "cli"))
+            self.assertEqual(row["phase"], "ready")
+            self.assertEqual(row["ownerPid"], os.getpid())
+            self.assertEqual(row["metadata"]["limits"][0]["remainingPercent"], 30)
+
+    def test_install_chains_existing_statusline_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            settings = home / ".gemini/antigravity-cli/settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(json.dumps({"statusLine": {"command": "printf existing", "padding": 2}}))
+            install(home)
+            first = json.loads(settings.read_text())["statusLine"]
+            self.assertIn("--delegate", first["command"])
+            self.assertEqual(first["padding"], 2)
+            install(home)
+            self.assertEqual(json.loads(settings.read_text())["statusLine"], first)

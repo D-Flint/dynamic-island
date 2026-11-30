@@ -421,7 +421,22 @@ def main():
                 raise ValueError("Hook input too large")
             session_id, phase = hook_status(args.provider, args.event, json.loads(raw))
             if phase:
-                publish(args.directory, args.provider, session_id, phase, ttl=3600)
+                # CLI status-line reports include quota and a live owner. Hooks
+                # carry neither; retain these while reporting the new phase.
+                display, owner = None, None
+                if args.provider == "antigravity":
+                    try:
+                        previous = read_json(record_path(args.directory, args.provider, session_id))
+                        owner = previous.get("ownerPid")
+                        if type(owner) is not int or owner <= 0:
+                            owner = None
+                        if owner is not None:
+                            os.kill(owner, 0)
+                            display = previous.get("metadata")
+                    except (OSError, ValueError, TypeError):
+                        owner = None
+                publish(args.directory, args.provider, session_id, phase, owner_pid=owner,
+                        ttl=86400 if owner else 3600, display=display)
         except (OSError, ValueError, TypeError, AttributeError):
             pass
         if args.provider == "antigravity":

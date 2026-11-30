@@ -336,6 +336,8 @@ TestCase {
       tryVerify(() => list.currentItem && list.currentItem.text === longLine)
       const active = list.currentItem
       compare(active.font.pixelSize, 16)
+      compare(list.itemAtIndex(2).font.pixelSize, 14)
+      compare(list.itemAtIndex(3).font.pixelSize, 12)
       tryVerify(() => active.lineCount > 1)
       verify(!active.truncated)
       verify(active.height >= active.contentHeight)

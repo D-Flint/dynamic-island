@@ -154,6 +154,17 @@ TestCase {
     icon.visible = true; compare(icon.rotating, true)
     icon.phase = "ready"
   }
+  function test_session_status_motion() {
+    hub.motionEnabled = true
+    snapshots = [live("working", {activity: "executing"})]
+    waitForRendering(view)
+    const status = child("agentStatus-one")
+    verify(status.rotating)
+    hub.motionEnabled = false
+    verify(!status.rotating)
+    snapshots = [live("ready")]
+    compare(child("agentRow-one").height, 44)
+  }
   function test_long_metadata_and_narrow_layout() {
     snapshots = [live("working", {action: "Long action ".repeat(40), project: "<b>".repeat(100), model: "M".repeat(300), tool: "tool ".repeat(40)})]
     hub.selectAgent("fixture", "one")

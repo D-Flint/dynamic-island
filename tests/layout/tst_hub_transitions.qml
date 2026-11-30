@@ -82,4 +82,58 @@ TestCase {
     hub.outputChanged()
     compare(hub.isOpen, true)
   }
+
+  function test_display_confirmation_preserves_hover_preview_dismissal() {
+    hub.pointerInside = true
+    hub.showPreview()
+    hub.focus(true)
+    compare(hub.isFocused, true)
+    compare(hub.isPreview, true)
+
+    hub.closeProtected = true
+    hub.focus(hub.isPreview)
+    compare(hub.isFocused, true)
+    compare(hub.isPreview, true)
+
+    hub.closeProtected = false
+    wait(320)
+    compare(hub.isOpen, true)
+    compare(closes.count, 0)
+
+    hub.pointerInside = false
+    closes.wait()
+    compare(hub.isOpen, false)
+  }
+
+  function test_unfocused_preview_confirmation_closes_when_pointer_already_left() {
+    hub.pointerInside = true
+    hub.showPreview()
+
+    hub.closeProtected = true
+    hub.focus(hub.isPreview)
+    compare(hub.isFocused, true)
+    compare(hub.isPreview, true)
+
+    hub.pointerInside = false
+    departed.wait()
+    compare(closes.count, 0)
+    compare(hub.isOpen, true)
+
+    hub.closeProtected = false
+    closes.wait()
+    compare(hub.isOpen, false)
+  }
+
+  function test_closed_confirmation_opens_explicitly() {
+    hub.closeProtected = true
+    hub.focus(hub.isPreview)
+    compare(hub.isFocused, true)
+    compare(hub.isPreview, false)
+
+    hub.closeProtected = false
+    hub.pointerInside = false
+    wait(320)
+    compare(hub.isOpen, true)
+    compare(closes.count, 0)
+  }
 }

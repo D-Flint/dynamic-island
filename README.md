@@ -58,6 +58,18 @@ Keyboard lighting updates live as you edit; fan curves use explicit Apply.
 Use BIOS curve restores firmware control for the
 selected fan/profile. See [HARDWARE.md](HARDWARE.md) for use, persistence and checks.
 
+Recent implementation and verification history is recorded in
+[CHANGELOG.md](memory/CHANGELOG.md); [HANDOFF.md](memory/HANDOFF.md) identifies current
+follow-up work. The older revision notes below are historical where superseded.
+
+Antigravity CLI sessions report their live state and quota buckets through the
+CLI's documented status-line feed. `python install_harnesses.py` configures this
+feed and preserves an existing custom status-line command. Restart an already
+running CLI session to load the configuration. Each bucket retains its own name,
+remaining value and reset time; the report time is when the CLI supplied the
+snapshot, not necessarily when the server refreshed it. Closed sessions go
+offline when their CLI process exits. The app and IDE continue to use hooks.
+
 Revision **34** implements the Agents live-work and shared-capacity redesign.
 The compact pill shows state, session summary, provider-labelled capacity and an
 independent attention count. Hover opens an overview with provider capacity above

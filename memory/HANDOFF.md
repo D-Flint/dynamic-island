@@ -168,6 +168,23 @@ Evidence: `review-assets/hardware-transfer-verification.json` and
 `hardware-transfer-{island,notch}.png`; rerun `python tests/live_hardware_transfer.py`.
 Preserve unrelated workspace edits when committing future work.
 
+# Idle agent clock fallback — 2026-11-14
+
+Installed with shell restart; backup `backups/20261114-125705/`. Open Ready,
+Inactive and Interrupted sessions return to the compact clock. Working sessions
+and Waiting/Error attention still surface Agents; following or preferring an
+idle session does not hold the compact pill open. Idle sessions and quota remain
+available in the expanded Agents panel. Compact rows/provider indicators exclude
+idle sessions.
+
+Five Node model suites and 36 agent/Codex Python checks passed. The installed
+plugin matched the source; live compact state excluded the idle session while
+this conversation was working. `tests/live_agent_idle.py` verified the installed
+QML's work/idle/resume/attention transitions in both appearances using isolated
+preferences and synthetic lifecycle data. Captures were visually inspected;
+see `review-assets/idle-clock-verification.json` and `idle-clock-SYNTHETIC-*.png`.
+Actual production turn completion could not be observed during this active turn.
+
 # Hardware icon tab — 2026-11-14
 
 Hardware now uses a compact chip icon with its translated accessible name and
@@ -272,7 +289,82 @@ passed `node tests/unit/node/test_media_agent_handoff.mjs`; the island, indicato
 model suites and 41 agent/Codex/lyrics Python tests passed. Live task completion
 was not captured while this conversation remained working. Preserve playback.
 
-# Continue Dynamic Island / notch polish
+# Current handoff — 2026-11-12
+
+The Codex follower discovers logs currently held open by local Codex processes
+and checks the bound session is open before reporting it online. See the latest
+changelog entry for installation and verification.
+
+The island now uses a uniform translucent dark glass tint without the white
+gradient or inner highlight. Installed and shell restarted; live visual and
+compositor blur verification remain outstanding.
+
+The Codex binding now follows the current conversation. After install and shell
+restart, live state showed music playing, Codex working and its provider in the
+music pill. The binding is session-specific and will need updating in a new
+conversation; the provider's rendered appearance was not independently captured.
+
+The lyric duration and OSD settings-expiry fixes are installed and verified.
+The shell was restarted; nine lyric tests and `tests/live_osd.py` passed. The
+private-bus MPRIS MusicView handler regression also passed. Continue the full
+feature audit using `TEST_AUDIT.md`; physical shortcut activation remains open.
+
+DND state changes now synchronize from the daemon to the island, and the
+island respects daemon-approved exceptions. Live tests passed suppression,
+critical exception and preview resumption after DND; see the newest changelog.
+
+Clock model tests cover formatting, ISO week boundaries, leap years and 2,604
+calendar grids in UTC, Santiago, Havana and Apia time zones. The real calendar
+shell layer opened and closed through clock IPC; a physical clock click and the
+popup's detailed interactions remain unverified in this audit.
+
+The shortcut configurator now recognizes its existing Hyprland Lua binding;
+the fix is installed and reselecting it succeeds without changing bindings.
+A synthetic keypress did not trigger the compositor shortcut, so physical
+activation is unverified. Both virtual modifier and virtual key-down/key-up
+sequences failed to trigger it, while the island's IPC hide/show action passed.
+Direct dispatch of Hyprland's internal Lua action was unavailable. Synthetic
+PCM tests passed for audio silence, a 500 Hz band, partial frames, missing sink
+and monitor cleanup. DND suppression and fixed/follow-focused placement
+across connected displays passed, and original settings were restored.
+
+Malformed OSD maximum values now fall back to 100; the installer includes the
+OSD model. The fix is installed, with model, installer and live OSD checks
+passing; see the latest changelog entry. Continue the full feature audit.
+
+The notification acknowledgement delegate lifecycle was fixed and installed;
+see the newest changelog entry. Real transient normal delivery and expiry passed;
+a real transient critical notice was acknowledged via a virtual pointer and
+confirmed read, acknowledged and no longer active. The exact test notice was
+dismissed and the pointer restored. The Agents pin/unpin, reversible appearance
+and layout settings, and audio-monitor response to reduced motion also passed.
+An isolated real Quickshell timer passed paused-state persistence across restart,
+completion persistence, delivery through the real notification daemon, and no
+repeat dispatch after restart. The live timer's start, pause, resume and cancel
+controls passed; its originally absent state file was restored. A live Agents
+panel passed pointer dragging, resizing, left/right docking, float mode,
+keyboard movement and selecting another connected display; saved panel
+settings and pointer were restored. Pinned-panel keyboard resizing passed live.
+Compact timer pause/resume passed both with a test timer and a live countdown;
+the temporary timer was cancelled and its originally absent file restored.
+Continue the feature audit, preserving user playback and state.
+
+Read [CHANGELOG.md](CHANGELOG.md) first for the latest installed Agents, sizing,
+and compact-media changes, their implementation, and outstanding verification.
+The older handoff below is historical: its statements about repository status,
+missing project documents, installation revision, and required next steps are
+not current. The workspace is Git-tracked and contains uncommitted changes;
+preserve them. `PRODUCT.md`, `DESIGN.md`, and workspace guidance now exist.
+
+The latest audio visualizer installation needs a live desktop check. It reads
+the default output monitor, not necessarily an individually routed player's
+output; confirm bars respond and monitoring stops when playback or motion is
+disabled. Check compact and expanded layouts for clipping without changing the
+user's media playback or leaving a preview open. Preserve the existing design
+and user configuration. Add a dated entry to `CHANGELOG.md` for future changes,
+including tests, installation and known limitations.
+
+# Historical handoff — Dynamic Island / notch polish
 
 The user explicitly requested a fresh Codex session because the context was long.
 Continue the authorized work; do not restart the design review or ask for permission

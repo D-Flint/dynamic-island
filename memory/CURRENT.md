@@ -8,7 +8,7 @@ Updated 2026-11-30.
 
 - Hardware → Keyboard RGB now has an installed Static percentage slider with exact entry and five presets. ASUS read back RGB [94, 0, 0] at 37% for the selected [255, 0, 0]. The original settings were restored after checking restart, external changes, and fan and Slash isolation. Physical observation of dimming remains pending. See the [guide](../HARDWARE.md) and [desktop evidence](../review-assets/hardware-keyboard-brightness-verification.json).
 
-- Installed the hover-dismissal fix. Header navigation keeps the hub tied to the pointer, and a hover preview closes when follow-focus moves it to a different output. The [live pointer test](../tests/live_input.py) passed in both appearances.
+- Installed the hover-dismissal fix. Header navigation keeps the hub tied to the pointer, and a hover preview closes when follow-focus moves it to a different output. Display confirmation now preserves hover-preview ownership so unhovering still closes the expanded island after keeping or reverting display edits. The [live pointer test](../tests/live_input.py) passed in both appearances, and live refresh-rate confirmation/unhover passed on eDP-2.
 
 - Revision 43 adds refresh-rate selection at the current display resolution. On eDP-2, 60 Hz previewed and persisted across a shell restart, and the original 120 Hz mode was restored. [Desktop capture](../review-assets/display-refresh-live.png).
 
@@ -22,6 +22,6 @@ Updated 2026-11-30.
 - Hardware → Slash light controls the GA403UV's lid LED bar. The [live check](../review-assets/hardware-slash-verification.json) verified power, brightness and animation via ASUS readback and restored the original values.
 - Island buttons stay transparent. Secondary controls sit flat at rest, while selection, primary actions, hover, and focus use outlines. Hardware section tabs keep their outlines. See the [installed Hardware view](../review-assets/hardware-slash-live.png).
 - Music has installed 10-second rewind and forward controls beside play/pause. Run `python tests/mpris_runtime/run.py` to exercise them on a private player. See the [changelog](CHANGELOG.md) for desktop verification and the installation backup.
-- The expanded Music preview shows the active lyric first, followed by up to two upcoming lines. Active lyrics wrap to fit. The order was verified on eDP-2 after installation. See the [changelog](CHANGELOG.md) for checks and the installation backup.
+- The expanded Music preview shows the active lyric at 16 px, followed by upcoming lines at 14 px and 12 px. Active lyrics wrap to fit. See the [changelog](CHANGELOG.md) for checks and installation details.
 - The broader test audit remains open. Use the feature matrix in [TEST_AUDIT.md](../TEST_AUDIT.md) to identify missing live, hardware, or accessibility checks before resuming the audit.
 - Run `python tools/check.py qml music` for lyric layout and `python tools/check.py python`, `python tools/check.py node`, or `python tools/check.py qml` for the complete offline suites. Run commands from `dynamic-island/`.

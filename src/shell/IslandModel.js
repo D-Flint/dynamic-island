@@ -21,6 +21,12 @@ function needsAttention(phase) {
   return phase === "waiting" || phase === "error"
 }
 
+function compactAgents(rows) {
+  return (rows || []).filter(function(row) {
+    return row.phase === "working" || needsAttention(row.phase)
+  })
+}
+
 function agentProviders(rows) {
   var providers = []
   ;(rows || []).forEach(function(row) {
@@ -156,6 +162,21 @@ function providerCapacity(rows, now) {
 function compactCapacity(capacities, provider) {
   var group = (capacities || []).find(function(p) { return p.provider === provider })
   return group ? group.windows.find(function(q) { return q.status === "available" && q.window !== "unknown" }) || null : null
+}
+
+// Keep the overview concise even when a provider reports named quota buckets.
+function overviewWindows(windows) {
+  return ["5h", "weekly"].map(function(kind) {
+    var candidates = (windows || []).filter(function(q) {
+      return q.window === kind || q.window.endsWith("-" + kind)
+    })
+    candidates.sort(function(a, b) {
+      var aTime = a.observedAt ? Date.parse(a.observedAt) : -1
+      var bTime = b.observedAt ? Date.parse(b.observedAt) : -1
+      return bTime - aTime || (a.window === kind ? -1 : b.window === kind ? 1 : a.window.localeCompare(b.window))
+    })
+    return candidates[0]
+  }).filter(function(q) { return !!q })
 }
 
 function sessionLabel(row, rows) {
@@ -337,7 +358,9 @@ function clusterActivities(input) {
   var kinds = []
   if (state.notification && state.notification.active) kinds.push("notification")
   if (state.music && state.music.active) kinds.push("music")
-  if (state.agents && (state.agents.total > 0 || state.agents.hasSelection)) kinds.push("agents")
+  // An open or explicitly followed idle session is still inspectable in the
+  // panel, but only live work or attention takes over the compact clock.
+  if (state.agents && (state.agents.activeCount > 0 || state.agents.attentionCount > 0)) kinds.push("agents")
   if (state.timer && state.timer.active) kinds.push("timer")
   kinds.sort(function(a, b) {
     function urgency(k) {
@@ -360,15 +383,19 @@ function clusterActivities(input) {
 
 function compactLayout(input) {
   var state = input || {}
-  var budget = clamp(numberOrNull(state.availableWidth) || 700, 140, 700)
   // Music carries working-agent indicators inline. Session changes, including
   // completion, must not replace playback just because Agents became recent.
   var recency = Object.assign({}, state.recency)
   if (state.music && state.music.active) recency.agents = -1
   var cluster = clusterActivities(Object.assign({}, state, {maxVisible: 1, userOrdered: false, recency: recency}))
   var kind = state.event && state.event.active ? "event" : cluster.visible[0] || "clock"
+  var budget = clamp(numberOrNull(state.availableWidth) || 700, 140, 700)
+  // Timed lines size the pill to their measured width, bounded by the display.
+  if (kind === "music" && state.music.fitContent)
+    budget = Math.max(1, numberOrNull(state.screenWidth) || budget)
   var desired = state.contentWidths || {music: 220, agents: 240, notification: 260, clock: 150, timer: 200}
-  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)) + (kind === "agents" ? 0 : (Number(state.agentIndicatorWidth) || 0)))
+  var indicatorWidth = kind === "music" && typeof state.musicAgentIndicatorWidth === "number" ? state.musicAgentIndicatorWidth : state.agentIndicatorWidth
+  var width = Math.min(budget, Math.max(44, Number(desired[kind]) || (kind === "event" ? 180 : 44)) + (kind === "agents" ? 0 : (Number(indicatorWidth) || 0)))
   var widths = {}, positions = {}
   widths[kind] = width; positions[kind] = 0
   return {visible: [kind], overflow: cluster.overflow, available: cluster.available,
@@ -474,11 +501,13 @@ if (typeof module !== "undefined") {
     agentSnapshot: agentSnapshot,
     consolidateAgents: consolidateAgents,
     agentProjection: agentProjection,
+    compactAgents: compactAgents,
     agentProviders: agentProviders,
     quotaInfo: quotaInfo,
     remainingQuotaPercent: remainingQuotaPercent,
     providerCapacity: providerCapacity,
     compactCapacity: compactCapacity,
+    overviewWindows: overviewWindows,
     sessionLabel: sessionLabel,
     notificationEvent: notificationEvent,
     groupNotifications: groupNotifications,

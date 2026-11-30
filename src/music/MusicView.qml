@@ -288,7 +288,8 @@ Column {
         height: activeLyric ? Math.max(lyrics.rowHeight, Math.ceil(contentHeight)) : lyrics.rowHeight
         text: modelData[1] || view.hub.tr("lyricsIntro")
         color: activeLyric ? view.hub.ink : view.hub.mutedInk
-        font.pixelSize: activeLyric ? 16 : 12
+        // Step down through the active line and two upcoming lyrics for a clear reading order.
+        font.pixelSize: activeLyric ? 16 : index === lyrics.currentIndex + 1 ? 14 : 12
         font.bold: activeLyric
         verticalAlignment: Text.AlignVCenter
         wrapMode: activeLyric ? Text.Wrap : Text.NoWrap

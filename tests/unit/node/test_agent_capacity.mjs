@@ -40,7 +40,7 @@ c=m.consolidateAgents(names,'',now);
 assert.equal(m.sessionLabel(c.agents[0],c.agents),'Same · 12345678');
 assert.equal(m.consolidateAgents([], '',now).capacities.length,0);
 
-assert.equal(m.compactLayout({agents:{total:0,hasSelection:true},availableWidth:360}).visible[0],'agents');
-assert.equal(m.compactLayout({agents:{total:2},agentIndicatorWidth:160,contentWidths:{agents:200}}).width,200,'Agents has one primary work indicator');
+assert.equal(m.compactLayout({agents:{total:0,activeCount:0,hasSelection:true},availableWidth:360}).visible[0],'clock');
+assert.equal(m.compactLayout({agents:{total:2,activeCount:1},agentIndicatorWidth:160,contentWidths:{agents:200}}).width,200,'Agents has one primary work indicator');
 
 console.log('PASS: shared capacity, observation ordering, expiry, honest values, identity, state order and compact layout');

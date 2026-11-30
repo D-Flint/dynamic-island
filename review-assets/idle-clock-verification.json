@@ -1,0 +1,24 @@
+{
+  "checks": [
+    "island: working",
+    "island: ready",
+    "island: working",
+    "island: waiting",
+    "island: ready",
+    "island: error",
+    "island: interrupted",
+    "island: inactive",
+    "notch: working",
+    "notch: ready",
+    "notch: working",
+    "notch: waiting",
+    "notch: ready",
+    "notch: error",
+    "notch: interrupted",
+    "notch: inactive"
+  ],
+  "synthetic": true,
+  "limitations": [
+    "Separate Quickshell renders installed plugin with isolated preferences and synthetic lifecycle; production Codex is working during verification."
+  ]
+}

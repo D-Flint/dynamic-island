@@ -16,6 +16,11 @@ assert.equal(agents.primary.provider, "opencode", "explicit selection wins");
 assert.equal(model.consolidateAgents([{ provider: "x", providerLabel: "X", sessionId: "1", phase: "working" }, { provider: "y", providerLabel: "Y", sessionId: "2", phase: "waiting" }]).primary.phase, "waiting", "attention outranks work when auto-selecting");
 
 const quota = model.quotaInfo(undefined);
+assert.deepEqual(Array.from(model.overviewWindows([
+  {window: "3p-weekly"}, {window: "unknown"}, {window: "3p-5h"},
+  {window: "other-5h", observedAt: "2026-11-12T10:00:00Z"}
+]), q => q.window), ["other-5h", "3p-weekly"], "overview selects at most one reported window of each kind");
+assert.equal(model.overviewWindows([{window: "unknown"}]).length, 0, "unspecified windows are not guessed");
 assert.equal(quota.status, "unavailable");
 assert.equal(model.quotaInfo({ usedPercent: 42.6, remainingPercent: 57.4, resetAt: "2026-11-09T20:00:00Z", source: "provider" }).status, "available");
 assert.equal(model.quotaInfo({ usedPercent: 42.6, source: "provider" }).usedPercent, 43);
@@ -57,7 +62,7 @@ assert.equal(model.mergeNotificationQueue(q, { urgency: 0 }, 40).length, 1, "sil
 
 console.log("PASS: agent consolidation, honest quota, notification priority/grouping, compact cluster/overflow, queue/detail/targets");
 
-const policyInput = { music: { active: true }, agents: {total: 5, attentionCount: 0}, timer: {active: true} };
+const policyInput = { music: { active: true }, agents: {total: 5, activeCount: 1, attentionCount: 0}, timer: {active: true} };
 const getKinds = (s) => [...model.clusterActivities(s).visible];
 assert.deepEqual(getKinds({...policyInput, recency: {music: 10, agents: 20, timer: 30}}), ["timer", "agents"]);
 assert.deepEqual(getKinds({...policyInput, preferredCategory: "music", recency: {agents: 20, timer: 30}}), ["music", "timer"]);
@@ -76,7 +81,7 @@ for (const availableWidth of [140, 200, 320, 360, 500, 629, 630, 700, 1080, 2560
   }
   assert(!layout.widths.bell && !layout.widths.configuration);
 }
-const two = model.compactLayout({music: {active: true}, agents: {total: 5}, availableWidth: 700});
+const two = model.compactLayout({music: {active: true}, agents: {total: 5, activeCount: 1}, availableWidth: 700});
 assert.deepEqual([...two.visible], ["music"]);
 assert.equal(two.overflow.length, 1);
 assert.equal(two.widths.music, 220);

@@ -13,10 +13,10 @@ for (const phase of ["working", "ready", "inactive", "interrupted", "offline"]) 
     contentWidths: {music: 300}, availableWidth: 360,
   });
   assert.deepEqual(layout.visible, ["music"], phase);
-  assert.deepEqual(layout.overflow, phase === "offline" ? [] : ["agents"]);
+  assert.deepEqual(layout.overflow, phase === "working" ? ["agents"] : []);
   assert.equal(layout.width, phase === "working" ? 354 : 300);
 }
-const playback = {music: {active: true}, agents: {total: 1}, recency: {music: 10, agents: 100}};
+const playback = {music: {active: true}, agents: {total: 1, activeCount: 1}, recency: {music: 10, agents: 100}};
 assert.deepEqual(model.compactLayout({...playback, agents: {total: 1, attentionCount: 1}}).visible, ["agents"], "attention still takes priority");
 assert.deepEqual(model.compactLayout({...playback, preferredCategory: "agents"}).visible, ["agents"], "explicit preference still applies");
 assert.deepEqual(model.compactLayout({...playback, music: {active: false}}).visible, ["agents"], "paused playback yields to agents");

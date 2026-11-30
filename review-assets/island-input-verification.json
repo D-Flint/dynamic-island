@@ -2,23 +2,28 @@
   "results": [
     {
       "style": "island",
-      "screen": "HDMI-A-1",
+      "screen": "eDP-2",
       "hoverExpanded": true,
       "hoverCollapsed": true,
       "hoverKeptKeyboardFocus": true,
+      "headerNavigationCollapsed": true,
       "transparentClicksReceivedBelow": 3
     },
     {
       "style": "notch",
-      "screen": "HDMI-A-1",
+      "screen": "eDP-2",
       "hoverExpanded": true,
       "hoverCollapsed": true,
       "hoverKeptKeyboardFocus": true,
+      "headerNavigationCollapsed": true,
       "transparentClicksReceivedBelow": 3
     }
   ],
   "finalExpanded": false,
+  "explicitOpenSurvivedExit": true,
+  "hoverClosedOnOutputRelocation": false,
+  "displayRestored": true,
   "styleRestored": true,
-  "playingBefore": false,
-  "playingAfter": false
+  "playingBefore": true,
+  "playingAfter": true
 }

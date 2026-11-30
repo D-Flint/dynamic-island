@@ -31,7 +31,7 @@ def install(home, opencode_version=2):
     if not isinstance(hooks, dict):
         raise ValueError("Antigravity hooks must be an object")
     try:
-        for name in ("AgentStatus.py", "CodexStatus.py", "Reporter.mjs"):
+        for name in ("AgentStatus.py", "CodexStatus.py", "AntigravityStatus.py", "Reporter.mjs"):
             write(shared / name, (AGENTS_SOURCE / name).read_text())
         # AgentStatus can also be run from the standalone bridge directory.
         write(shared / "HermesStatus.py", (AGENTS_SOURCE / "HermesStatus.py").read_text())
@@ -55,6 +55,26 @@ def install(home, opencode_version=2):
             handler = {"type": "command", "command": command + event, "timeout": 2}
             observer[event] = ([{"matcher": "*", "hooks": [handler]}] if event in
                                ("PostToolUse",) else [handler])
+        # Chain an existing status line rather than replacing its output.  The
+        # built-in line remains visible when no custom command was configured.
+        settings_path = home / ".gemini/antigravity-cli/settings.json"
+        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+        if not isinstance(settings, dict):
+            raise ValueError("Antigravity CLI settings must be an object")
+        existing = settings.get("statusLine")
+        existing = existing.copy() if isinstance(existing, dict) else {}
+        old_command = existing.get("command", "")
+        if not isinstance(old_command, str):
+            raise ValueError("Invalid Antigravity status-line command")
+        wrapper = "python3 " + shlex.quote(str(shared / "AntigravityStatus.py"))
+        if "AntigravityStatus.py" not in old_command:
+            existing["command"] = wrapper + (" --delegate " + shlex.quote(old_command) if old_command else "")
+            if not old_command:
+                existing["stack_with_default"] = True
+        existing["type"] = "command"
+        existing["enabled"] = True
+        settings["statusLine"] = existing
+        write(settings_path, json.dumps(settings, indent=2) + "\n")
         hooks["dynamic-island"] = observer
         write(hooks_path, json.dumps(hooks, indent=2) + "\n")
         (backup / "manifest.json").write_text(json.dumps({"home": str(home), "files": changes}, indent=2) + "\n")

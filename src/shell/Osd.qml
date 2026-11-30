@@ -88,8 +88,7 @@ Item {
   readonly property color mutedInk: "#a2a2a2"
   readonly property color quietInk: "#a2a2a2"
   readonly property color hairline: "#22dfdfdf"
-  readonly property color surfaceTop: "#b8202228"
-  readonly property color surfaceBottom: "#ad101218"
+  readonly property color surfaceGlass: "#a6101010"
   readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#b1b1b1")
 
   // ---- Media ----
@@ -209,11 +208,22 @@ Item {
     followedAgentKey = provider + "\0" + session; agentFollowMode = "manual"; return true
   }
   function followAutomatically() { followedAgentKey = ""; agentFollowMode = "auto" }
-  readonly property var agentProviders: Island.agentProviders(agentCluster.agents)
+  readonly property var agentProviders: Island.agentProviders(Island.compactAgents(agentCluster.agents))
   readonly property var musicAgentProviders: Island.agentProviders(agentCluster.agents.filter(function(a) { return a.phase === "working" }))
   readonly property int agentIndicatorWidth: agentProviders.length ? Math.min(agentProviders.length, 3) * 38 + Math.max(0, Math.min(agentProviders.length, 3) - 1) * 8 + (agentProviders.length > 3 ? 26 : 0) + 16 : 0
+  readonly property int musicIndicatorWidth: musicAgentProviders.length ? Math.min(musicAgentProviders.length, 3) * 38 + Math.max(0, Math.min(musicAgentProviders.length, 3) - 1) * 8 + (musicAgentProviders.length > 3 ? 26 : 0) + 16 : 0
   readonly property bool hasAgents: agentCluster.total > 0 || !!effectiveFollowedAgentKey || !!selectedAgentKey
   readonly property var primaryAgent: agentCluster.primary || Island.agentSnapshot(codex)
+  readonly property var compactAgentRows: Island.compactAgents(agentCluster.agents)
+  function compactFiveHour(agent) {
+    var capacity = agentCluster.capacities.find(function(p) { return p.provider === agent.provider })
+    var quota = capacity ? Island.overviewWindows(capacity.windows).find(function(q) { return q.window === "5h" || q.window.endsWith("-5h") }) : null
+    if (!quota || quota.status !== "available") return ""
+    var value = Island.remainingQuotaPercent(quota)
+    return value === null ? "" : Commons.I18n.formatNumber(value) + "%"
+  }
+  readonly property real compactQuotaWidth: compactAgentRows.slice(0, 3).reduce(function(total, agent) { return total + (root.compactFiveHour(agent) ? quotaMeasure.advanceWidth + 8 : 0) }, 0)
+  TextMetrics { id: quotaMeasure; font.family: Style.font.family; font.pixelSize: 11; text: "100%" }
   readonly property bool followingCodex: !!primaryAgent.sessionId || !!primaryAgent.threadId
   readonly property string codexLabel: strings.t("agent." + ((primaryAgent.phase) || "offline"))
   readonly property string compactAgentIdentity: agentCluster.total > 1
@@ -575,9 +585,9 @@ Item {
   }
   readonly property var clusterModel: Island.compactLayout({
     event: { active: opened }, notification: { active: transientNotificationActive },
-    music: { active: playing }, agents: {total: agentCluster.total, attentionCount: agentCluster.attentionCount, hasSelection: !!effectiveFollowedAgentKey}, agentIndicatorWidth: agentIndicatorWidth,
-    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 104, agents: agentMeasure.advanceWidth + 50 + (attentionBadge.visible ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
-    placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
+    music: { active: playing, fitContent: !!compactLyric.trim() }, agents: agentCluster, agentIndicatorWidth: agentIndicatorWidth, musicAgentIndicatorWidth: musicIndicatorWidth,
+    timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 104 + (musicAgentProviders.length ? 9 : 0), agents: 24 + Math.min(compactAgentRows.length, 3) * 44 + compactQuotaWidth + Math.max(0, Math.min(compactAgentRows.length, 3) - 1) * 17 + (compactAgentRows.length > 3 ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
+    screenWidth: window.width - 16, placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
     userOrdered: userOrdered, recency: activityRecency
   })
   TextMetrics { id: timerMeasure; font.family: Style.font.family; font.pixelSize: 11; font.weight: Font.DemiBold; text: activityTimer.displayTime }
@@ -679,12 +689,13 @@ Item {
     id: displayClient
     watching: root.expandedAny && root.contentView === "displays"
     onConfirmingChanged: if (confirming && root.islandEnabled) {
-      // Keep display confirmation available through pointer and output changes.
-      if (root.panelOpen) root.focusHub(false)
-      else root.openCategory("displays")
+      // Keep hover-opened previews dismissible once confirmation ends;
+      // closeProtected holds the hub open through pointer and output changes.
+      root.openCategory("displays", root.hoverPreview)
     }
-    // A quick display request may have deferred the pointer's departure.
-    onHoldingChanged: if (!holding && root.hoverPreview) hubTransitions.syncPointer()
+    // Re-arm outside-click dismissal if the compositor cleared the grab during
+    // a display reload while closeProtected kept the panel open.
+    onHoldingChanged: if (!holding && root.panelOpen && !focusGrab.active) grabArm.restart()
   }
 
   readonly property var connectedScreens: Quickshell.screens
@@ -902,7 +913,7 @@ Item {
         panelX: panel.x, panelY: panel.y, clusterX: cluster.x, clusterY: cluster.y,
         clusterWidth: cluster.width, clusterBudget: root.clusterModel.budget, narrow: root.clusterModel.narrow,
         compactPositions: root.clusterModel.positions, compactWidths: root.clusterModel.widths, musicAgentProviders: root.musicAgentProviders,
-        compactMediaTitle: {width: musicTitle.width, overflow: musicTitle.overflow, scrolling: musicTitle.scrolling, offset: musicTitle.offset},
+        compactMediaTitle: {width: musicTitle.width, naturalWidth: musicTitle.implicitWidth, overflow: musicTitle.overflow, scrolling: musicTitle.scrolling, offset: musicTitle.offset},
         placement: root.placement, preferredCategory: root.preferredCategory, categoryOrder: root.categoryOrder,
         userOrdered: root.userOrdered, compactWidthLimit: root.compactWidthLimit, shortcut: root.shortcut,
         overflowKinds: root.clusterModel.overflow, overflowOpen: root.overflowOpen, contentView: root.contentView,
@@ -922,7 +933,7 @@ Item {
         uiRevision: 43, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
-        agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentIcon.rotating, agentIconBreathing: false,
+        agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentRows.some(function(a) { return a.phase === "working" }) && root.motionEnabled && agentPill.visible, agentIconBreathing: false,
         agentCount: root.agentCluster.total, agentAttentionCount: root.agentCluster.attentionCount,
         compactSessionVisible: agentPill.visible, compactSessionText: root.compactSessionLabel, compactAgentText: root.compactAgentText, compactUsageText: root.compactUsageText,
         notification: root.notification, titleLines: 0, bodyLines: 0, eventTimerRunning: hideTimer.running,
@@ -949,7 +960,7 @@ Item {
     }
     anchors.top: true
     implicitWidth: screen ? screen.width : 1120
-    implicitHeight: Math.min(620, screen ? screen.height : 620)
+    implicitHeight: screen ? screen.height : 620
     margins.top: 0
     color: "transparent"
     surfaceFormat.opaque: false
@@ -1058,7 +1069,7 @@ Item {
           onClicked: {}
           Row {
             id: musicRow
-            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
+            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.musicIndicatorWidth + (root.musicAgentProviders.length ? 9 : 0); spacing: 8
             readonly property real controlWidth: 80
             Row {
               width: 18; height: Math.min(20, parent.height - 4); spacing: 2; anchors.verticalCenter: parent.verticalCenter
@@ -1096,21 +1107,22 @@ Item {
           kind: "agents"; accessibleName: strings.t("agents") + ": " + root.compactAgentText
           accentColor: root.agentCluster.attentionCount > 0 ? root.warning : root.phaseAccent
           onClicked: {}
-          Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
-            AgentIcon { id: compactAgentIcon; width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; phase: root.primaryAgent.phase; activity: root.primaryAgent.activity || ""; motion: root.motionEnabled }
-            Row {
-              anchors.verticalCenter: parent.verticalCenter; spacing: 8
-              width: Math.max(0, parent.width - 26 - (attentionBadge.visible ? attentionBadge.width + 8 : 0))
-              TextMetrics { id: agentMeasure; font: agentLabel.font; text: root.compactSessionLabel + (root.compactUsageText ? " · " + root.compactUsageText : "") }
-              Label { id: agentLabel; width: Math.max(0, parent.width - agentState.width - (agentUsage.visible ? agentUsage.width + 8 : 0) - 8); text: root.compactAgentIdentity; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
-              Label { id: agentState; text: root.codexLabel; font.pixelSize: 11; font.bold: true }
-              Label { id: agentUsage; visible: !!root.compactUsageText && parent.width > agentState.width + 110; width: Math.min(implicitWidth, Math.max(0, parent.width - agentState.width - 50)); text: root.compactUsageText; font.pixelSize: 11; elide: Text.ElideRight }
+          Row { anchors.centerIn: parent; spacing: 8
+            Repeater {
+              model: root.compactAgentRows.slice(0, 3)
+              delegate: Row {
+                required property var modelData
+                required property int index
+                spacing: 8
+                Accessible.role: Accessible.Grouping
+                Accessible.name: modelData.providerLabel + "; " + strings.t("agent." + modelData.phase)
+                Label { visible: index > 0; text: "|"; color: root.mutedInk; font.pixelSize: 11 }
+                AgentProviderIcon { width: 18; provider: modelData.provider; motion: false }
+                Label { text: root.compactFiveHour(modelData); visible: !!text; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                AgentIcon { width: 18; height: 18; phase: modelData.phase; activity: modelData.activity || ""; motion: root.motionEnabled }
+              }
             }
-            Rectangle { id: attentionBadge; visible: root.agentCluster.attentionCount > 0; width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter; color: "#c1c1c1"
-              opacity: visible ? 1 : 0
-              Behavior on opacity { NumberAnimation { duration: root.motionEnabled ? Style.duration(160) : 0; easing.type: Easing.OutCubic } }
-              Label { anchors.centerIn: parent; text: Commons.I18n.formatNumber(root.agentCluster.attentionCount); font.pixelSize: 11; font.bold: true; color: "#090909" }
-            }
+            Label { visible: root.compactAgentRows.length > 3; width: 18; text: "+" + (root.compactAgentRows.length - 3); font.pixelSize: 10 }
           }
         }
 
@@ -1156,14 +1168,12 @@ Item {
           Math.max(right - expandedWidth, Math.min(left, preferredX))))
       }
       expandedWidth: 440
-      expandedHeight: Math.min(window.height - y - 8,
-        Math.min(460, panelContent.implicitHeight + 24))
-      gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
-      border.width: 1; border.color: "#42e2e2e2"; clip: true
+      expandedHeight: Math.min(window.height - y - 8, panelContent.implicitHeight + 24)
+      color: root.surfaceGlass
+      border.width: 1; border.color: "#28dfdfdf"; clip: true
       focus: root.keyboardMode
       Keys.onEscapePressed: function(event) { root.withoutPanelMotion(root.close); event.accepted = true }
       HoverHandler { id: panelHover }
-      Rectangle { anchors.fill: parent; anchors.margins: 1; radius: Math.max(0, parent.radius - 1); topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius; color: "transparent"; border.width: 1; border.color: "#12ffffff" }
 
       Item {
         visible: root.surfaceOrigin === "music" && root.contentView === "music" && panel.amount < 0.999
@@ -1274,8 +1284,9 @@ Item {
             }
             delegate: Action {
               required property string modelData
-              width: modelData === "audio" || modelData === "hardware" || modelData === "displays" ? 36 : Math.max(56, (panelContent.width - 84 - 6 * categoryTabs.count) / Math.max(1, categoryTabs.count)); height: 32
-              text: (modelData === "audio" ? "󰕾" : modelData === "hardware" ? "󰻠" : modelData === "displays" ? "󰍹" : strings.t(modelData)) + (modelData === "agents" && root.agentCluster.attentionCount > 0 ? " •" : "")
+              width: 36; height: 32; textSize: 16; textOffset: -2
+              text: modelData === "audio" ? "󰕾" : modelData === "hardware" ? "󰻠" : modelData === "displays" ? "󰍹" : modelData === "music" ? "󰝚" : modelData === "agents" ? "󰚩" : "󰥔"
+              Rectangle { visible: modelData === "agents" && root.agentCluster.attentionCount > 0; width: 5; height: 5; radius: 2.5; color: root.warning; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4 }
               Accessible.name: strings.t(modelData)
               HoverHandler { id: categoryHover }
               Controls.ToolTip.visible: (["audio", "hardware", "displays"].indexOf(modelData) >= 0) && (categoryHover.hovered || activeFocus)
@@ -1288,8 +1299,8 @@ Item {
               Keys.onRightPressed: root.moveCategoryTab(modelData, 1)
             }
           }
-          Action { id: headerBell; width: 36; text: "󰂚"; Accessible.name: strings.t("notificationsBell"); selected: root.notificationCenterOpen; onClicked: root.bell(root.hoverPreview) }
-          Action { id: headerSettings; width: 36; text: "󰒓"; Accessible.name: strings.t("configuration"); selected: root.displayChooserOpen; onClicked: root.selectTab(root.displayChooserOpen ? "activity" : "configuration", root.hoverPreview) }
+          Action { id: headerBell; width: 36; textSize: 16; textOffset: -2; text: "󰂚"; Accessible.name: strings.t("notificationsBell"); selected: root.notificationCenterOpen; onClicked: root.bell(root.hoverPreview) }
+          Action { id: headerSettings; width: 36; textSize: 16; textOffset: -2; text: "󰒓"; Accessible.name: strings.t("configuration"); selected: root.displayChooserOpen; onClicked: root.selectTab(root.displayChooserOpen ? "activity" : "configuration", root.hoverPreview) }
         }
         Column {
           width: parent.width; spacing: 8; visible: root.contentView === "overflow"
@@ -1347,7 +1358,7 @@ Item {
           opacity: panelScroll.pageOpacity
           AgentView {
             id: agentsPanel
-            availableHeight: Math.max(220, Math.min(340, window.height - 150))
+            availableHeight: Math.max(220, window.height - 150)
             hub: root
             width: parent.width
           }
@@ -1438,7 +1449,7 @@ Item {
     height: root.compactPillHeight; radius: height / 2
     clip: true
     topLeftRadius: root.notch ? 0 : radius; topRightRadius: topLeftRadius
-    gradient: Gradient { GradientStop { position: 0; color: root.surfaceTop } GradientStop { position: 1; color: root.surfaceBottom } }
+    color: root.surfaceGlass
     border.width: activeFocus ? 2 : 1
     border.color: activeFocus ? root.ink : pillMouse.containsMouse ? accentColor : "#28dfdfdf"
     activeFocusOnTab: true
@@ -1464,9 +1475,11 @@ Item {
     }
     Row {
       anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-      spacing: 8; visible: pill.kind !== "agents" && root.agentProviders.length > 0
+      property var providers: pill.kind === "music" ? root.musicAgentProviders : root.agentProviders
+      spacing: 8; visible: pill.kind !== "agents" && providers.length > 0
+      Rectangle { visible: pill.kind === "music"; width: 1; height: Math.min(16, pill.height - 8); anchors.verticalCenter: parent.verticalCenter; color: "#66ffffff" }
       Repeater {
-        model: (pill.kind === "music" ? root.musicAgentProviders : root.agentProviders).slice(0, 3)
+        model: parent.providers.slice(0, 3)
         delegate: AgentProviderIcon {
           required property string modelData
           provider: modelData
@@ -1474,7 +1487,7 @@ Item {
           motion: pill.kind !== "agents" && root.motionEnabled
         }
       }
-      Label { visible: root.agentProviders.length > 3; width: 18; anchors.verticalCenter: parent.verticalCenter; text: "+" + (root.agentProviders.length - 3); font.pixelSize: 10 }
+      Label { visible: parent.providers.length > 3; width: 18; anchors.verticalCenter: parent.verticalCenter; text: "+" + (parent.providers.length - 3); font.pixelSize: 10 }
     }
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
@@ -1554,6 +1567,8 @@ Item {
 
   component Action: Rectangle {
     property string text: ""
+    property int textSize: 10
+    property real textOffset: 0
     property bool selected: false
     property bool primary: false
     signal clicked()
@@ -1570,7 +1585,7 @@ Item {
     Accessible.role: Accessible.Button; Accessible.name: text; Accessible.onPressAction: activateImmediately()
     Keys.onReturnPressed: activateImmediately()
     Keys.onSpacePressed: activateImmediately()
-    Label { id: actionLabel; anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: 10; font.bold: primary || selected }
+    Label { id: actionLabel; anchors.centerIn: parent; anchors.horizontalCenterOffset: parent.textOffset; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: parent.text; elide: Text.ElideRight; font.pixelSize: parent.textSize; font.bold: primary || selected }
     MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }
 

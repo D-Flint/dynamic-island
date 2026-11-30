@@ -1,0 +1,30 @@
+{
+  "behavior": "Single line at 12px; natural text width plus controls and padding, limited only by display edges.",
+  "live": {
+    "compactMediaTitle": {
+      "width": 338,
+      "naturalWidth": 338,
+      "overflow": 0,
+      "scrolling": false,
+      "offset": 0
+    },
+    "width": 470,
+    "height": 26,
+    "compactWidthLimit": 360,
+    "clusterBudget": 1424,
+    "surfaceWidth": 1440,
+    "lyricActive": true,
+    "playing": true,
+    "clusterKinds": [
+      "music"
+    ]
+  },
+  "musicQmlTests": {
+    "passed": 27,
+    "failed": 0
+  },
+  "syntheticLyricCapture": "lyric-fit-synthetic.png",
+  "liveCapture": "lyric-fit-desktop.png",
+  "temporaryMusicPreferenceRestored": true,
+  "backup": "/home/d-flint/Work/dynamic-island/backups/lyric-width-20261111-013452"
+}
