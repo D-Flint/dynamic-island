@@ -1,5 +1,23 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Tighten notificationBell rotation timing and easing
+
+Updated `notificationBell` `SequentialAnimation on rotation` in [Osd.qml](../src/shell/Osd.qml)
+from hardcoded `Linear` segments (`80 + 140 + 100 = 320ms`) to `Style.duration(60)`,
+`Style.duration(100)`, and `Style.duration(80)` (`240ms` total) with `Easing.OutCubic`
+per [plan 006](../animation-plans/006-notification-bell-animation.md), preserving
+`running: root.motionEnabled && root.transientNotificationActive`, `loops: 1`, and
+`to:` rotation targets (`-12`, `12`, `0`).
+
+Passed `/usr/lib/qt6/bin/qmllint src/shell/Osd.qml` (exited `0`; 0 syntax errors
+and 0 warnings on `notificationBell`) and all 9 offline Qt Quick suites
+(`python tools/check.py qml`: 21 agents, 15 audio, 7 display, 16 hardware, 22
+layout, 35 music, 12 notifications, 4 settings, 13 timer). Installed the plugin
+(`python install.py --restart-shell`, backup `backups/20261130-125340/`) and
+verified live `omarchy-shell island expand` / `collapse` / `state` transitions
+back to collapsed state (`expanded: false`, `morph: 0`). Manual visual feel-check
+of a transient notification bell shake on the desktop remains for the user.
+
 ## 2026-11-30 — Tighten HubSurface ResizeAnimation easing and duration
 
 Updated `ResizeAnimation` in [HubSurface.qml](../src/shell/HubSurface.qml) from

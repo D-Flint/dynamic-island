@@ -1053,7 +1053,8 @@ Item {
           onClicked: root.bell()
           Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             Label { id: notificationBell; anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: root.ink
-              SequentialAnimation on rotation { running: root.motionEnabled && root.transientNotificationActive; loops: 1; NumberAnimation { to: -12; duration: 80 } NumberAnimation { to: 12; duration: 140 } NumberAnimation { to: 0; duration: 100 } }
+              // Scale bell shake durations through Style.duration() with OutCubic easing for snappy feedback.
+              SequentialAnimation on rotation { running: root.motionEnabled && root.transientNotificationActive; loops: 1; NumberAnimation { to: -12; duration: Style.duration(60); easing.type: Easing.OutCubic } NumberAnimation { to: 12; duration: Style.duration(100); easing.type: Easing.OutCubic } NumberAnimation { to: 0; duration: Style.duration(80); easing.type: Easing.OutCubic } }
             }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 24
               Label { visible: false; width: parent.width; text: root.transientNotificationApp || strings.t("notification"); font.pixelSize: 10; color: root.quietInk; elide: Text.ElideRight }
