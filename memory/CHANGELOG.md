@@ -1,5 +1,22 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Switch panelFade to OutCubic and tighten duration
+
+Updated `panelFade` in [Osd.qml](../src/shell/Osd.qml) from `Easing.InOutSine`
+and `240 ms` / `150 ms` to `Easing.OutCubic` and `180 ms` open / `130 ms` close
+per [plan 002](../animation-plans/002-panel-fade-easing.md) (leaving `pageReveal`
+unchanged for plan `007`). Documented the updated fade timing in
+[DESIGN.md](../DESIGN.md).
+
+Passed `/usr/lib/qt6/bin/qmllint src/shell/Osd.qml` (0 syntax errors; 0 warnings
+on `panelFade`) and all 9 offline Qt Quick suites (`python tools/check.py qml`:
+21 agents, 15 audio, 7 display, 16 hardware, 22 layout, 35 music, 12
+notifications, 4 settings, 13 timer). Installed the plugin
+(`python install.py --restart-shell`, backup `backups/20261130-122931/`) and
+verified live `omarchy-shell island expand` / `collapse` / `state` transitions
+back to collapsed state (`expanded: false`, `morph: 0`). Manual visual
+feel-check on the desktop remains for the user.
+
 ## 2026-11-30 — Tighten hub surface morph duration and easing
 
 Updated `morphAnimation` in [HubSurface.qml](../src/shell/HubSurface.qml) from

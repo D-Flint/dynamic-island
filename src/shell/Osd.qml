@@ -1199,7 +1199,8 @@ Item {
         property real pageOpacity: 1
         scale: root.panelMotionEnabled ? 0.98 + 0.02 * opacity : 1
         transformOrigin: Item.Top
-        NumberAnimation { id: panelFade; target: panelScroll; property: "opacity"; easing.type: Easing.InOutSine }
+        // Ease panel opacity out quickly so entering/exiting content responds immediately with the surface morph.
+        NumberAnimation { id: panelFade; target: panelScroll; property: "opacity"; easing.type: Easing.OutCubic }
         NumberAnimation { id: pageReveal; target: panelScroll; property: "pageOpacity"; to: 1; duration: Style.duration(200); easing.type: Easing.OutSine }
         function resetScroll() { cancelFlick(); contentY = 0 }
         function updateVisibility(animate) {
@@ -1208,7 +1209,7 @@ Item {
           if (!animate || !root.panelMotionEnabled || opacity === endpoint) { opacity = endpoint; return }
           panelFade.from = opacity
           panelFade.to = endpoint
-          panelFade.duration = Style.duration(root.expandedAny ? 240 : 150)
+          panelFade.duration = Style.duration(root.expandedAny ? 180 : 130)
           panelFade.start()
         }
         function settlePage() { pageReveal.stop(); pageOpacity = 1 }
