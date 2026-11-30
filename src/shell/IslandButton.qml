@@ -49,7 +49,8 @@ Rectangle {
     font.pixelSize: button.textSize
     font.bold: button.primary || button.selected
     color: button.hub.ink
-    scale: pointer.pressed && button.hub.motionEnabled ? 0.88 : 1
+    // Keep press scale subtle so pointer feedback feels crisp rather than exaggerated.
+    scale: pointer.pressed && button.hub.motionEnabled ? 0.96 : 1
     Behavior on scale { NumberAnimation { duration: button.hub.motionEnabled ? Style.duration(100) : 0; easing.type: Easing.OutCubic } }
     elide: Text.ElideRight
   }

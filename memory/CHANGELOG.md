@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Use subtle press scale on IslandButton
+
+Updated `caption` press `scale` in [IslandButton.qml](../src/shell/IslandButton.qml)
+from `0.88` to `0.96` per [plan 003](../animation-plans/003-island-button-press-scale.md)
+while keeping `Behavior on scale` (`Style.duration(100)` with `Easing.OutCubic`)
+and `Osd.qml` inline `Control` buttons unchanged.
+
+Passed `/usr/lib/qt6/bin/qmllint src/shell/IslandButton.qml` (exited `0`;
+unresolved `qs.Commons` / `Style` import warnings only) and all 9 offline Qt
+Quick suites (`python tools/check.py qml`: 21 agents, 15 audio, 7 display, 16
+hardware, 22 layout, 35 music, 12 notifications, 4 settings, 13 timer). Installed
+the plugin (`python install.py --restart-shell`, backup
+`backups/20261130-123340/`) and verified live `omarchy-shell island expand` /
+`collapse` / `state` transitions back to collapsed state (`expanded: false`,
+`morph: 0`). Manual visual feel-check on the desktop remains for the user.
+
 ## 2026-11-30 — Switch panelFade to OutCubic and tighten duration
 
 Updated `panelFade` in [Osd.qml](../src/shell/Osd.qml) from `Easing.InOutSine`
