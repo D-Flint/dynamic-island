@@ -270,6 +270,21 @@ Item {
   readonly property int unreadCount: notificationQueue.filter(function(n) { return !n.read }).length
   readonly property int urgentCount: notificationQueue.filter(function(n) { return n.persistent && !n.acknowledged }).length
   property var notificationReadState: ({})
+  property bool notificationReadStateReady: false
+  property bool notificationReadStateDirty: false
+  property var notificationPresentations: []
+  property string notificationHistoryPayload: ""
+  readonly property bool notificationHistoryEnabled: preferencesReady && islandEnabled
+  onNotificationHistoryEnabledChanged: {
+    if (notificationHistoryEnabled) Qt.callLater(function() {
+      root.syncNotificationHistory()
+      root.scheduleNotificationExpiry()
+    })
+    else {
+      notificationHistoryPayload = ""
+      notificationExpiry.stop()
+    }
+  }
   property string notificationFilter: "all"
   property bool notificationQuiet: false
   property bool notificationCenterOpen: false
@@ -282,33 +297,62 @@ Item {
   readonly property string transientNotificationPriority: activeNotice.priority || ""
   property real transientRemaining: 0
   property real transientDeadline: 0
-  function syncNotificationHistory() {
-    var reply = IpcRegistry.call("notifications", "islandHistory", [])
-    if (!reply.ran) return
-    try {
-      var data = JSON.parse(reply.output)
-      notificationQuiet = data.quiet === true
-      data.rows.slice().reverse().forEach(function(row) { root.ingestNotification(row, true) })
-    } catch (e) {}
+  function publishNotificationHistory(next) {
+    if (next === notificationQueue) return
+    notificationQueue = next
+    if (transientNotificationActive && !activeNotice.key) finishNotice(false)
   }
-  function ingestNotification(payload, restored) {
+  onNotificationQueueChanged: scheduleNotificationExpiry()
+  function scheduleNotificationExpiry() {
+    var oldest = notificationQueue[notificationQueue.length - 1]
+    if (!notificationHistoryEnabled || !oldest) { notificationExpiry.stop(); return }
+    // Local-only rows expire too, including across a notification daemon restart.
+    notificationExpiry.interval = Math.min(2147483647, Math.max(1, Math.ceil((oldest.ts + 86400) * 1000 - Date.now())))
+    notificationExpiry.restart()
+  }
+  function syncNotificationHistory() {
+    if (!notificationHistoryEnabled) return
+    var now = Date.now() / 1000
+    var oldest = notificationQueue[notificationQueue.length - 1]
+    var reply = IpcRegistry.call("notifications", "islandHistory", [])
+    var rows = [], reload = false
+    if (reply.ran && reply.output !== notificationHistoryPayload) {
+      try {
+        var data = JSON.parse(reply.output)
+        if (Array.isArray(data.rows)) {
+          rows = data.rows
+          notificationQuiet = data.quiet === true
+          notificationHistoryPayload = reply.output
+          reload = true
+        }
+      } catch (e) {}
+    }
+    // Expire local rows even if a restarting daemon replies with no snapshot.
+    if (!reload && (!oldest || oldest.ts > now - 86400)) return
+    publishNotificationHistory(Island.reconcileNotificationHistory(notificationQueue, rows, notificationReadState, now))
+  }
+  function ingestNotification(payload) {
     if (!islandEnabled) return
     try {
       var p = typeof payload === "string" ? JSON.parse(payload || "{}") : (payload || {})
       var ev = Island.notificationEvent(p)
       if (!ev.key) return
       var previous = notificationQueue.find(function(n) { return n.key === ev.key })
+      var presented = notificationPresentations.find(function(n) { return n.key === ev.key })
       var grouped = !previous && notificationQueue.find(function(n) { return ev.groupKey && n.groupKey === ev.groupKey && Math.abs(n.ts - ev.ts) <= 4 })
       if (grouped) ev.count = grouped.count + 1
-      var readState = notificationReadState[ev.key]
-      if (readState) { ev.read = readState.read === true; ev.acknowledged = readState.acknowledged === true }
+      else if (previous) ev.count = previous.count
+      ev = Island.notificationWithReadState(ev, notificationReadState)
       notificationQueue = Island.mergeNotificationQueue(notificationQueue, ev, 40)
       // The daemon has already applied DND, including its allowed exceptions.
-      if (restored || ev.silent) return
+      if (ev.silent) return
       // Exact integration identity only; never guess from an app name/title.
       if (expandedAny && expandedCategory === "agents" && agentsView === "detail" &&
           ev.provider && ev.provider + "\0" + ev.sessionId === effectiveAgentKey) return
-      if (previous && previous.summary === ev.summary && previous.detail === ev.detail) return
+      // A row can have arrived in history while its live delivery was held.
+      // Suppress only a duplicate of a live presentation, not that first preview.
+      if (presented && presented.summary === ev.summary && presented.detail === ev.detail) return
+      notificationPresentations = notificationPresentations.filter(function(n) { return n.key !== ev.key }).concat([ev]).slice(-40)
       if (!transientNotificationActive || Island.priorityRank(ev.priority) >= Island.priorityRank(transientNotificationPriority)) {
         if (transientNotificationActive && transientNotificationKey !== ev.key &&
             (!grouped || grouped.key !== transientNotificationKey)) queueNotice(transientNotificationKey)
@@ -346,11 +390,23 @@ Item {
     })
     saveNotificationReadState()
   }
-  function saveNotificationReadState() {
-    var state = {}
+  function saveNotificationReadState(preserveLoaded) {
+    // When startup overlaps an acknowledgement, wait for the old file before
+    // replacing it so that its other read flags can still be applied.
+    if (!notificationReadStateReady) { notificationReadStateDirty = true; return }
+    var state = preserveLoaded ? Object.assign(Object.create(null), notificationReadState) : Object.create(null)
     notificationQueue.filter(function(n) { return !n.transient }).forEach(function(n) { state[n.key] = {read: n.read, acknowledged: n.acknowledged} })
     notificationReadState = state
+    notificationReadStateDirty = false
     notificationReadFile.setText(JSON.stringify(state))
+  }
+  function loadNotificationReadState(state) {
+    if (state && typeof state === "object" && !Array.isArray(state)) notificationReadState = state
+    // History and the file can load in either order; apply flags to rows
+    // already visible without sending them through preview handling.
+    publishNotificationHistory(Island.reconcileNotificationHistory(notificationQueue, [], notificationReadState, Date.now() / 1000))
+    notificationReadStateReady = true
+    if (notificationReadStateDirty) saveNotificationReadState(true)
   }
   function markAllNotificationsRead() {
     notificationQueue = notificationQueue.map(function(n) { return Object.assign({}, n, {read: true}) })
@@ -375,9 +431,23 @@ Item {
     id: notificationReadFile
     path: Quickshell.env("HOME") + "/.local/state/omarchy/island-notification-read.json"
     atomicWrites: true; printErrors: false
-    onLoaded: { try { root.notificationReadState = JSON.parse(text()) } catch (e) {} }
+    onLoaded: {
+      var state = null
+      try { state = JSON.parse(text()) } catch (e) {}
+      root.loadNotificationReadState(state)
+    }
+    onLoadFailed: root.loadNotificationReadState(null)
   }
-  Timer { interval: 1200; running: true; onTriggered: root.syncNotificationHistory() }
+  // Retry once in case the daemon was still registering when preferences loaded.
+  Timer { interval: 1200; running: root.notificationHistoryEnabled; onTriggered: root.syncNotificationHistory() }
+  Timer {
+    id: notificationExpiry
+    onTriggered: {
+      root.syncNotificationHistory()
+      // The timer may fire early or wall time may have moved backward.
+      root.scheduleNotificationExpiry()
+    }
+  }
 
   // ---- UI state ----
   property date now: new Date()
@@ -795,6 +865,7 @@ Item {
     function clockHostState(): string { return JSON.stringify({enabled: root.islandEnabled, width: cluster.implicitWidth, screen: window.screen ? window.screen.name : ""}) }
     function clockLabel(label: string): string { root.barClockLabel = label.slice(0, 100); return "ok" }
     function setNotificationQuiet(value: string): string { root.notificationQuiet = value === "on"; return "ok" }
+    function refreshNotificationHistory(): string { root.syncNotificationHistory(); return "ok" }
     function expand(): string {
       if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
       if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")

@@ -51,4 +51,31 @@ assert.equal(grouped[0].count, 2);
 assert.equal(grouped[0].priority, "critical");
 assert.deepEqual(grouped[0].keys, ["a", "b"]);
 assert.equal(grouped[1].count, 1);
-console.log("PASS: notification queue bounds, ordering, replacement, retention and grouping");
+
+// A restore batches a daemon burst once and never republishes identical rows.
+const daemonRows = [
+  {key: "latest", summary: "New history", app: "Build", ts: now - 1},
+  {key: "latest", summary: "Stale duplicate", app: "Build", ts: now - 2},
+  {key: "older", summary: "Previous history", app: "Build", ts: now - 3},
+  {key: "expired", summary: "Expired history", ts: now - 86400},
+];
+const localPreview = model.notificationEvent({key: "local", summary: "Local preview", ts: now, transient: true});
+const restored = model.reconcileNotificationHistory([localPreview], daemonRows, {}, now);
+assert.deepEqual(restored.map(item => item.key), ["local", "latest", "older"]);
+assert.equal(restored[0], localPreview);
+assert.equal(restored[1].summary, "New history");
+assert.equal(restored[1].count, 2);
+assert.equal(model.reconcileNotificationHistory(restored, daemonRows, {}, now), restored);
+
+// A file read after startup hydration preserves current rows and applies only
+// the persisted flags. The next daemon replay must keep those flags and count.
+const afterRead = model.reconcileNotificationHistory(restored, [], {latest: {read: true, acknowledged: true}}, now);
+assert.equal(afterRead[0], localPreview);
+assert.equal(afterRead[1].read, true);
+assert.equal(afterRead[1].acknowledged, true);
+assert.equal(model.reconcileNotificationHistory(afterRead, daemonRows, {}, now), afterRead);
+const localNewer = model.mergeNotificationQueue(afterRead, {key: "latest", summary: "Newer live update", ts: now + 1, count: 2});
+assert.equal(model.reconcileNotificationHistory(localNewer, daemonRows, {}, now), localNewer);
+assert.deepEqual(model.reconcileNotificationHistory(afterRead, [], {}, now + 86400), []);
+
+console.log("PASS: notification queue bounds, grouping, batched replay, read state and retention");

@@ -1190,6 +1190,7 @@ Item {
   property var liveEntries: []
   property var historyEntries: []
   property var unsaved: ({})
+  property var islandHistoryCache: null
 
   function storePut(row) {
     // The transient hint asks to by-pass persistence: such a card is not
@@ -1223,6 +1224,35 @@ Item {
     var now = Date.now() / 1000
     historyEntries = Store.addHistory(historyEntries, Store.closedEntry(row, reason, now), now)
     saveSoon("history")
+    Qt.callLater(notifyIslandHistoryChanged)
+  }
+
+  // Live previews already have their own admission path. Notify on history
+  // writes and asynchronous restoration, including rows held back by DND.
+  function notifyIslandHistoryChanged() {
+    IpcRegistry.call("island", "refreshNotificationHistory", [])
+  }
+
+  function islandHistoryPayload() {
+    var now = Date.now() / 1000
+    var cache = islandHistoryCache
+    if (cache && cache.live === liveEntries && cache.history === historyEntries &&
+        cache.quiet === doNotDisturb && now >= cache.builtAt && now < cache.expires) return cache.payload
+
+    var retention = 86400
+    var history = currentHistory()
+    var rows = liveEntries.concat(history)
+      .filter(function(row) { return row.ts > now - retention })
+      .sort(function(a, b) { return b.ts - a.ts }).slice(0, 40)
+    // Old rows can expire without either store array changing. Revisit both
+    // the island's age limit and the daemon's retention from time of closure.
+    var expires = Infinity
+    rows.forEach(function(row) { expires = Math.min(expires, row.ts + retention) })
+    history.forEach(function(row) { expires = Math.min(expires, row.closed_ts + Store.RETENTION_HOURS * 3600) })
+    var payload = JSON.stringify({quiet: doNotDisturb, rows: rows.map(islandSnapshot)})
+    islandHistoryCache = {live: liveEntries, history: historyEntries, quiet: doNotDisturb,
+      builtAt: now, expires: expires, payload: payload}
+    return payload
   }
 
   // History as of now: rows past their retention go, from disk too.
@@ -1273,6 +1303,7 @@ Item {
     // anything that arrived while the file was being read is newer.
     liveEntries = Store.mergeLive(stored.filter(function(entry) { return !!service.liveKeys[entry.key] }), liveEntries)
     if (unsaved.live || Store.serialise(liveEntries) !== String(text)) saveSoon("live")
+    Qt.callLater(notifyIslandHistoryChanged)
   }
 
   function loadHistory(text) {
@@ -1280,6 +1311,7 @@ Item {
     historyEntries = Store.retain(historyEntries.concat(Store.parseHistory(text)), Date.now() / 1000)
     historyLoaded = true
     if (unsaved.history || Store.serialise(historyEntries) !== String(text)) saveSoon("history")
+    Qt.callLater(notifyIslandHistoryChanged)
   }
 
   function loadQuiet(text) {
@@ -1413,10 +1445,7 @@ Item {
     target: "notifications"
 
     function islandHistory(): string {
-      var rows = service.liveEntries.concat(service.currentHistory())
-        .filter(function(r) { return r.ts > Date.now() / 1000 - 86400 })
-        .sort(function(a, b) { return b.ts - a.ts }).slice(0, 40)
-      return JSON.stringify({quiet: service.doNotDisturb, rows: rows.map(function(r) { return service.islandSnapshot(r) })})
+      return service.islandHistoryPayload()
     }
 
     function ping(): string { return "ok" }

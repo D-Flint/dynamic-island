@@ -1,5 +1,21 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Reconcile notification history in batches
+
+[Notifications.qml](../src/notifications/Notifications.qml) caches the
+redacted daemon snapshot and signals quiet history, closures, and restored
+history. [Osd.qml](../src/shell/Osd.qml) and [IslandModel.js](../src/shell/IslandModel.js)
+reconcile a changed snapshot once, preserve live preview admission and saved
+read state, and prune rows at their next expiry. The old startup timer fired once.
+
+The [isolated Quickshell test](../tests/notifications_runtime/run.py) observed one
+queue update for 40 quiet rows and zero queue updates or cache rebuilds over 50
+unchanged requests. The [queue tests](../tests/unit/node/test_notification_queue.mjs),
+12 notification Qt Quick checks, [live previews](../tests/live_notification.py),
+and [live DND](../tests/live_dnd.py) passed.
+
+Installed and restarted Omarchy Shell. The backup is `backups/20261130-093410/`.
+
 ## 2026-11-30 — Stop the agent monitor when the island is off
 
 [Osd.qml](../src/shell/Osd.qml) waits for saved preferences before starting

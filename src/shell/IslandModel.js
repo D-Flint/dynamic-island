@@ -360,6 +360,59 @@ function mergeNotificationQueue(current, incoming, maxItems) {
   return out.sort(function(a, b) { return b.ts - a.ts }).slice(0, maxItems || 40)
 }
 
+// Persisted read and acknowledgement survive both a daemon replay and a late
+// load of the read-state file. Reuse object identity when both flags agree.
+function notificationWithReadState(row, readState) {
+  var saved = Object.prototype.hasOwnProperty.call(readState, row.key) ? readState[row.key] : null
+  var read = row.read || !!(saved && saved.read === true)
+  var acknowledged = row.acknowledged || !!(saved && saved.acknowledged === true)
+  return read === row.read && acknowledged === row.acknowledged ? row
+    : Object.assign({}, row, {read: read, acknowledged: acknowledged})
+}
+
+function reconcileNotificationHistory(current, rows, readState, now) {
+  var cutoff = now - 86400
+  var byKey = new Map(), previous = Object.create(null)
+  // Local-only events and transient previews have no row in daemon history.
+  current.forEach(function(row) {
+    if (row.ts <= cutoff) return
+    byKey.set(row.key, row)
+    previous[row.key] = row
+  })
+  var seen = Object.create(null)
+  rows.forEach(function(raw) {
+    var row = notificationEvent(raw)
+    if (!row.key || row.ts <= cutoff || seen[row.key]) return
+    seen[row.key] = true
+    var old = previous[row.key]
+    if (old) {
+      // The daemon can have a stored copy of an older local update. Keep its
+      // authoritative text for equal timestamps and leave live grouping intact.
+      if (old.ts > row.ts) return
+      row.count = old.count
+      row.read = old.read || row.read
+      row.acknowledged = old.acknowledged || row.acknowledged
+    }
+    byKey.set(row.key, row)
+  })
+  var merged = Array.from(byKey.values()).sort(function(a, b) { return b.ts - a.ts })
+  // Give newly restored rows the same grouping window as live arrivals.
+  var olderGroups = Object.create(null)
+  for (var index = merged.length - 1; index >= 0; index--) {
+    var row = merged[index], older = olderGroups[row.groupKey]
+    if (!previous[row.key] && older && row.ts - older.ts <= 4)
+      row.count = Math.min(99, older.count + 1)
+    if (row.groupKey) olderGroups[row.groupKey] = row
+  }
+  merged = merged.slice(0, 40).map(function(row) {
+    var next = notificationWithReadState(row, readState)
+    var old = previous[row.key]
+    return old && Object.keys(next).every(function(key) { return old[key] === next[key] }) ? old : next
+  })
+  return current.length === merged.length && current.every(function(row, index) { return row === merged[index] })
+    ? current : merged
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     agentSnapshot: agentSnapshot,
@@ -380,6 +433,8 @@ if (typeof module !== "undefined") {
     priorityFor: priorityFor,
     agentDetail: agentDetail,
     panelTargets: panelTargets,
-    mergeNotificationQueue: mergeNotificationQueue
+    mergeNotificationQueue: mergeNotificationQueue,
+    reconcileNotificationHistory: reconcileNotificationHistory,
+    notificationWithReadState: notificationWithReadState
   }
 }

@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-11-30 — Keep notification history separate from live presentation
+
+The [notification daemon](../src/notifications/Notifications.qml) owns
+admission, retention, and redaction. The [island](../src/shell/Osd.qml) merges
+redacted history with its local queue and saved read flags. A coalesced daemon
+signal covers quiet-only and restored history. The island retains a one-shot
+startup retry, an explicit refresh when opening history, and a deadline for
+local row expiry. History reconciliation can run without presenting a preview.
+
 ## 2026-11-30 — Remap the built-in ASUS brightness keys before Hyprland
 
 The ASUS HID driver consumes the original brightness keys while applying
