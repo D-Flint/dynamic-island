@@ -42,7 +42,8 @@ Rectangle {
       collapseGeometry = null
     }
     if (!geometryReady) return
-    morphAnimation.duration = Style.duration(expanded ? 360 : 300)
+    // Use OutCubic and sub-300ms durations so expand/collapse responds immediately without a slow start.
+    morphAnimation.duration = Style.duration(expanded ? 260 : 220)
     moveGeometry(morphAnimation, expanded ? 1 : 0, motion)
   }
   readonly property var closingGeometry: collapseGeometry
@@ -51,7 +52,7 @@ Rectangle {
   NumberAnimation {
     id: morphAnimation
     target: surface; property: "morph"
-    easing.type: Easing.InOutSine
+    easing.type: Easing.OutCubic
   }
   component ResizeAnimation: NumberAnimation {
     duration: Style.duration(280)

@@ -1,5 +1,22 @@
 # Dynamic Island changelog
 
+## 2026-11-30 — Tighten hub surface morph duration and easing
+
+Updated `morphAnimation` in [HubSurface.qml](../src/shell/HubSurface.qml) from
+`360 ms` / `300 ms` with `Easing.InOutSine` to `260 ms` expand / `220 ms`
+collapse with `Easing.OutCubic` per [plan 001](../animation-plans/001-hub-surface-morph-easing.md)
+(leaving `ResizeAnimation` unchanged for plan `005`). Updated the matching
+`SharedSurface` assertions in [tst_surface.qml](../tests/layout/tst_surface.qml)
+and documented the timing in [DESIGN.md](../DESIGN.md) and [README.md](../README.md).
+
+Passed 22 layout Qt results (`python tools/check.py qml layout`) and all 9
+offline Qt Quick suites (`python tools/check.py qml`: 21 agents, 15 audio,
+7 display, 16 hardware, 22 layout, 35 music, 12 notifications, 4 settings,
+13 timer). Installed the plugin (`python install.py`, backup
+`backups/20261130-122445/`) and restarted Omarchy Shell; `omarchy-shell island`
+`expand` / `collapse` / `state` verified live transitions back to collapsed
+state. Manual visual feel-check on the desktop remains for the user.
+
 ## 2026-11-30 — Preserve hover-preview dismissal through display confirmation
 
 [Osd.qml](../src/shell/Osd.qml) now enters display confirmation via

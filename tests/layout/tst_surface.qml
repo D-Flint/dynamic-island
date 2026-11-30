@@ -19,10 +19,11 @@ TestCase {
     card.expanded = false
     compare(card.width, 280); compare(card.height, 44)
   }
-  function test_expansionEasesInAndStaysMonotonic() {
+  // OutCubic starts quickly (responsive open) and stays monotonic through 260ms.
+  function test_expansionEasesOutAndStaysMonotonic() {
     card.motion = true; card.expanded = true
-    wait(100)
-    verify(card.amount > 0 && card.amount < 0.35, "expansion should start gently")
+    wait(80)
+    verify(card.amount > 0.4 && card.amount < 1, "OutCubic expansion should start quickly")
     let previous = card.amount
     for (let frame = 0; frame < 60 && card.amount < 1; frame++) {
       wait(10)
@@ -46,8 +47,9 @@ TestCase {
   function test_collapseHandoff() {
     card.expanded = true; card.motion = true
     card.prepareCollapse(); card.expanded = false
-    wait(100)
-    verify(card.amount > 0.55 && card.amount < 1, "collapse should start gently")
+    wait(80)
+    // OutCubic drops rapidly in the first third of the 220ms collapse while staying monotonic.
+    verify(card.amount > 0 && card.amount < 0.6, "OutCubic collapse should respond quickly")
     let previousOpacity = card.opacity
     for (let frame = 0; frame < 150 && card.amount > 0; frame++) {
       wait(10)
