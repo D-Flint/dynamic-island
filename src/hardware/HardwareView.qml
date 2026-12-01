@@ -37,6 +37,10 @@ Column {
   property string speed: "Med"
   property bool keyboardQueued: false
   property string curveSubmitState: "idle"
+  property string biosSubmitState: "idle"
+  property bool manualReload: false
+  property bool reloadConfirmed: false
+  property bool instantSlashBrightness: false
   property string transferConfirmedAction: ""
   property string pendingSlashSetting: ""
   property string confirmedSlashSetting: ""
@@ -47,14 +51,19 @@ Column {
   readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
 
   Timer { id: curveSuccessTimer; interval: 1800; onTriggered: view.curveSubmitState = "idle" }
-  // Clear transient inline receipts without blocking repeat copy/save/paste/load or Slash changes.
+  // Clear transient BIOS restore, manual reload, transfer, and Slash receipts without blocking repeat actions.
+  Timer { id: biosSuccessTimer; interval: 1800; onTriggered: view.biosSubmitState = "idle" }
+  Timer { id: reloadConfirmTimer; interval: 1400; onTriggered: view.reloadConfirmed = false }
   Timer { id: transferConfirmTimer; interval: 1400; onTriggered: view.transferConfirmedAction = "" }
-  Timer { id: slashConfirmTimer; interval: 1200; onTriggered: view.confirmedSlashSetting = "" }
+  Timer { id: slashConfirmTimer; interval: 1200; onTriggered: { view.confirmedSlashSetting = ""; view.instantSlashBrightness = false } }
   onMotionActiveChanged: if (!motionActive) {
     errorReveal.stop(); errorCaption.opacity = 1
     receiptReveal.stop(); receiptCaption.opacity = 1
   }
-  onCurveDirtyChanged: if (curveDirty) { curveSuccessTimer.stop(); curveSubmitState = "idle" }
+  onCurveDirtyChanged: if (curveDirty) {
+    curveSuccessTimer.stop(); curveSubmitState = "idle"
+    biosSuccessTimer.stop(); biosSubmitState = "idle"
+  }
 
   function loadCurve() {
     var curve = snapshot.profiles && snapshot.profiles[profile] ? snapshot.profiles[profile][fan] : null
@@ -64,6 +73,8 @@ Column {
     tempField.reset()
     dutyField.reset()
     curveDirty = false
+    biosSuccessTimer.stop()
+    biosSubmitState = "idle"
     transferConfirmTimer.stop()
     transferConfirmedAction = ""
   }
@@ -95,9 +106,20 @@ Column {
       curveSuccessTimer.stop()
       curveSubmitState = "idle"
     }
+    if (payload.action === "firmware") {
+      biosSuccessTimer.stop()
+      biosSubmitState = "loading"
+    } else if (payload.action !== "telemetry") {
+      biosSuccessTimer.stop()
+      biosSubmitState = "idle"
+    }
     if (payload.action !== "telemetry") {
       error = ""
       receipt = ""
+      reloadConfirmTimer.stop()
+      reloadConfirmed = false
+      if (payload.action !== "status") manualReload = false
+      if (payload.action !== "slash" || payload.setting !== "brightness") instantSlashBrightness = false
       transferConfirmTimer.stop()
       slashConfirmTimer.stop()
       transferConfirmedAction = ""
@@ -214,11 +236,14 @@ Column {
     slashModesOpen = false
     curveSuccessTimer.stop()
     curveSubmitState = "idle"
+    biosSuccessTimer.stop()
+    biosSubmitState = "idle"
     transferConfirmTimer.stop()
     slashConfirmTimer.stop()
     transferConfirmedAction = ""
     pendingSlashSetting = ""
     confirmedSlashSetting = ""
+    instantSlashBrightness = false
   }
   onVisibleChanged: {
     if (!visible) {
@@ -227,11 +252,17 @@ Column {
       slashModesOpen = false
       curveSuccessTimer.stop()
       curveSubmitState = "idle"
+      biosSuccessTimer.stop()
+      biosSubmitState = "idle"
+      reloadConfirmTimer.stop()
+      manualReload = false
+      reloadConfirmed = false
       transferConfirmTimer.stop()
       slashConfirmTimer.stop()
       transferConfirmedAction = ""
       pendingSlashSetting = ""
       confirmedSlashSetting = ""
+      instantSlashBrightness = false
       errorReveal.stop(); errorCaption.opacity = 1
       receiptReveal.stop(); receiptCaption.opacity = 1
     }
@@ -248,8 +279,10 @@ Column {
         var result = JSON.parse(stdout.text)
         if (!result.ok) {
           curveSuccessTimer.stop(); view.curveSubmitState = "idle"
+          biosSuccessTimer.stop(); view.biosSubmitState = "idle"
+          reloadConfirmTimer.stop(); view.reloadConfirmed = false; view.manualReload = false
           transferConfirmTimer.stop(); view.transferConfirmedAction = ""
-          slashConfirmTimer.stop(); view.confirmedSlashSetting = ""
+          slashConfirmTimer.stop(); view.confirmedSlashSetting = ""; view.instantSlashBrightness = false
           view.error = result.error; return
         }
         if (result.state) view.loadState(result.state, view.pendingAction)
@@ -263,11 +296,19 @@ Column {
           view.curveSubmitState = "success"
           curveSuccessTimer.restart()
         }
+        if (view.pendingAction === "firmware") {
+          view.biosSubmitState = "success"
+          biosSuccessTimer.restart()
+        }
+        if (view.pendingAction === "status" && view.manualReload) {
+          view.reloadConfirmed = true
+          reloadConfirmTimer.restart()
+        }
         if (["copy", "paste", "save", "load"].indexOf(view.pendingAction) >= 0) {
           view.transferConfirmedAction = view.pendingAction
           transferConfirmTimer.restart()
         }
-        if (view.pendingAction === "slash" && (view.pendingSlashSetting === "enabled" || view.pendingSlashSetting === "mode")) {
+        if (view.pendingAction === "slash" && (view.pendingSlashSetting === "enabled" || view.pendingSlashSetting === "mode" || view.pendingSlashSetting === "brightness")) {
           view.confirmedSlashSetting = view.pendingSlashSetting
           slashConfirmTimer.restart()
         }
@@ -277,12 +318,15 @@ Column {
         if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
       } catch (e) {
         curveSuccessTimer.stop(); view.curveSubmitState = "idle"
+        biosSuccessTimer.stop(); view.biosSubmitState = "idle"
+        reloadConfirmTimer.stop(); view.reloadConfirmed = false; view.manualReload = false
         transferConfirmTimer.stop(); view.transferConfirmedAction = ""
-        slashConfirmTimer.stop(); view.confirmedSlashSetting = ""
+        slashConfirmTimer.stop(); view.confirmedSlashSetting = ""; view.instantSlashBrightness = false
         view.error = view.hub.tr("hardwareFailed")
       }
       finally {
         view.pendingSlashSetting = ""
+        if (view.pendingAction === "status") view.manualReload = false
         if (view.pendingAction === "slash") slashBrightness.reset()
         // Acknowledging an older write must not discard newer slider values.
         Qt.callLater(function() { if (!keyboardUpdate.running) view.flushKeyboard() })
@@ -376,8 +420,21 @@ Column {
 
   Row {
     width: parent.width; spacing: 8
-    Caption { width: parent.width - 88; text: view.hub.tr("hardware"); font.pixelSize: 18; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-    IslandButton { hub: view.hub; width: 80; text: view.hub.tr("hardwareReload"); enabled: !view.busy; onClicked: view.send({action: "status"}) }
+    Caption { width: parent.width - 100; text: view.hub.tr("hardware"); font.pixelSize: 18; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+    // Keep automatic tab-open status reads silent while explicit Reload confirms completion inline.
+    IslandButton {
+      objectName: "hardware.reload"
+      hub: view.hub
+      width: 92
+      text: view.hub.tr("hardwareReload")
+      enabled: !view.busy
+      submitState: request.running && view.pendingAction === "status" && view.manualReload ? "loading"
+        : view.reloadConfirmed ? "success" : "idle"
+      onClicked: {
+        view.manualReload = true
+        view.send({action: "status"})
+      }
+    }
   }
   Row {
     width: parent.width; spacing: 8
@@ -459,7 +516,7 @@ Column {
             anchors.right: parent.right; anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             rotation: effectControl.selected ? 180 : 0
-            Behavior on rotation { enabled: view.hub.motionEnabled; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+            Behavior on rotation { enabled: view.hub.motionEnabled && !view.hub.instantPanelChange; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
             Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
             Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
           }
@@ -687,21 +744,44 @@ Column {
           Accessible.name: view.hub.tr("hardwareSlashBrightness")
           function reset() { value = Qt.binding(() => view.slash ? view.slash.brightness : 0) }
           // Let the user drag freely, then write once on release. Keyboard steps commit immediately.
-          onPressedChanged: if (!pressed) view.setSlash("brightness", value)
-          onMoved: if (!pressed) view.setSlash("brightness", value)
+          onPressedChanged: if (!pressed) { view.instantSlashBrightness = false; view.setSlash("brightness", value) }
+          onMoved: if (!pressed) { view.instantSlashBrightness = true; view.setSlash("brightness", value) }
         }
         Caption {
           Layout.preferredWidth: 28
           horizontalAlignment: Text.AlignRight
           text: slashBrightness.value
         }
+        // The Slash light sits on the back of the lid; keep a fixed slot so confirmation never shifts the slider.
+        Item {
+          Layout.preferredWidth: 14
+          Layout.preferredHeight: 16
+          Caption {
+            id: slashBrightnessConfirmed
+            objectName: "hardware.slash.brightness.confirmed"
+            anchors.centerIn: parent
+            readonly property bool active: view.confirmedSlashSetting === "brightness"
+            readonly property bool motion: view.hub.motionEnabled && !view.instantSlashBrightness
+            text: "✓"
+            font.pixelSize: 11
+            font.bold: true
+            color: view.hub.ink
+            opacity: active ? 1 : 0
+            scale: active || !motion ? 1 : 0.9
+            visible: opacity > 0
+            Behavior on opacity { enabled: slashBrightnessConfirmed.motion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: slashBrightnessConfirmed.motion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+          }
+        }
       }
       Column {
         width: parent.width; spacing: 6
         Keys.onEscapePressed: function(event) {
           if (!view.slashModesOpen) { event.accepted = false; return }
-          view.slashModesOpen = false
-          slashMode.forceActiveFocus()
+          view.hub.withoutPanelMotion(function() {
+            view.slashModesOpen = false
+            slashMode.forceActiveFocus()
+          })
         }
         RowLayout {
           width: parent.width; spacing: 8
@@ -720,12 +800,13 @@ Column {
               ? view.hub.tr("hardwareSlashMode." + view.slash.mode) : view.hub.tr("hardwareSlashUnknownMode")
             accessibleName: view.hub.tr("hardwareSlashModeChoice").arg(text)
             checkable: true; selected: view.slashModesOpen
+            instantActivation: true
             onClicked: view.slashModesOpen = !view.slashModesOpen
             Row {
               anchors.right: parent.right; anchors.rightMargin: 10
               anchors.verticalCenter: parent.verticalCenter
               rotation: slashMode.selected ? 180 : 0
-              Behavior on rotation { enabled: view.hub.motionEnabled; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+              Behavior on rotation { enabled: view.hub.motionEnabled && !view.hub.instantPanelChange; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
               Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
               Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
             }
@@ -742,6 +823,7 @@ Column {
               hub: view.hub; enabled: !view.busy
               text: view.hub.tr("hardwareSlashMode." + modelData)
               checkable: true; selected: !!view.slash && view.slash.mode === modelData
+              instantActivation: true
               onClicked: {
                 if (animation.activeFocus) slashMode.forceActiveFocus()
                 view.slashModesOpen = false
@@ -1068,7 +1150,14 @@ Column {
       }
       IslandButton { objectName: "hardware.discard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareDiscard"); enabled: !view.busy && view.curveHasEdits; onClicked: view.loadCurve() }
     }
-    IslandButton { objectName: "hardware.bios"; hub: view.hub; width: parent.width; text: view.hub.tr("hardwareUseBios"); enabled: !view.busy && view.currentFans.length > 0
+    // Confirm BIOS restore inline because the top receipt may be scrolled offscreen in Fans.
+    IslandButton {
+      objectName: "hardware.bios"
+      hub: view.hub
+      width: parent.width
+      submitState: view.biosSubmitState
+      text: view.hub.tr(view.biosSubmitState === "loading" ? "hardwareApplying" : view.biosSubmitState === "success" ? "hardwareBiosRestored" : "hardwareUseBios")
+      enabled: !view.busy && view.currentFans.length > 0
       onClicked: view.send({action: "firmware", profile: view.profile, fan: view.fan})
     }
   }

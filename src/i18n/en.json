@@ -371,5 +371,6 @@
   "hardwareApplying": "Applying…",
   "hardwareApplied": "Applied",
   "hardwareDiscard": "Discard edits",
-  "hardwareUseBios": "Use BIOS curve for this fan"
+  "hardwareUseBios": "Use BIOS curve for this fan",
+  "hardwareBiosRestored": "BIOS curve restored"
 }

@@ -14,6 +14,7 @@ TestCase {
     property color mutedInk: "#b7b7b7"
     property color accent: "#cacaca"
     property bool motionEnabled: false
+    property bool instantPanelChange: false
     function tr(key) {
       const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
         hardwareSelectedPoint: "Point %1 of %2", hardwarePointValue: "Point %1, %2°C, %3% fan duty", hardwarePickColorName: "Pick %1",
@@ -23,7 +24,10 @@ TestCase {
       return formats[key] || key
     }
     function revealFocus(item) {}
-    function withoutPanelMotion(fn) { fn() }
+    function withoutPanelMotion(fn) {
+      instantPanelChange = true
+      try { fn() } finally { instantPanelChange = false }
+    }
   }
   Rectangle {
     color: "#161616"; anchors.fill: parent
@@ -612,6 +616,83 @@ TestCase {
     view.error = ""
     view.receipt = ""
     view.section = "keyboard"
+    verify(waitForRendering(view))
+  }
+
+  function test_reloadBiosAndSlashBrightnessFeedback() {
+    hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
+    hardwareState.profiles = {Balanced: {CPU: {enabled: true, points: [
+      {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
+      {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
+    ]}}}
+    const reload = target("reload")
+    compare(reload.submitState, "idle")
+
+    // Automatic status sync on open keeps Reload idle; explicit Reload shows loading -> success.
+    view.send({action: "status"})
+    compare(reload.submitState, "idle")
+    reply()
+    compare(reload.submitState, "idle")
+
+    mouseClick(reload)
+    compare(reload.submitState, "loading")
+    reply()
+    compare(reload.submitState, "success")
+
+    // Failure resets Reload back to idle cleanly.
+    mouseClick(reload)
+    compare(reload.submitState, "loading")
+    process.stdout.text = JSON.stringify({ok: false, error: "reload failed"})
+    process.running = false
+    process.exited(0, 0)
+    compare(reload.submitState, "idle")
+
+    // BIOS restore confirms inline and clears on further curve edits or failure.
+    view.section = "fans"
+    const bios = target("bios")
+    verify(waitForRendering(bios))
+    compare(bios.submitState, "idle")
+    bios.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(bios.submitState, "loading")
+    compare(bios.text, "hardwareApplying")
+    process.stdout.text = JSON.stringify({ok: true, state: hardwareState, backup: "/tmp/bios-backup.json"})
+    process.running = false
+    process.exited(0, 0)
+    compare(bios.submitState, "success")
+    compare(bios.text, "hardwareBiosRestored")
+
+    view.editPoint(0, 35, 12)
+    compare(bios.submitState, "idle")
+    bios.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(bios.submitState, "loading")
+    process.stdout.text = JSON.stringify({ok: false, error: "bios failed"})
+    process.running = false
+    process.exited(0, 0)
+    compare(bios.submitState, "idle")
+
+    // Slash brightness writes confirm via the fixed-slot checkmark and clear on section switch/failure.
+    view.section = "slash"
+    const brightness = target("slash.brightness")
+    const confirmed = target("slash.brightness.confirmed")
+    verify(waitForRendering(brightness))
+    compare(confirmed.visible, false)
+    brightness.forceActiveFocus()
+    keyClick(Qt.Key_Right)
+    tryCompare(process, "running", true)
+    compare(JSON.parse(process.command[2]), {action: "slash", setting: "brightness", value: 129})
+    hardwareState.slash.brightness = 129
+    process.stdout.text = JSON.stringify({ok: true, slash: hardwareState.slash})
+    process.running = false
+    process.exited(0, 0)
+    compare(confirmed.opacity, 1)
+    compare(confirmed.visible, true)
+
+    view.section = "keyboard"
+    compare(confirmed.visible, false)
+    view.error = ""
+    view.receipt = ""
     verify(waitForRendering(view))
   }
 }

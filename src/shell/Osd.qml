@@ -1517,7 +1517,8 @@ Item {
         if (!pill.reorderable) return
         pressX = mapToItem(cluster, mouse.x, mouse.y).x
         pressPillX = pill.presentedX
-        positionSpring.stop()
+        // Stop active position motion before manual drag takes over presentedX.
+        pillPosition.stop()
         root.draggedPill = pill
         hubTransitions.cancelPreviewEntry()
       }

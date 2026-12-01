@@ -399,11 +399,12 @@ ColumnLayout {
       enabled: !view.locked && Object.keys(view.edits).length > 0
       onClicked: view.edits = {}
     }
+    // Scope loading indicators to the requested action so Revert never spins Keep changes.
     IslandButton {
       objectName: "displayApply"
       hub: view.hub
       primary: true
-      submitState: view.busy && !view.pending ? "loading" : view.confirmSucceeded ? "success" : "idle"
+      submitState: view.busy && !view.pending && view.lastRequestAction !== "revert" ? "loading" : view.confirmSucceeded ? "success" : "idle"
       text: view.hub.tr(view.busy ? "displayApplying" : view.confirmSucceeded ? "displayApplied" : "displayApply")
       enabled: view.canApply && !view.locked
       onClicked: {
@@ -419,6 +420,7 @@ ColumnLayout {
     IslandButton {
       objectName: "displayRevert"
       hub: view.hub
+      submitState: view.busy && !!view.pending && view.lastRequestAction === "revert" ? "loading" : "idle"
       text: view.hub.tr("displayRevert")
       enabled: !view.busy
       onClicked: {
@@ -431,7 +433,7 @@ ColumnLayout {
       objectName: "displayKeep"
       hub: view.hub
       primary: true
-      submitState: view.busy && !!view.pending ? "loading" : "idle"
+      submitState: view.busy && !!view.pending && view.lastRequestAction !== "revert" ? "loading" : "idle"
       text: view.hub.tr("displayKeep")
       enabled: !view.busy
       onClicked: {

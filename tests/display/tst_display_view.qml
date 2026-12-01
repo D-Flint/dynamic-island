@@ -169,4 +169,23 @@ TestCase {
     compare(apply.submitState, "idle")
     compare(apply.text, "displayApply")
   }
+
+  function test_revertLoadingDoesNotSpinKeep() {
+    const apply = button("displayApply")
+    const keep = button("displayKeep")
+    const revert = button("displayRevert")
+
+    view.status = {displays: fixture, generation: "second", pending: {token: "preview", seconds: 15}}
+    wait(0)
+    mouseClick(revert, revert.width / 2, revert.height / 2)
+    compare(request.action, "revert")
+    view.busy = true
+    compare(revert.submitState, "loading")
+    compare(keep.submitState, "idle")
+
+    view.status = {displays: fixture, generation: "first", pending: null}
+    view.busy = false
+    compare(revert.submitState, "idle")
+    compare(apply.submitState, "idle")
+  }
 }
