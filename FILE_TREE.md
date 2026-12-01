@@ -31,7 +31,6 @@ dynamic-island/
 │   └── live_*.py      Desktop feature checks
 ├── tools/              Install map, regression runner and desktop utilities
 ├── memory/             Current state, decisions, implementation and history
-├── plans/              Motion implementation plans
 ├── review-assets/      Captures and verification evidence
 ├── backups/            Installation snapshots and historical copies
 ├── install.py          Desktop plugin installer

@@ -1,5 +1,9 @@
 # Dynamic Island changelog
 
+## 2026-12-01 — Remove obsolete animation plan directories
+
+Removed the untracked `animation-plans/` directory (8 `.md` files) and the tracked `plans/` directory (12 `.md` files), and removed the stale directory references from [FILE_TREE.md](../FILE_TREE.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md). Repository-only cleanup; deployed plugin payload unchanged.
+
 ## 2026-12-01 — Reduce lyric preload time to 300 ms
 
 Reduced the lyric lead/preload offset in [`lyricAt`](../src/music/MusicModel.js) from `0.35` s (350 ms) to `0.30` s (300 ms) and updated the corresponding boundary assertions in [`test_music_model.mjs`](../tests/unit/node/test_music_model.mjs).
