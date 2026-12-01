@@ -128,13 +128,13 @@ Column {
     width: view.width
     height: 32
     visible: view.presets.length > 0
-    clip: true
     property real position: 0
     property real lastDragX: 0
     property real wheelTarget: NaN
     property string snapPreset: ""
-    // Measure scroll position in slots so resizing cannot move the selected preset.
-    readonly property real slotWidth: Math.max(1, width / 3)
+    readonly property bool showScrollHints: view.presets.length > 1 && view.statusError !== "audioMissing"
+    // Measure position in slots and reserve room for the hints outside the fading content.
+    readonly property real slotWidth: Math.max(1, stripContent.width / 3)
     readonly property int cycleLength: Math.max(1, view.presets.length)
     readonly property bool scrolling: drag.active || wheelSettle.running || snap.running
     readonly property bool canSelect: visible && !view.refreshPending
@@ -260,7 +260,7 @@ Column {
     }
     Rectangle {
       id: edgeMask
-      anchors.fill: parent
+      anchors.fill: stripContent
       visible: false
       layer.enabled: stripContent.layer.enabled
       gradient: Gradient {
@@ -274,6 +274,9 @@ Column {
     Item {
       id: stripContent
       anchors.fill: parent
+      anchors.leftMargin: presetStrip.showScrollHints ? 16 : 0
+      anchors.rightMargin: anchors.leftMargin
+      clip: true
       // Mask the text and outlines together so the glass shows through at each edge.
       layer.enabled: visible && view.presets.length > 1 && GraphicsInfo.api !== GraphicsInfo.Software
       layer.effect: MultiEffect {
@@ -287,7 +290,7 @@ Column {
           id: slot
           required property string modelData
           required property int index
-          width: presetStrip.width
+          width: stripContent.width
           height: presetStrip.height
           readonly property real distance: presetStrip.distance(index)
 
@@ -316,6 +319,16 @@ Column {
         }
       }
     }
+    ScrollHint {
+      objectName: "audioPresetScrollLeft"
+      anchors.left: parent.left
+      text: "‹"
+    }
+    ScrollHint {
+      objectName: "audioPresetScrollRight"
+      anchors.right: parent.right
+      text: "›"
+    }
   }
   Text {
     id: audioPresetsMessage
@@ -336,6 +349,19 @@ Column {
     }
   }
 
+  component ScrollHint: Text {
+    // The strip handles wheel and drag even when the pointer is over a chevron.
+    anchors.verticalCenter: parent.verticalCenter
+    width: 10
+    horizontalAlignment: Text.AlignHCenter
+    textFormat: Text.PlainText
+    visible: presetStrip.showScrollHints
+    color: view.hub.mutedInk
+    font.family: Style.font.family
+    font.pixelSize: 20
+    Accessible.ignored: true
+  }
+
   component CarouselButton: IslandButton {
     id: presetButton
     required property Item host
@@ -344,7 +370,7 @@ Column {
     // Fade the whole button to zero before its center crosses the three-slot window.
     readonly property real edgeOpacity: Math.max(0, Math.min(1, (1.5 - Math.abs(slotOffset)) / 0.4))
     hub: view.hub
-    x: (presetStrip.width - width) / 2 + slotOffset * presetStrip.slotWidth
+    x: (host.width - width) / 2 + slotOffset * presetStrip.slotWidth
     width: Math.max(0, Math.min(presetStrip.slotWidth - 3, implicitWidth))
     height: implicitHeight
     opacity: edgeOpacity * (enabled ? 1 : 0.35)

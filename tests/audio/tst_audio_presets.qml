@@ -140,8 +140,8 @@ TestCase {
     const area = strip()
     verifyCentered(0)
     compare(visiblePresets(), [presets[0], presets[1], presets[5]])
-    fuzzyCompare(midpoint(1) - midpoint(0), area.width / 3, 0.5)
-    fuzzyCompare(midpoint(0) - midpoint(5), area.width / 3, 0.5)
+    fuzzyCompare(midpoint(1) - midpoint(0), (area.width - 32) / 3, 0.5)
+    fuzzyCompare(midpoint(0) - midpoint(5), (area.width - 32) / 3, 0.5)
 
     // Sample the handoff around a half-slot as the last preset leaves and the next enters.
     area.position = 0.3
@@ -175,6 +175,35 @@ TestCase {
     verifyCentered(0)
     compare(visiblePresets(), ["Warm"])
     verify(!findChild(view, "audioPresetCopy.0"))
+  }
+
+  function test_scroll_hints_only_show_for_multiple_presets_and_pass_input() {
+    const left = findChild(view, "audioPresetScrollLeft")
+    const right = findChild(view, "audioPresetScrollRight")
+    verify(!left.visible && !right.visible)
+
+    reply({presets: ["Warm"], active: "Warm"})
+    verify(!left.visible && !right.visible)
+    view.visible = false
+    view.visible = true
+    tryCompare(request, "running", true)
+    reply({presets: ["Warm", "Normal"], active: "Warm"})
+    verify(left.visible && right.visible)
+
+    // Wheel events over the hints still reach the carousel, and clicks pass without selecting.
+    const area = strip()
+    const leftX = left.x + left.width / 2
+    const rightX = right.x + right.width / 2
+    mouseClick(area, leftX, 16)
+    verify(!request.running)
+    mouseWheel(area, leftX, 16, 0, 120, Qt.NoButton)
+    tryCompare(request, "running", true)
+    compare(request.command[4], "Normal")
+    reply({active: "Normal"})
+    mouseWheel(area, rightX, 16, 0, -120, Qt.NoButton)
+    tryCompare(request, "running", true)
+    compare(request.command[4], "Warm")
+    reply({active: "Warm"})
   }
 
   function test_wheel_wraps_both_ways_and_commits_only_after_settling() {

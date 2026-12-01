@@ -1,6 +1,8 @@
 # Current handoff
 
-Updated 2026-11-30.
+Updated 2026-12-01.
+
+- Revision 44 adds side chevrons to the looping EasyEffects preset row when multiple presets are available. Wheel input over both hints was verified on eDP-2 and the original preset was restored. See the [desktop capture](../review-assets/audio-preset-scroll-hints.png).
 
 - Installed the architecture pass for notification history, Agents capacity, Codex discovery, Hardware reads, and hub transitions. The [changelog](CHANGELOG.md) includes the desktop checks and install backup.
 

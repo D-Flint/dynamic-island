@@ -931,7 +931,8 @@ Item {
         audio: {presetCount: audioPresetView.presets.length, activePreset: audioPresetView.activePreset,
           operation: audioPresetView.operation, message: audioPresetView.messageKey},
         displayLayout: displayClient.status, displayConfirmationFocused: displaysPanel.confirmationHasFocus,
-        uiRevision: 43, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        // Keep in sync with the installer check for the active plugin payload.
+        uiRevision: 44, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentRows.some(function(a) { return a.phase === "working" }) && root.motionEnabled && agentPill.visible, agentIconBreathing: false,

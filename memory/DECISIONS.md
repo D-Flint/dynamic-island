@@ -98,6 +98,13 @@ the chat. The gateway's work count covers the whole gateway and appears as one
 activity entry. The reader uses the shell's `HERMES_HOME` or `~/.hermes` and has
 no dependency on Hermes plugins, session history, or model requests.
 
+## 2026-12-01 — Use static chevrons as Audio scroll hints
+
+The [Audio picker](../src/audio/AudioPresetView.qml) gives each chevron a
+gutter outside the fade so moving names and selection outlines stay clear of
+the hints. The carousel takes wheel and drag input across the full row. Each
+preset retains its existing keyboard stop.
+
 ## 2026-11-25 — Use three equally spaced slots for the Audio picker
 
 The [carousel](../src/audio/AudioPresetView.qml) keeps its position in slot

@@ -1,5 +1,18 @@
 # Dynamic Island changelog
 
+## 2026-12-01 — Show scroll hints beside EasyEffects presets
+
+The [Audio picker](../src/audio/AudioPresetView.qml) shows static side chevrons
+when multiple presets can scroll. Wheel and drag input cover the full row.
+The [Audio suite](../tests/audio/tst_audio_presets.qml) checks visibility,
+wheel input over both chevrons, and passive clicks.
+
+All nine Qt Quick suites, 103 Python tests, and 12 Node test files passed.
+Installed revision 44 with backup `backups/20261201-102259/`. On eDP-2 in Island
+mode, a virtual wheel over the left chevron switched presets and over the
+right restored the original. EasyEffects confirmed both changes. See the
+[desktop capture](../review-assets/audio-preset-scroll-hints.png).
+
 ## 2026-12-01 — Complete micro-interaction feedback audit and fix pill drag regression
 
 Reviewed Dynamic Island after the animation cleanup (`613843a`–`7617b66`) and prior micro-interaction passes (`a9dfd22`, `8b4aa7b`), implementing only missing feedback on state/async operations and fixing two regressions while leaving high-frequency/keyboard actions and spatial tiles immediate:
