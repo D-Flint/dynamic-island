@@ -1,0 +1,16 @@
+# Local installation and harness backups (never push personal config snapshots).
+backups/
+
+# Python bytecode and test caches.
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local temporary and editor artifacts.
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store

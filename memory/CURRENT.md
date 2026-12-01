@@ -2,6 +2,8 @@
 
 Updated 2026-12-01.
 
+- Prepared the repository for GitHub publication on stock Omarchy + Hyprland desktops: [install.py](../install.py) bootstraps missing `d-flint.osd` and `d-flint.notifications` clones from `omarchy-plugin-catalog`, activates them in `shell.json`, seeds missing `shell.json` from Omarchy defaults, guards backups, and cleans up newly created plugin directories on rollback; [.gitignore](../.gitignore) ignores `backups/`, `__pycache__/`, and local artifacts; [README.md](../README.md#installation-omarchy) documents prerequisites, optional dependencies, install, and uninstall/restore; and [test_install.py](../tests/unit/python/test_install.py) covers fresh-install, existing-install, and rollback paths. Installed cleanly on this desktop with `python install.py --restart-shell` (backup `backups/20261201-114558/`).
+
 - Revision 44 adds side chevrons to the looping EasyEffects preset row when multiple presets are available. Wheel input over both hints was verified on eDP-2 and the original preset was restored. See the [desktop capture](../review-assets/audio-preset-scroll-hints.png).
 
 - Installed the architecture pass for notification history, Agents capacity, Codex discovery, Hardware reads, and hub transitions. The [changelog](CHANGELOG.md) includes the desktop checks and install backup.

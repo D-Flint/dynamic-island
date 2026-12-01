@@ -1,5 +1,16 @@
 # Dynamic Island changelog
 
+## 2026-12-01 — Prepare dynamic-island for GitHub and fresh Omarchy installs
+
+Updated [install.py](../install.py), repository tracking, documentation, and tests so Dynamic Island installs cleanly on stock Omarchy + Hyprland desktops as well as existing setups:
+
+- **Fresh Omarchy plugin bootstrap & rollback ([install.py](../install.py))**: Refactored the installer into `install_island(...)` / `main()` with `load_builtin_catalog(...)`, `bootstrap_plugin(...)`, and `activate_cloned_plugins(...)`. When `d-flint.osd` or `d-flint.notifications` (or `Service.qml`) does not exist yet, `install_island` resolves `omarchy.osd` and `omarchy.notifications` via `omarchy-plugin-catalog` before modifying disk, clones them with `omarchy.clonedFrom` (setting `keepLoaded: true` and `entryPoints.panel: "Osd.qml"` on `d-flint.osd`), ensures `version: 1` and plugin activation (`plugins`, `disabledPlugins`, `cloneSourceRestores`) in `~/.config/omarchy/shell.json` (seeding from Omarchy's default `shell.json` if absent), reloads `omarchy-shell` config and rescans plugins, guards backups against missing files, and removes newly bootstrapped plugin directories (and newly created `shell.json`) on rollback while preserving pre-existing plugins and custom manifests on re-installs.
+- **GitHub readiness ([.gitignore](../.gitignore), [FILE_TREE.md](../FILE_TREE.md))**: Added `.gitignore` to exclude `backups/`, `__pycache__/`, `*.py[cod]`, and temporary/editor files; untracked previously committed `backups/` and `__pycache__/` files from Git index (`git rm -r --cached`) without deleting local snapshots on disk.
+- **Documentation ([README.md](../README.md#installation-omarchy))**: Added an **Installation (Omarchy)** section covering Omarchy + Hyprland prerequisites, optional feature dependencies (EasyEffects, GA403UV/ASUS hardware support, and `python install_harnesses.py`), clone/install commands, and backup-based uninstall/restore instructions.
+- **Tests ([test_install.py](../tests/unit/python/test_install.py))**: Added 6 synthetic `unittest` cases in isolated temporary directories with mocked `omarchy-plugin-catalog` / `hyprctl` / `omarchy-shell` calls covering fresh-install bootstrap, missing `shell.json` seeding and cleanup, reload-timeout rollback, Hyprland `configerrors` rollback, idempotent existing-install updates/rollbacks, and missing catalog entry abort.
+
+Verified with `python tools/check.py python` (109 passed), `python tools/check.py node` (15 passed), and `python tools/check.py qml` (all 9 suites passed: 22 agents, 16 audio, 9 display, 19 hardware, 22 layout, 35 music, 13 notifications, 6 settings, 13 timer). Installed live with `python install.py --restart-shell` (backup `backups/20261201-114558/`, ignored by `.gitignore`) and confirmed `omarchy-shell island state` settled at `uiRevision: 44`, `expanded: False`, `morph: 0`. Verified `git ls-files dynamic-island/backups/ dynamic-island/__pycache__/` returned 0 tracked files.
+
 ## 2026-12-01 — Remove obsolete animation plan directories
 
 Removed the untracked `animation-plans/` directory (8 `.md` files) and the tracked `plans/` directory (12 `.md` files), and removed the stale directory references from [FILE_TREE.md](../FILE_TREE.md) and [IMPLEMENTATION.md](IMPLEMENTATION.md). Repository-only cleanup; deployed plugin payload unchanged.

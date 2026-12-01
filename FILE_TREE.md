@@ -32,7 +32,8 @@ dynamic-island/
 ├── tools/              Install map, regression runner and desktop utilities
 ├── memory/             Current state, decisions, implementation and history
 ├── review-assets/      Captures and verification evidence
-├── backups/            Installation snapshots and historical copies
+├── backups/            Local installation snapshots (gitignored)
+├── .gitignore          Git ignore rules for backups and local caches
 ├── install.py          Desktop plugin installer
 └── install_harnesses.py  Harness adapter installer
 ```

@@ -4,6 +4,67 @@ Use the [file tree and element map](FILE_TREE.md) to find the source for a panel
 control, or helper. The [project memory](memory/README.md) links the current
 handoff, implementation history, and decisions.
 
+## Installation (Omarchy)
+
+This project targets **Omarchy + Hyprland only** (`omarchy-shell`, `omarchy-plugin-catalog`, `hyprctl`, `~/.config/omarchy/shell.json`, `~/.config/hypr/hyprland.lua`, and `~/.config/hypr/looknfeel.lua`). Non-Omarchy desktops are not supported.
+
+### Prerequisites
+
+- **Omarchy** desktop running **Hyprland** and **`omarchy-shell`** (with `omarchy-plugin-catalog` and `hyprctl` available in `$PATH`).
+- **Python 3** (standard library only; no `pip` packages are needed to install).
+
+### Optional / feature-specific dependencies
+
+- **Audio tab**: [EasyEffects](https://github.com/wwmm/easyeffects) (8.3+) with saved output presets.
+- **Hardware tab**: ASUS ROG Zephyrus G14 (`GA403UV`) / `asusctl` hardware support for keyboard RGB, Slash light, and fan curves (plus optional `udev` hwdb key remapping and Hyprland bindings documented in [HARDWARE.md](HARDWARE.md)).
+- **Agents tab hooks**: Run `python install_harnesses.py` (separately from `install.py`) to install local lifecycle hooks for OpenCode, Command Code, and Antigravity. Codex live process discovery and Hermes runtime status work automatically without hooks.
+
+### Clone and install
+
+```bash
+git clone <repository-url>
+cd dynamic-island
+python install.py
+```
+
+If the shell does not hot-reload cleanly or this is your first install, restart `omarchy-shell` as part of installation:
+
+```bash
+python install.py --restart-shell
+```
+
+Optional flags:
+
+- `--clock-format "<format>"`: override the `d-flint.island-clock` bar format string in `~/.config/omarchy/shell.json`.
+- `python install_harnesses.py`: install optional Agent CLI/IDE hooks (`--opencode-version 1` for legacy OpenCode plugins).
+
+What `install.py` does:
+
+1. Bootstraps `~/.config/omarchy/plugins/d-flint.osd` and `~/.config/omarchy/plugins/d-flint.notifications` from Omarchy's built-in `omarchy.osd` and `omarchy.notifications` via `omarchy-plugin-catalog` if they do not exist yet, and activates them in `~/.config/omarchy/shell.json`.
+2. Installs the Dynamic Island QML/Python bundle, notification service override (`Service.qml`), `d-flint.island-clock`, and bar-widget wrappers (`d-flint.island-elsewhen` / `d-flint.island-weather` when present in your bar layout).
+3. Adds scoped glass blur rules to `~/.config/hypr/looknfeel.lua` and display capture/apply hooks to `~/.config/hypr/hyprland.lua`, then validates with `hyprctl reload` and `hyprctl configerrors`.
+4. Snapshots modified user configuration under `backups/<timestamp>/` before applying changes and automatically rolls back all modified/newly created files if Hyprland or `omarchy-shell` fails to load.
+
+### Uninstall / restore from backup
+
+To temporarily return to stock Omarchy overlays while keeping the cloned plugins installed, see [Remove / return to standard desktop overlays](#remove--return-to-standard-desktop-overlays) below (`omarchy plugin disable d-flint.osd`, `omarchy plugin disable d-flint.notifications`, `omarchy plugin enable omarchy.osd`, `omarchy plugin enable omarchy.notifications`, `omarchy restart shell`).
+
+To completely remove Dynamic Island and restore your pre-install desktop config from a `backups/<timestamp>/` snapshot:
+
+```bash
+# Replace <timestamp> with the backup folder printed by install.py
+cp backups/<timestamp>/looknfeel.lua ~/.config/hypr/looknfeel.lua
+cp backups/<timestamp>/hyprland.lua ~/.config/hypr/hyprland.lua
+cp backups/<timestamp>/shell.json ~/.config/omarchy/shell.json   # if shell.json existed beforehand
+rm -rf ~/.config/omarchy/plugins/d-flint.osd \
+       ~/.config/omarchy/plugins/d-flint.notifications \
+       ~/.config/omarchy/plugins/d-flint.island-clock \
+       ~/.config/omarchy/plugins/d-flint.island-elsewhen \
+       ~/.config/omarchy/plugins/d-flint.island-weather
+hyprctl reload
+omarchy restart shell
+```
+
 ## EasyEffects output presets
 
 Hover the island and open **Audio** with the speaker button. The strip shows
