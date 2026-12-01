@@ -279,186 +279,33 @@ Item {
   Timer { id: codexRestart; interval: 5000; onTriggered: if (root.agentMonitorEnabled) codexStatus.running = true }
 
   // ---- Daemon-admitted notifications; bounded history and priority queue ----
-  property var notificationQueue: []
-  readonly property int unreadCount: notificationQueue.filter(function(n) { return !n.read }).length
-  readonly property int urgentCount: notificationQueue.filter(function(n) { return n.persistent && !n.acknowledged }).length
-  property var notificationReadState: ({})
-  property bool notificationReadStateReady: false
-  property bool notificationReadStateDirty: false
-  property var notificationPresentations: []
-  property string notificationHistoryPayload: ""
-  readonly property bool notificationHistoryEnabled: preferencesReady && islandEnabled
-  onNotificationHistoryEnabledChanged: {
-    if (notificationHistoryEnabled) Qt.callLater(function() {
-      root.syncNotificationHistory()
-      root.scheduleNotificationExpiry()
-    })
-    else {
-      notificationHistoryPayload = ""
-      notificationExpiry.stop()
-    }
-  }
-  property string notificationFilter: "all"
-  property bool notificationQuiet: false
+  property alias notificationState: notifications
   property bool notificationCenterOpen: false
-  property bool transientNotificationActive: false
-  property string transientNotificationKey: ""
-  property var pendingNotificationKeys: []
-  readonly property var activeNotice: notificationQueue.find(function(n) { return n.key === transientNotificationKey }) || ({})
-  readonly property string transientNotificationApp: activeNotice.app || ""
-  readonly property string transientNotificationSummary: activeNotice.count > 1 ? strings.t("notificationGroup").arg(activeNotice.count).arg(activeNotice.app || strings.t("notification")) : activeNotice.summary || ""
-  readonly property string transientNotificationPriority: activeNotice.priority || ""
-  property real transientRemaining: 0
-  property real transientDeadline: 0
-  function publishNotificationHistory(next) {
-    if (next === notificationQueue) return
-    notificationQueue = next
-    if (transientNotificationActive && !activeNotice.key) finishNotice(false)
-  }
-  onNotificationQueueChanged: scheduleNotificationExpiry()
-  function scheduleNotificationExpiry() {
-    var oldest = notificationQueue[notificationQueue.length - 1]
-    if (!notificationHistoryEnabled || !oldest) { notificationExpiry.stop(); return }
-    // Local-only rows expire too, including across a notification daemon restart.
-    notificationExpiry.interval = Math.min(2147483647, Math.max(1, Math.ceil((oldest.ts + 86400) * 1000 - Date.now())))
-    notificationExpiry.restart()
-  }
-  function syncNotificationHistory() {
-    if (!notificationHistoryEnabled) return
-    var now = Date.now() / 1000
-    var oldest = notificationQueue[notificationQueue.length - 1]
-    var reply = IpcRegistry.call("notifications", "islandHistory", [])
-    var rows = [], reload = false
-    if (reply.ran && reply.output !== notificationHistoryPayload) {
-      try {
-        var data = JSON.parse(reply.output)
-        if (Array.isArray(data.rows)) {
-          rows = data.rows
-          notificationQuiet = data.quiet === true
-          notificationHistoryPayload = reply.output
-          reload = true
-        }
-      } catch (e) {}
-    }
-    // Expire local rows even if a restarting daemon replies with no snapshot.
-    if (!reload && (!oldest || oldest.ts > now - 86400)) return
-    publishNotificationHistory(Island.reconcileNotificationHistory(notificationQueue, rows, notificationReadState, now))
-  }
-  function ingestNotification(payload) {
-    if (!islandEnabled) return
-    try {
-      var p = typeof payload === "string" ? JSON.parse(payload || "{}") : (payload || {})
-      var ev = Island.notificationEvent(p)
-      if (!ev.key) return
-      var previous = notificationQueue.find(function(n) { return n.key === ev.key })
-      var presented = notificationPresentations.find(function(n) { return n.key === ev.key })
-      var grouped = !previous && notificationQueue.find(function(n) { return ev.groupKey && n.groupKey === ev.groupKey && Math.abs(n.ts - ev.ts) <= 4 })
-      if (grouped) ev.count = grouped.count + 1
-      else if (previous) ev.count = previous.count
-      ev = Island.notificationWithReadState(ev, notificationReadState)
-      notificationQueue = Island.mergeNotificationQueue(notificationQueue, ev, 40)
-      // The daemon has already applied DND, including its allowed exceptions.
-      if (ev.silent) return
-      // Exact integration identity only; never guess from an app name/title.
-      if (expandedAny && expandedCategory === "agents" && agentsView === "detail" &&
-          ev.provider && ev.provider + "\0" + ev.sessionId === effectiveAgentKey) return
-      // A row can have arrived in history while its live delivery was held.
-      // Suppress only a duplicate of a live presentation, not that first preview.
-      if (presented && presented.summary === ev.summary && presented.detail === ev.detail) return
-      notificationPresentations = notificationPresentations.filter(function(n) { return n.key !== ev.key }).concat([ev]).slice(-40)
-      if (!transientNotificationActive || Island.priorityRank(ev.priority) >= Island.priorityRank(transientNotificationPriority)) {
-        if (transientNotificationActive && transientNotificationKey !== ev.key &&
-            (!grouped || grouped.key !== transientNotificationKey)) queueNotice(transientNotificationKey)
-        activateNotice(ev.key)
-      } else queueNotice(ev.key)
-    } catch (e) { console.warn("Dynamic Island: invalid notification") }
-  }
-  function queueNotice(key) {
-    if (pendingNotificationKeys.indexOf(key) < 0) pendingNotificationKeys = pendingNotificationKeys.concat([key]).slice(-40)
-  }
-  function activateNotice(key) {
-    transientTimer.stop(); transientNotificationKey = key
-    transientRemaining = activeNotice.duration || 0
-    transientNotificationActive = true
-    if (activeNotice.persistent && !expandedAny) {
-      captureOrigin("notification"); notificationCenterOpen = true; focusHub(false)
-    }
-    resumeTransient()
-  }
-  function finishNotice(acknowledge) {
-    if (acknowledge && activeNotice.persistent) updateNotice(transientNotificationKey, true, true)
-    transientTimer.stop(); transientNotificationActive = false; transientNotificationKey = ""
-    var keys = pendingNotificationKeys.slice().filter(function(key) { return root.notificationQueue.some(function(n) { return n.key === key }) })
-    keys.sort(function(a, b) {
-      var left = root.notificationQueue.find(function(n) { return n.key === a })
-      var right = root.notificationQueue.find(function(n) { return n.key === b })
-      return Island.priorityRank(right.priority) - Island.priorityRank(left.priority)
-    })
-    pendingNotificationKeys = keys.slice(1)
-    if (keys.length) activateNotice(keys[0])
-  }
-  function updateNotice(key, read, acknowledged) {
-    notificationQueue = notificationQueue.map(function(n) {
-      return n.key === key ? Object.assign({}, n, {read: read, acknowledged: acknowledged || n.acknowledged}) : n
-    })
-    saveNotificationReadState()
-  }
-  function saveNotificationReadState(preserveLoaded) {
-    // When startup overlaps an acknowledgement, wait for the old file before
-    // replacing it so that its other read flags can still be applied.
-    if (!notificationReadStateReady) { notificationReadStateDirty = true; return }
-    var state = preserveLoaded ? Object.assign(Object.create(null), notificationReadState) : Object.create(null)
-    notificationQueue.filter(function(n) { return !n.transient }).forEach(function(n) { state[n.key] = {read: n.read, acknowledged: n.acknowledged} })
-    notificationReadState = state
-    notificationReadStateDirty = false
-    notificationReadFile.setText(JSON.stringify(state))
-  }
-  function loadNotificationReadState(state) {
-    if (state && typeof state === "object" && !Array.isArray(state)) notificationReadState = state
-    // History and the file can load in either order; apply flags to rows
-    // already visible without sending them through preview handling.
-    publishNotificationHistory(Island.reconcileNotificationHistory(notificationQueue, [], notificationReadState, Date.now() / 1000))
-    notificationReadStateReady = true
-    if (notificationReadStateDirty) saveNotificationReadState(true)
-  }
-  function markAllNotificationsRead() {
-    notificationQueue = notificationQueue.map(function(n) { return Object.assign({}, n, {read: true}) })
-    saveNotificationReadState()
-  }
-  function markNotificationRead(key) { updateNotice(key, true, false) }
-  function openNotificationFromHistory(key) {
-    markNotificationRead(key)
-    IpcRegistry.call("notifications", "openFromIsland", [key])
-  }
+  readonly property string transientNotificationApp: notifications.activeNotice.app || ""
+  readonly property string transientNotificationSummary: notifications.activeNotice.count > 1
+    ? strings.t("notificationGroup").arg(notifications.activeNotice.count).arg(notifications.activeNotice.app || strings.t("notification"))
+    : notifications.activeNotice.summary || ""
+  readonly property string transientNotificationPriority: notifications.activeNotice.priority || ""
   function notificationColor(priority) { return priority === "critical" ? danger : priority === "action" || priority === "important" ? warning : mutedInk }
-  Timer { id: transientTimer; onTriggered: root.finishNotice(false) }
-  function pauseTransient() { if (transientTimer.running) { transientRemaining = Math.max(0, transientDeadline - Date.now()); transientTimer.stop() } }
-  function resumeTransient() {
-    if (islandEnabled && transientNotificationActive && !expandedAny && !clusterHovered && !transientTimer.running) {
-      transientTimer.interval = Math.max(100, transientRemaining)
-      transientDeadline = Date.now() + transientTimer.interval
-      transientTimer.restart()
-    }
-  }
-  FileView {
-    id: notificationReadFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/island-notification-read.json"
-    atomicWrites: true; printErrors: false
-    onLoaded: {
-      var state = null
-      try { state = JSON.parse(text()) } catch (e) {}
-      root.loadNotificationReadState(state)
-    }
-    onLoadFailed: root.loadNotificationReadState(null)
-  }
-  // Retry once in case the daemon was still registering when preferences loaded.
-  Timer { interval: 1200; running: root.notificationHistoryEnabled; onTriggered: root.syncNotificationHistory() }
-  Timer {
-    id: notificationExpiry
-    onTriggered: {
-      root.syncNotificationHistory()
-      // The timer may fire early or wall time may have moved backward.
-      root.scheduleNotificationExpiry()
+  NotificationState {
+    id: notifications
+    enabled: root.islandEnabled
+    historyEnabled: root.preferencesReady && root.islandEnabled
+    transientBlocked: root.expandedAny || root.clusterHovered
+    // Exact integration identity only; never guess from an app name/title.
+    suppressedAgentKey: root.expandedAny && root.expandedCategory === "agents" && root.agentsView === "detail"
+      ? root.effectiveAgentKey
+      : ""
+    ipc: ({
+      islandHistory: function() { return IpcRegistry.call("notifications", "islandHistory", []) },
+      openFromIsland: function(key) { return IpcRegistry.call("notifications", "openFromIsland", [key]) }
+    })
+    onPersistentRequested: {
+      if (!root.expandedAny) {
+        root.captureOrigin("notification")
+        root.notificationCenterOpen = true
+        root.focusHub(false)
+      }
     }
   }
 
@@ -585,7 +432,7 @@ Item {
     previousAgentActivitySignature = agentActivitySignature
   }
   readonly property var clusterModel: Island.compactLayout({
-    event: { active: opened }, notification: { active: transientNotificationActive },
+    event: { active: opened }, notification: { active: notifications.transientActive },
     music: { active: playing, fitContent: !!compactLyric.trim() }, agents: agentCluster, agentIndicatorWidth: agentIndicatorWidth, musicAgentIndicatorWidth: musicIndicatorWidth,
     timer: { active: activityTimer.active }, contentWidths: { clock: clockCompactText.implicitWidth + 24, notification: notifText.implicitWidth + 44, music: musicTitle.implicitWidth + 104 + (musicAgentProviders.length ? 9 : 0), agents: 24 + Math.min(compactAgentRows.length, 3) * 44 + compactQuotaWidth + Math.max(0, Math.min(compactAgentRows.length, 3) - 1) * 17 + (compactAgentRows.length > 3 ? 26 : 0), timer: timerMeasure.advanceWidth + 76 }, availableWidth: Math.min(compactWidthLimit, window.width - 16),
     screenWidth: window.width - 16, placement: placement, preferredCategory: preferredCategory, categoryOrder: categoryOrder,
@@ -637,7 +484,7 @@ Item {
   function bell(preview) {
     if (notificationCenterOpen) { close(); return }
     if (!expandedAny) captureOrigin("bell")
-    syncNotificationHistory()
+    notifications.syncHistory()
     timerSetupOpen = false
     notificationCenterOpen = true; displayChooserOpen = false; overflowOpen = false; focusHub(preview)
   }
@@ -648,12 +495,12 @@ Item {
   }
   onExpandedAnyChanged: {
     if (expandedAny) {
-      pauseTransient()
+      notifications.pauseTransient()
       contentView = requestedView
       panelScroll.resetScroll()
     } else {
       focusGrab.active = false
-      resumeTransient()
+      notifications.resumeTransient()
     }
     panelScroll.settlePage()
     panelScroll.updateVisibility(true)
@@ -763,7 +610,7 @@ Item {
     if (!islandEnabled) return
     try {
       var p = JSON.parse(payloadJson || "{}")
-      if (p.kind === "notification") { ingestNotification(p); return }
+      if (p.kind === "notification") { notifications.ingest(p); return }
       var s = Model.stateForShow(p.icon || "", String(p.message || ""),
         p.value === undefined ? "" : String(p.value), String(p.max || "100"),
         p.progressText || "", String(p.duration === undefined ? "2200" : p.duration), Commons.I18n.formatNumber)
@@ -776,7 +623,7 @@ Item {
       duration = notification ? Math.max(s.duration, Math.min(16000, 6000 + (message + " " + detail).split(/\s+/).length * 240)) : s.duration
       hideTimer.stop(); eventRemaining = duration
       opened = true
-      if (notification) ingestNotification({ key: notificationKey, app: appName, summary: message, detail: detail, urgency: 1, ts: Date.now() / 1000 })
+      if (notification) notifications.ingest({ key: notificationKey, app: appName, summary: message, detail: detail, urgency: 1, ts: Date.now() / 1000 })
       resumeEvent()
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
   }
@@ -786,7 +633,7 @@ Item {
     if (hubTransitions.closeProtected) return
     if (expandedAny) {
       panel.prepareCollapse()
-      if (transientNotificationActive && activeNotice.persistent) finishNotice(false)
+      if (notifications.transientActive && notifications.activeNotice.persistent) notifications.dismissActive(false)
     }
     closingPanel = true
     keyboardMode = false; opened = false; hovered = false
@@ -794,7 +641,7 @@ Item {
     displayChooserOpen = false; notificationCenterOpen = false; overflowOpen = false; timerSetupOpen = false; activeTab = "activity"
     closingPanel = false
     if (!agentsPin.shown) agentsView = "list"
-    hideTimer.stop(); resumeTransient()
+    hideTimer.stop(); notifications.resumeTransient()
   }
   function openCategory(name, preview) {
     if (name === "notifications") { if (!notificationCenterOpen) bell(preview); return true }
@@ -821,17 +668,17 @@ Item {
   }
   function pauseEvent() {
     if (hideTimer.running) { eventRemaining = Math.max(0, eventDeadline - Date.now()); hideTimer.stop() }
-    pauseTransient()
+    notifications.pauseTransient()
   }
   function resumeEvent() {
     if (opened && duration > 0 && !hovered && !displayChooserOpen && !notificationCenterOpen) {
       hideTimer.interval = Math.max(1200, eventRemaining); eventDeadline = Date.now() + hideTimer.interval; hideTimer.restart()
     }
-    resumeTransient()
+    notifications.resumeTransient()
   }
-  function openNotification() { if (notificationKey) IpcRegistry.call("notifications", "openFromIsland", [notificationKey]); close() }
+  function openNotification() { if (notificationKey) notifications.open(notificationKey); close() }
   onHoveredChanged: { if (hovered) pauseEvent(); else resumeEvent() }
-  onClusterHoveredChanged: { if (clusterHovered) pauseTransient(); else resumeTransient() }
+  onClusterHoveredChanged: { if (clusterHovered) notifications.pauseTransient(); else notifications.resumeTransient() }
   onNotificationCenterOpenChanged: { if (notificationCenterOpen) pauseEvent(); else resumeEvent() }
   onDisplayChooserOpenChanged: { if (displayChooserOpen) pauseEvent(); else resumeEvent() }
   Timer { id: hideTimer; onTriggered: { root.opened = false } }
@@ -865,8 +712,8 @@ Item {
     target: "island"
     function clockHostState(): string { return JSON.stringify({enabled: root.islandEnabled, width: cluster.implicitWidth, screen: window.screen ? window.screen.name : ""}) }
     function clockLabel(label: string): string { root.barClockLabel = label.slice(0, 100); return "ok" }
-    function setNotificationQuiet(value: string): string { root.notificationQuiet = value === "on"; return "ok" }
-    function refreshNotificationHistory(): string { root.syncNotificationHistory(); return "ok" }
+    function setNotificationQuiet(value: string): string { notifications.quiet = value === "on"; return "ok" }
+    function refreshNotificationHistory(): string { notifications.syncHistory(); return "ok" }
     function expand(): string {
       if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
       if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")
@@ -901,10 +748,10 @@ Item {
     function clearAgentInspection(): string { root.selectedAgentKey = ""; root.agentsView = "list"; return "ok" }
     function followAgent(): string { root.followAutomatically(); return "ok" }
     function followSession(provider: string, session: string): string { return root.followAgent(provider, session) ? "ok" : "invalid identity" }
-    function ingestNotification(payloadJson: string): string { root.ingestNotification(payloadJson); return "ok" }
+    function ingestNotification(payloadJson: string): string { notifications.ingest(payloadJson); return "ok" }
     function bell(): string { root.bell(); return "ok" }
     function overflow(): string { root.openOverflow(); return "ok" }
-    function markNotificationsRead(): string { root.markAllNotificationsRead(); return "ok" }
+    function markNotificationsRead(): string { notifications.markAllRead(); return "ok" }
     function state(): string {
       return JSON.stringify({expanded: root.expandedAny, event: root.opened, media: root.hasMedia,
         playing: root.playing, title: root.player ? root.player.trackTitle : "",
@@ -939,8 +786,8 @@ Item {
         agentCount: root.agentCluster.total, agentAttentionCount: root.agentCluster.attentionCount,
         compactSessionVisible: agentPill.visible, compactSessionText: root.compactSessionLabel, compactAgentText: root.compactAgentText, compactUsageText: root.compactUsageText,
         notification: root.notification, titleLines: 0, bodyLines: 0, eventTimerRunning: hideTimer.running,
-        unreadCount: root.unreadCount, notificationCenterOpen: root.notificationCenterOpen, panelOpen: root.panelOpen,
-        notificationItems: root.notificationQueue, urgentCount: root.urgentCount, notificationQuiet: root.notificationQuiet, transientKey: root.transientNotificationKey, transientTimerRunning: transientTimer.running, transientNotification: root.transientNotificationActive, overflowCount: root.clusterModel.overflow.length, agentsView: root.agentsView})
+        unreadCount: notifications.unreadCount, notificationCenterOpen: root.notificationCenterOpen, panelOpen: root.panelOpen,
+        notificationItems: notifications.queue, urgentCount: notifications.urgentCount, notificationQuiet: notifications.quiet, transientKey: notifications.transientKey, transientTimerRunning: notifications.transientTimerRunning, transientNotification: notifications.transientActive, overflowCount: root.clusterModel.overflow.length, agentsView: root.agentsView})
     }
   }
 
@@ -1055,7 +902,7 @@ Item {
           Row { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12 + root.agentIndicatorWidth; spacing: 8
             Label { id: notificationBell; anchors.verticalCenter: parent.verticalCenter; text: "󰂚"; font.pixelSize: 12; color: root.ink
               // Scale bell shake durations through Style.duration() with OutCubic easing for snappy feedback.
-              SequentialAnimation on rotation { running: root.motionEnabled && root.transientNotificationActive; loops: 1; NumberAnimation { to: -12; duration: Style.duration(60); easing.type: Easing.OutCubic } NumberAnimation { to: 12; duration: Style.duration(100); easing.type: Easing.OutCubic } NumberAnimation { to: 0; duration: Style.duration(80); easing.type: Easing.OutCubic } }
+              SequentialAnimation on rotation { running: root.motionEnabled && notifications.transientActive; loops: 1; NumberAnimation { to: -12; duration: Style.duration(60); easing.type: Easing.OutCubic } NumberAnimation { to: 12; duration: Style.duration(100); easing.type: Easing.OutCubic } NumberAnimation { to: 0; duration: Style.duration(80); easing.type: Easing.OutCubic } }
             }
             Column { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 24
               Label { visible: false; width: parent.width; text: root.transientNotificationApp || strings.t("notification"); font.pixelSize: 10; color: root.quietInk; elide: Text.ElideRight }
@@ -1324,7 +1171,7 @@ Item {
         NotificationView {
           hub: root; compact: true
           width: parent.width
-          visible: root.contentView !== "notifications" && root.transientNotificationActive && !!root.activeNotice.persistent
+          visible: root.contentView !== "notifications" && notifications.transientActive && !!notifications.activeNotice.persistent
         }
 
         // Legacy OSD/notification preview event

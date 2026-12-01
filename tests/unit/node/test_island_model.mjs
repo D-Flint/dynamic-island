@@ -26,22 +26,6 @@ assert.equal(model.quotaInfo({ usedPercent: 42.6, remainingPercent: 57.4, resetA
 assert.equal(model.quotaInfo({ usedPercent: 42.6, source: "provider" }).usedPercent, 43);
 assert.equal(model.quotaInfo({}).status, "unavailable", "no fabricated data");
 
-const info = model.notificationEvent({ key: "1", app: "Build", summary: "Tests passed", urgency: 1 });
-assert.equal(info.priority, "informational");
-assert.equal(info.duration >= 2000 && info.duration <= 4000, true);
-assert.equal(model.notificationEvent({ urgency: 2, actions: [{ id: "approve" }] }).priority, "important", "sender actions alone do not imply a required action");
-assert.equal(model.notificationEvent({ urgency: 2, actionRequired: true }).priority, "action");
-assert.equal(model.notificationEvent({ urgency: 2, critical: true }).priority, "critical");
-assert.equal(model.notificationEvent({ urgency: 0 }).silent, true);
-
-const grouped = model.groupNotifications([
-  { key: "a", app: "Agents", groupKey: "agents", summary: "A done", urgency: 1, ts: 100 },
-  { key: "b", app: "Agents", groupKey: "agents", summary: "B done", urgency: 1, ts: 101 },
-  { key: "c", app: "Mail", groupKey: "mail", summary: "New mail", urgency: 1, ts: 100 },
-], 4);
-assert.equal(grouped.length, 2);
-assert.equal(grouped[0].count, 2);
-
 const cluster = model.clusterActivities({ music: { active: true }, agents: { total: 5, attentionCount: 1 }, timer: { active: true }, maxVisible: 2 });
 assert.deepStrictEqual([...cluster.visible], ["agents", "music"]);
 assert.deepStrictEqual([...cluster.overflow], ["timer"]);
@@ -54,13 +38,7 @@ const detail = model.agentDetail(agents, "opencode", "a");
 assert.equal(detail.sessionId, "a");
 assert.equal(model.panelTargets("agents", 2).width, 500);
 
-const q = model.mergeNotificationQueue([], { key: "n1", app: "Build", summary: "Done", urgency: 1 }, 40);
-assert.equal(q.length, 1);
-assert.equal(q[0].priority, "informational");
-assert.equal(model.mergeNotificationQueue(q, { key: "n1", app: "Build", summary: "Done again", urgency: 2 }, 40)[0].priority, "important");
-assert.equal(model.mergeNotificationQueue(q, { urgency: 0 }, 40).length, 1, "silent not queued");
-
-console.log("PASS: agent consolidation, honest quota, notification priority/grouping, compact cluster/overflow, queue/detail/targets");
+console.log("PASS: agent consolidation, honest quota, compact cluster/overflow, detail/targets");
 
 const policyInput = { music: { active: true }, agents: {total: 5, activeCount: 1, attentionCount: 0}, timer: {active: true} };
 const getKinds = (s) => [...model.clusterActivities(s).visible];

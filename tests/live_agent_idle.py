@@ -21,14 +21,15 @@ with tempfile.TemporaryDirectory(prefix='island-idle-preview-') as tmp:
             (base / item.name).symlink_to(item, target_is_directory=True)
     plugin = base / 'fixture'
     shutil.copytree(Path.home() / '.config/omarchy/plugins/d-flint.osd', plugin)
-    for name in ('Osd.qml', 'TimerState.qml'):
+    for name in ('Osd.qml', 'TimerState.qml', 'NotificationState.qml'):
         path = plugin / name
         path.write_text(path.read_text().replace('Quickshell.env("HOME") + "/.local/state/omarchy/', '"' + tmp + '/state/'))
     # Keep unrelated battery/brightness events and live notification delivery
     # from taking priority over the synthetic lifecycle being exercised.
     osd = plugin / 'Osd.qml'
-    osd.write_text(osd.read_text().replace('function open(payloadJson) {', 'function open(payloadJson) { return;')
-                   .replace('function syncNotificationHistory() {', 'function syncNotificationHistory() { return;'))
+    osd.write_text(osd.read_text().replace('function open(payloadJson) {', 'function open(payloadJson) { return;'))
+    notify_state = plugin / 'NotificationState.qml'
+    notify_state.write_text(notify_state.read_text().replace('function syncHistory() {', 'function syncHistory() { return;'))
     (base / 'state').mkdir()
     (base / 'state/island.json').write_text(json.dumps({'style':'island','display':'follow','reduceMotion':True,'preferredCategory':'auto','placement':'left'}))
     (plugin / 'AgentStatus.py').write_text('import time\ntime.sleep(120)\n')

@@ -45,6 +45,9 @@ def run_qml(suites, runner):
                 imports = ["-import", str(TESTS / "hardware/imports"), *imports]
             if suite in ("hardware", "timer"):
                 imports = ["-import", str(tests / "imports"), *imports]
+            # NotificationState shares the offline Quickshell/FileView stand-in with Timer.
+            if suite == "notifications":
+                imports = ["-import", str(TESTS / "timer/imports"), *imports]
             results.append(subprocess.call([runner, "-input", str(tests), *imports], cwd=fixture, env=env))
         return next((code for code in results if code), 0)
 

@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
     state = base / "state"
     state.mkdir()
     (state / "island.json").write_text('{"islandEnabled":false}\n')
-    for name in ("Osd.qml", "TimerState.qml"):
+    for name in ("Osd.qml", "TimerState.qml", "NotificationState.qml"):
         path = fixture / name
         path.write_text(path.read_text().replace(
             'Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state}/'))

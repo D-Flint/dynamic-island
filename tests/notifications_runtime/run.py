@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="island-notify-private-") as directory:
     state.mkdir()
     (state / "island.json").write_text('{"islandEnabled":true}\n')
     copy_plugin(fixture, include_helpers=False)
-    for name in ("Osd.qml", "TimerState.qml"):
+    for name in ("Osd.qml", "TimerState.qml", "NotificationState.qml"):
         path = fixture / name
         path.write_text(path.read_text().replace('Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state}/'))
     # Keep the staged island logically enabled without placing a second pill
@@ -47,7 +47,11 @@ ShellRoot {
   // Count actual shell publications across the daemon push and IPC read.
   property int publications: 0
   property double started: Date.now()
-  Island.Osd { id: island; onNotificationQueueChanged: publications++ }
+  Island.Osd { id: island }
+  Connections {
+    target: island.notificationState
+    function onQueueChanged() { publications++ }
+  }
   Notifications.Service { id: daemon }
   Timer {
     running: true; repeat: true; interval: 30
@@ -63,16 +67,17 @@ ShellRoot {
             daemon.storeRecord({key: "test-" + i, app: "Fixture", summary: "Notice " + i, bodyLine: "Synthetic body", urgency: 1, ts: now + i / 10000}, "quiet")
           step = 1
         } else if (step === 1) {
-          if (island.notificationQueue.length !== 40) return
-          if (publications !== 1 || !island.notificationQuiet || island.transientNotificationActive)
+          var state = island.notificationState
+          if (state.queue.length !== 40) return
+          if (publications !== 1 || !state.quiet || state.transientActive)
             throw new Error("Quiet burst publications=" + publications)
-          var persistedKey = island.notificationQueue[0].key
-          island.markNotificationRead(persistedKey)
-          if (island.unreadCount !== 39) throw new Error("Read flag absent")
-          var previousQueue = island.notificationQueue
+          var persistedKey = state.queue[0].key
+          state.markRead(persistedKey)
+          if (state.unreadCount !== 39) throw new Error("Read flag absent")
+          var previousQueue = state.queue
           var previousCache = daemon.islandHistoryCache
-          for (var n = 0; n < 50; n++) island.syncNotificationHistory()
-          if (island.notificationQueue !== previousQueue || daemon.islandHistoryCache !== previousCache || publications !== 2)
+          for (var n = 0; n < 50; n++) state.syncHistory()
+          if (state.queue !== previousQueue || daemon.islandHistoryCache !== previousCache || publications !== 2)
             throw new Error("Unchanged history republished or rebuilt")
           console.log("PRIVATE_NOTIFICATION_PASS quiet burst, read flag, 50 stable requests")
           stop()

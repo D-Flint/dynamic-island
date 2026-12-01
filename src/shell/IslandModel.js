@@ -262,67 +262,6 @@ function agentProjection(snapshots, selectedKey) {
   }
 }
 
-function priorityFor(urgency, actionable, critical) {
-  if (critical) return "critical"
-  if (actionable) return "action"
-  if (urgency === 2) return "important"
-  if (urgency === 0) return "silent"
-  return "informational"
-}
-
-function durationForPriority(priority) {
-  if (priority === "critical" || priority === "action") return 8000
-  if (priority === "important") return 4000
-  if (priority === "informational") return 3000
-  return 0
-}
-
-function notificationEvent(row) {
-  row = row || {}
-  var urgency = typeof row.urgency === "number" ? row.urgency : 1
-  var priority = ["silent", "informational", "important", "action", "critical"].indexOf(row.priority) >= 0
-    ? row.priority : priorityFor(urgency, row.actionRequired === true, row.critical === true)
-  return {
-    key: displayText(row.key, 120), app: displayText(row.app, 100),
-    summary: displayText(row.summary || row.message, 500), detail: displayText(row.detail, 1000),
-    priority: priority, duration: durationForPriority(priority),
-    persistent: priority === "critical" || priority === "action", silent: priority === "silent",
-    groupKey: displayText(row.groupKey || row.app, 180),
-    ts: numberOrNull(row.ts) || Date.now() / 1000,
-    provider: displayText(row.provider, 40), sessionId: displayText(row.sessionId, 256),
-    transient: row.transient === true, acknowledged: row.acknowledged === true,
-    read: row.read === true, count: Math.max(1, Math.min(99, Number(row.count) || 1))
-  }
-}
-
-function groupNotifications(events, windowSeconds) {
-  var windowMs = (windowSeconds || 4) * 1000
-  var groups = []
-  var byKey = {}
-  for (var i = 0; i < (events || []).length; i++) {
-    var event = notificationEvent(events[i])
-    if (event.silent) continue
-    var ts = numberOrNull(events[i].ts)
-    var g = byKey[event.groupKey]
-    if (g && ts !== null && g._lastTs !== null && Math.abs(ts - g._lastTs) * 1000 <= windowMs) {
-      g.count++
-      g.keys.push(event.key)
-      g.priority = priorityRank(event.priority) > priorityRank(g.priority) ? event.priority : g.priority
-      g.summary = g.count + " updates from " + (event.app || "apps")
-      g._lastTs = ts
-    } else {
-      g = { groupKey: event.groupKey, app: event.app, summary: event.summary, priority: event.priority, count: 1, keys: [event.key], _lastTs: ts }
-      groups.push(g)
-      byKey[event.groupKey] = g
-    }
-  }
-  return groups.map(function(g) { return { groupKey: g.groupKey, app: g.app, summary: g.summary, priority: g.priority, count: g.count, keys: g.keys } })
-}
-
-function priorityRank(priority) {
-  return { critical: 4, action: 3, important: 2, informational: 1, silent: 0 }[priority] || 0
-}
-
 // Category policy is independent of the selected expanded view. Heartbeats must
 // not change recency; the caller records only meaningful activity transitions.
 function layoutPreferences(input) {
@@ -433,69 +372,6 @@ function panelTargets(category, pinnedCount) {
   return { width: 420, height: 360, count: 1 }
 }
 
-function mergeNotificationQueue(current, incoming, maxItems) {
-  var next = notificationEvent(incoming)
-  if (!next.key) return (current || []).slice()
-  var out = (current || []).filter(function(n) { return n.key !== next.key && n.ts > Date.now() / 1000 - 86400 })
-  var previous = (current || []).find(function(n) { return n.key === next.key })
-  if (previous) { next.read = previous.read; next.acknowledged = previous.acknowledged }
-  out.unshift(next)
-  return out.sort(function(a, b) { return b.ts - a.ts }).slice(0, maxItems || 40)
-}
-
-// Persisted read and acknowledgement survive both a daemon replay and a late
-// load of the read-state file. Reuse object identity when both flags agree.
-function notificationWithReadState(row, readState) {
-  var saved = Object.prototype.hasOwnProperty.call(readState, row.key) ? readState[row.key] : null
-  var read = row.read || !!(saved && saved.read === true)
-  var acknowledged = row.acknowledged || !!(saved && saved.acknowledged === true)
-  return read === row.read && acknowledged === row.acknowledged ? row
-    : Object.assign({}, row, {read: read, acknowledged: acknowledged})
-}
-
-function reconcileNotificationHistory(current, rows, readState, now) {
-  var cutoff = now - 86400
-  var byKey = new Map(), previous = Object.create(null)
-  // Local-only events and transient previews have no row in daemon history.
-  current.forEach(function(row) {
-    if (row.ts <= cutoff) return
-    byKey.set(row.key, row)
-    previous[row.key] = row
-  })
-  var seen = Object.create(null)
-  rows.forEach(function(raw) {
-    var row = notificationEvent(raw)
-    if (!row.key || row.ts <= cutoff || seen[row.key]) return
-    seen[row.key] = true
-    var old = previous[row.key]
-    if (old) {
-      // The daemon can have a stored copy of an older local update. Keep its
-      // authoritative text for equal timestamps and leave live grouping intact.
-      if (old.ts > row.ts) return
-      row.count = old.count
-      row.read = old.read || row.read
-      row.acknowledged = old.acknowledged || row.acknowledged
-    }
-    byKey.set(row.key, row)
-  })
-  var merged = Array.from(byKey.values()).sort(function(a, b) { return b.ts - a.ts })
-  // Give newly restored rows the same grouping window as live arrivals.
-  var olderGroups = Object.create(null)
-  for (var index = merged.length - 1; index >= 0; index--) {
-    var row = merged[index], older = olderGroups[row.groupKey]
-    if (!previous[row.key] && older && row.ts - older.ts <= 4)
-      row.count = Math.min(99, older.count + 1)
-    if (row.groupKey) olderGroups[row.groupKey] = row
-  }
-  merged = merged.slice(0, 40).map(function(row) {
-    var next = notificationWithReadState(row, readState)
-    var old = previous[row.key]
-    return old && Object.keys(next).every(function(key) { return old[key] === next[key] }) ? old : next
-  })
-  return current.length === merged.length && current.every(function(row, index) { return row === merged[index] })
-    ? current : merged
-}
-
 if (typeof module !== "undefined") {
   module.exports = {
     agentSnapshot: agentSnapshot,
@@ -509,18 +385,12 @@ if (typeof module !== "undefined") {
     compactCapacity: compactCapacity,
     overviewWindows: overviewWindows,
     sessionLabel: sessionLabel,
-    notificationEvent: notificationEvent,
-    groupNotifications: groupNotifications,
     clusterActivities: clusterActivities,
     compactLayout: compactLayout,
     layoutPreferences: layoutPreferences,
     reorderCategory: reorderCategory,
     placedX: placedX,
-    priorityFor: priorityFor,
     agentDetail: agentDetail,
-    panelTargets: panelTargets,
-    mergeNotificationQueue: mergeNotificationQueue,
-    reconcileNotificationHistory: reconcileNotificationHistory,
-    notificationWithReadState: notificationWithReadState
+    panelTargets: panelTargets
   }
 }

@@ -51,6 +51,7 @@ PLUGIN_FILES = {
     "AudioLevels.py": SOURCE / "music/AudioLevels.py",
     "AudioPresetView.qml": SOURCE / "audio/AudioPresetView.qml",
     "EasyEffectsPresets.py": SOURCE / "audio/EasyEffectsPresets.py",
+    "NotificationState.qml": SOURCE / "notifications/NotificationState.qml",
     "NotificationView.qml": SOURCE / "notifications/NotificationView.qml",
     "TimerState.qml": SOURCE / "timer/TimerState.qml",
     "TimerCompact.qml": SOURCE / "timer/TimerCompact.qml",

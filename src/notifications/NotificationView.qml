@@ -6,6 +6,7 @@ import qs.Commons as Commons
 Column {
   id: view
   required property var hub
+  readonly property var notifications: hub.notificationState
   property bool compact: false
   property bool historyOpen: false
   property string expandedKey: ""
@@ -26,10 +27,10 @@ Column {
     noticeConfirmTimer.restart()
   }
 
-  readonly property var rows: hub.notificationQueue.filter(function(n) {
-    return hub.notificationFilter === "unread" ? !n.read : hub.notificationFilter === "urgent" ? n.persistent && !n.acknowledged : true
+  readonly property var rows: notifications.queue.filter(function(n) {
+    return notifications.filter === "unread" ? !n.read : notifications.filter === "urgent" ? n.persistent && !n.acknowledged : true
   })
-  readonly property var displayed: compact ? (hub.activeNotice.key ? [hub.activeNotice] : []) : rows
+  readonly property var displayed: compact ? (notifications.activeNotice.key ? [notifications.activeNotice] : []) : rows
   readonly property var noticesByKey: {
     const notices = Object.create(null)
     for (const row of displayed) notices[row.key] = row
@@ -51,7 +52,7 @@ Column {
     }
     return ordered
   }
-  readonly property int attentionCount: hub.notificationQueue.filter(needsAttention).length
+  readonly property int attentionCount: notifications.urgentCount
   // Store only sources explicitly opened by the user, so new sources start collapsed.
   property var expandedSources: ({})
   function needsAttention(notice) { return !!notice.persistent && !notice.acknowledged }
@@ -85,7 +86,7 @@ Column {
     return result
   }
   function focusFilter() {
-    const index = ["all", "unread", "urgent"].indexOf(hub.notificationFilter)
+    const index = ["all", "unread", "urgent"].indexOf(notifications.filter)
     const button = filters.itemAt(Math.max(0, index))
     if (button) button.forceActiveFocus()
   }
@@ -118,13 +119,13 @@ Column {
     function onDisplayedChanged() { view.syncRows() }
   }
   Connections {
-    target: view.hub
-    function onNotificationFilterChanged() { view.expandedKey = "" }
-    function onTransientNotificationKeyChanged() {
+    target: view.notifications
+    function onFilterChanged() { view.expandedKey = "" }
+    function onTransientKeyChanged() {
       if (view.historyOpen && !view.expandedKey) view.expandActiveNotice()
     }
     function onUnreadCountChanged() {
-      if (view.hub.unreadCount > 0) {
+      if (view.notifications.unreadCount > 0) {
         allReadConfirmTimer.stop()
         view.allReadConfirmed = false
       }
@@ -158,7 +159,7 @@ Column {
   }
   function expandActiveNotice() {
     // Surface critical actions only inside groups the user has opened.
-    const active = hub.activeNotice
+    const active = notifications.activeNotice
     if (needsAttention(active) && noticesByKey[active.key] && expandedSources[sourceIdentity(active)])
       expandedKey = active.key
   }
@@ -189,13 +190,13 @@ Column {
     }
     Button {
       text: view.hub.tr("markAllRead")
-      visible: view.hub.unreadCount > 0
+      visible: view.notifications.unreadCount > 0
       instantActivation: true
       onClicked: {
         const instant = !!view.hub.instantPanelChange
         if (activeFocus) view.focusFilter()
-        view.hub.markAllNotificationsRead()
-        if (view.hub.unreadCount === 0) {
+        view.notifications.markAllRead()
+        if (view.notifications.unreadCount === 0) {
           view.instantFeedback = instant
           view.allReadConfirmed = true
           allReadConfirmTimer.restart()
@@ -209,7 +210,7 @@ Column {
       Layout.alignment: Qt.AlignVCenter
       implicitWidth: markAllDoneRow.implicitWidth
       implicitHeight: markAllDoneRow.implicitHeight
-      visible: view.hub.unreadCount === 0 && opacity > 0
+      visible: view.notifications.unreadCount === 0 && opacity > 0
       opacity: view.allReadConfirmed ? 1 : 0
       scale: view.allReadConfirmed || !view.feedbackMotion ? 1 : 0.95
       Behavior on opacity { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
@@ -237,19 +238,19 @@ Column {
         text: {
           if (modelData === "all") return view.hub.tr("noticeAll")
           const unreadFilter = modelData === "unread"
-          const count = unreadFilter ? view.hub.unreadCount : view.attentionCount
+          const count = unreadFilter ? view.notifications.unreadCount : view.attentionCount
           if (count > 0) return view.hub.tr(unreadFilter ? "noticeUnreadWithCount" : "noticeAttentionWithCount")
             .arg(Commons.I18n.formatNumber(count))
           return view.hub.tr(unreadFilter ? "noticeUnread" : "noticeUrgent")
         }
-        checkable: true; selected: view.hub.notificationFilter === modelData
+        checkable: true; selected: view.notifications.filter === modelData
         instantActivation: true
-        onClicked: view.hub.notificationFilter = modelData
+        onClicked: view.notifications.filter = modelData
       }
     }
   }
   Caption {
-    visible: !view.compact && view.hub.notificationQuiet
+    visible: !view.compact && view.notifications.quiet
     width: parent.width
     text: view.hub.tr("noticeQuiet")
     color: view.hub.mutedInk
@@ -258,8 +259,8 @@ Column {
     visible: !view.compact && view.rows.length === 0
     width: parent.width; topPadding: 16; bottomPadding: 16
     horizontalAlignment: Text.AlignHCenter
-    text: view.hub.tr(view.hub.notificationFilter === "unread" ? "noticeNoUnread"
-      : view.hub.notificationFilter === "urgent" ? "noticeNoAttention" : "noticeEmpty")
+    text: view.hub.tr(view.notifications.filter === "unread" ? "noticeNoUnread"
+      : view.notifications.filter === "urgent" ? "noticeNoAttention" : "noticeEmpty")
     color: view.hub.mutedInk
   }
   Column {
@@ -475,7 +476,7 @@ Column {
                 objectName: "notice.open." + entry.noticeKey
                 width: mark.visible ? (parent.width - 8) / 2 : parent.width
                 text: view.hub.tr("openNotification")
-                onClicked: view.hub.openNotificationFromHistory(entry.noticeKey)
+                onClicked: view.notifications.open(entry.noticeKey)
               }
               Button {
                 id: mark
@@ -488,18 +489,15 @@ Column {
                 selected: entry.needsAttention
                 instantActivation: !view.compact
                 onClicked: {
-                  // Capture owner and confirmation state before updateNotice, which can destroy this delegate.
+                  // Capture owner and confirmation state before acknowledging, which can destroy this delegate.
                   const owner = view
-                  const target = view.hub
+                  const target = view.notifications
                   const key = entry.noticeKey
-                  const persistent = entry.notice.persistent
-                  const active = key === target.transientNotificationKey
-                  const instant = !!target.instantPanelChange
+                  const instant = !!view.hub.instantPanelChange
                   const compact = view.compact
-                  const label = target.tr(entry.needsAttention ? "noticeAcknowledged" : "noticeMarkedRead")
+                  const label = view.hub.tr(entry.needsAttention ? "noticeAcknowledged" : "noticeMarkedRead")
                   if (!compact && activeFocus) disclosure.forceActiveFocus()
-                  target.updateNotice(key, true, persistent)
-                  if (active) target.finishNotice(false)
+                  target.acknowledgeOrMarkRead(key)
                   if (!compact) owner.confirmNotice(key, label, instant)
                 }
               }
