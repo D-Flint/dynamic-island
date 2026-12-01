@@ -7,6 +7,10 @@ Column {
   readonly property var timer: hub.timerState
   readonly property color accent: "#c1c1c1"
   width: 388; spacing: 18
+  onVisibleChanged: if (!visible) {
+    statusReveal.stop()
+    timerStatus.opacity = 1
+  }
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
     font.pixelSize: 12; color: view.hub.ink
@@ -27,9 +31,26 @@ Column {
       Accessible.name: view.hub.tr("timerRemaining").arg(view.timer.displayTime)
     }
     Caption {
+      id: timerStatus
+      objectName: "timer.status"
       width: parent.width; horizontalAlignment: Text.AlignHCenter
-      text: view.timer.paused ? view.hub.tr("timerPaused") : view.hub.tr("timerEndsAt").arg(view.timer.endTime)
-      color: view.timer.paused ? view.accent : view.hub.mutedInk
+      readonly property bool pausedState: view.timer.paused
+      readonly property bool motionActive: !!view.hub.motionEnabled
+      text: pausedState ? view.hub.tr("timerPaused") : view.hub.tr("timerEndsAt").arg(view.timer.endTime)
+      color: pausedState ? view.accent : view.hub.mutedInk
+      // Transition pause/resume status cleanly without animating second-by-second countdown text.
+      Behavior on color { enabled: timerStatus.motionActive; ColorAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      NumberAnimation { id: statusReveal; target: timerStatus; property: "opacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
+      onMotionActiveChanged: if (!motionActive) { statusReveal.stop(); opacity = 1 }
+      onPausedStateChanged: {
+        if (view.visible && view.timer.active && motionActive) {
+          if (!statusReveal.running) opacity = 0.65
+          statusReveal.restart()
+        } else {
+          statusReveal.stop()
+          opacity = 1
+        }
+      }
     }
     Rectangle {
       width: parent.width; height: 4; radius: 2; color: "#2d2d2d"

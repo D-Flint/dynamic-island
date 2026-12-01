@@ -271,4 +271,19 @@ TestCase {
     waitForRendering(scene)
 
   }
+
+  function test_followSessionInlineConfirmation() {
+    snapshots = [live("working"), {provider: "other", sessionId: "two", phase: "ready"}]
+    view.inspect(hub.agentCluster.agents[1], false)
+    const follow = child("followSession")
+    const successMark = findChild(follow, "followSession.successMark")
+    compare(follow.submitState, "idle")
+    follow.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(follow.submitState, "success")
+    compare(follow.opacity, 1)
+    compare(successMark.opacity, 1)
+    hub.followAutomatically()
+    compare(follow.submitState, "idle")
+  }
 }

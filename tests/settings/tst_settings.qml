@@ -19,10 +19,10 @@ TestCase {
     readonly property color accent: "#cacaca"
     readonly property bool preferencesReady: true
     property bool motionEnabled: false
-    readonly property string appearance: "island"
-    readonly property string placement: "center"
-    readonly property int compactWidthLimit: 360
-    readonly property string preferredCategory: "auto"
+    property string appearance: "island"
+    property string placement: "center"
+    property int compactWidthLimit: 360
+    property string preferredCategory: "auto"
     readonly property var displayOptions: [{name: "follow", label: "Follow focused display"}]
     readonly property bool displayMissing: false
     readonly property string displayChoice: "follow"
@@ -42,8 +42,15 @@ TestCase {
       return labels[key] || key
     }
     function revealFocus(item) {}
+    function setStyle(name) {
+      appearance = name
+      return true
+    }
     function setShortcut(value) { shortcutUpdating = true }
     function setLayout(changes) {
+      if ("placement" in changes) placement = changes.placement
+      if ("compactWidth" in changes) compactWidthLimit = changes.compactWidth
+      if ("preferredCategory" in changes) preferredCategory = changes.preferredCategory
       if ("userOrdered" in changes) userOrdered = changes.userOrdered
       if ("reduceMotion" in changes) reduceMotion = changes.reduceMotion
     }
@@ -65,6 +72,12 @@ TestCase {
   }
 
   function init() {
+    settings.visible = false
+    settings.visible = true
+    preferences.appearance = "island"
+    preferences.placement = "center"
+    preferences.compactWidthLimit = 360
+    preferences.preferredCategory = "auto"
     preferences.categoryOrder = ["music", "agents", "timer"]
     preferences.userOrdered = false
     preferences.reduceMotion = false
@@ -143,5 +156,48 @@ TestCase {
     compare(choice.submitState, "success")
     compare(successMark.opacity, 1)
     compare(successMark.scale, 1)
+  }
+
+  function test_saveSettingsBadgeAndRapidRepeats() {
+    const savedBadge = findChild(settings, "settings.savedBadge")
+    const savedLabel = findChild(settings, "settings.savedBadge.label")
+    const posLeft = findChild(settings, "settings.position.left")
+    const posRight = findChild(settings, "settings.position.right")
+    const shapeNotch = findChild(settings, "settings.shape.notch")
+    const manual = findChild(settings, "settings.order.manual")
+    const toggle = findChild(settings, "settings.reduceMotion")
+    verify(savedBadge && savedLabel)
+    compare(savedBadge.opacity, 0)
+
+    // Reduced motion settles the Saved receipt immediately without scaling.
+    mouseClick(posLeft)
+    compare(preferences.placement, "left")
+    verify(settings.settingsSaved)
+    compare(savedBadge.opacity, 1)
+    compare(savedBadge.scale, 1)
+    compare(savedLabel.text, "settingsSaved")
+
+    // Keyboard activation settles immediately even while motionEnabled is enabled.
+    preferences.motionEnabled = true
+    shapeNotch.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(preferences.appearance, "notch")
+    verify(settings.instantSavedFeedback)
+    compare(savedBadge.opacity, 1)
+    compare(savedBadge.scale, 1)
+
+    // Rapid pointer repeats remain unblocked and keep the badge visible without dropping to 0.
+    mouseClick(posRight)
+    compare(preferences.placement, "right")
+    verify(!settings.instantSavedFeedback)
+    mouseClick(manual)
+    verify(preferences.userOrdered)
+    mouseClick(toggle)
+    verify(preferences.reduceMotion)
+    tryCompare(savedBadge, "opacity", 1)
+
+    settings.visible = false
+    verify(!settings.settingsSaved)
+    compare(savedBadge.opacity, 0)
   }
 }

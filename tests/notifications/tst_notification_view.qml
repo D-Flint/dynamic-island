@@ -235,4 +235,47 @@ TestCase {
     waitForRendering(acknowledge)
     mouseClick(acknowledge); compare(hub.finishes, 1)
   }
+
+  function test_inlineStatusFeedbackForReadAndMarkAll() {
+    toggleSource("Example")
+    waitForRendering(target("row.normal"))
+    const dot = target("unreadDot.normal")
+    const confirmedNormal = target("confirmed.normal")
+    verify(dot.visible)
+    compare(dot.opacity, 1)
+    compare(confirmedNormal.opacity, 0)
+
+    mouseClick(target("row.normal"))
+    tryCompare(target("mark.normal"), "visible", true)
+    waitForRendering(target("mark.normal"))
+    mouseClick(target("mark.normal"))
+    verify(hub.notificationQueue[0].read)
+    compare(dot.opacity, 0)
+    compare(confirmedNormal.opacity, 1)
+
+    // Urgent is still unread, so Mark all read is visible and clickable.
+    const markAll = controls(view, "markAllRead")[0]
+    const markAllDone = target("markAllDone")
+    verify(markAll.visible)
+    compare(markAllDone.opacity, 0)
+    mouseClick(markAll)
+    compare(hub.unreadCount, 0)
+    verify(!markAll.visible)
+    verify(markAllDone.visible)
+    compare(markAllDone.opacity, 1)
+
+    mouseClick(target("row.urgent"))
+    tryCompare(target("mark.urgent"), "visible", true)
+    waitForRendering(target("mark.urgent"))
+    mouseClick(target("mark.urgent"))
+    compare(target("confirmed.urgent").opacity, 1)
+
+    // A newly arriving unread notification restores Mark all read and clears the done receipt.
+    hub.notificationQueue = [
+      {key: "fresh", app: "Example", summary: "Fresh", read: false, acknowledged: false, persistent: false},
+      ...hub.notificationQueue
+    ]
+    verify(!markAllDone.visible)
+    compare(markAllDone.opacity, 0)
+  }
 }

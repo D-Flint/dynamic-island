@@ -544,4 +544,74 @@ TestCase {
     view.section = "keyboard"
     verify(waitForRendering(view))
   }
+
+  function test_curveTransferCopySaveAndSlashFeedback() {
+    hardwareState.slash = {enabled: false, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
+    hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [
+      {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
+      {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
+    ]}}}
+    view.send({action: "status"})
+    reply()
+    view.section = "fans"
+
+    const copyBtn = target("copy")
+    const saveBtn = target("save")
+    const copyMark = target("copy.successMark")
+    const saveMark = target("save.successMark")
+    compare(copyBtn.submitState, "idle")
+    verify(waitForRendering(copyBtn))
+
+    // Copy transitions idle -> loading -> success with inline Copied confirmation.
+    copyBtn.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(copyBtn.submitState, "loading")
+    process.stdout.text = JSON.stringify({ok: true})
+    process.running = false
+    process.exited(0, 0)
+    compare(copyBtn.submitState, "success")
+    compare(copyBtn.text, "hardwareTransferDone.copy")
+    compare(copyMark.opacity, 1)
+
+    // Repeat transfer immediately without waiting for the confirmation timer to expire.
+    verify(saveBtn.enabled)
+    saveBtn.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(copyBtn.submitState, "idle")
+    compare(saveBtn.submitState, "loading")
+    process.stdout.text = JSON.stringify({ok: true, savedPath: "/tmp/Balanced-CPU.json"})
+    process.running = false
+    process.exited(0, 0)
+    compare(saveBtn.submitState, "success")
+    compare(saveBtn.text, "hardwareTransferDone.save")
+    compare(saveMark.opacity, 1)
+
+    // Slash power and mode buttons confirm inline and reset on section switch or failure.
+    view.section = "slash"
+    compare(saveBtn.submitState, "idle")
+    const slashPower = target("slash.enabled")
+    const slashMode = target("slash.mode")
+    slashPower.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(slashPower.submitState, "loading")
+    hardwareState.slash.enabled = true
+    process.stdout.text = JSON.stringify({ok: true, slash: hardwareState.slash})
+    process.running = false
+    process.exited(0, 0)
+    compare(slashPower.submitState, "success")
+
+    slashMode.activate()
+    target("slash.mode.Static").activate()
+    compare(slashPower.submitState, "idle")
+    compare(slashMode.submitState, "loading")
+    process.stdout.text = JSON.stringify({ok: false, error: "slash failed"})
+    process.running = false
+    process.exited(0, 0)
+    compare(slashMode.submitState, "idle")
+
+    view.error = ""
+    view.receipt = ""
+    view.section = "keyboard"
+    verify(waitForRendering(view))
+  }
 }

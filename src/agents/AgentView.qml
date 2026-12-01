@@ -19,7 +19,9 @@ Column {
   property bool restoringList: false
   property string focusedRowKey: ""
   property bool historyOpen: false
+  property string followedConfirmKey: ""
   readonly property bool interacting: listHover.hovered || !!focusedRowKey || detailing || sessions.moving || restoringList
+  Timer { id: followConfirmTimer; interval: 1400; onTriggered: view.followedConfirmKey = "" }
 
   // Identity-only ListModel keeps delegates, focus and scroll alive on telemetry.
   ListModel { id: identities }
@@ -46,7 +48,16 @@ Column {
       else if (found !== n) identities.move(found, n, 1)
     }
   }
-  Connections { target: view.hub; function onAgentClusterChanged() { view.syncRows() } }
+  Connections {
+    target: view.hub
+    function onAgentClusterChanged() { view.syncRows() }
+    function onEffectiveFollowedAgentKeyChanged() {
+      if (view.hub.effectiveFollowedAgentKey !== view.followedConfirmKey) {
+        followConfirmTimer.stop()
+        view.followedConfirmKey = ""
+      }
+    }
+  }
   Component.onCompleted: syncRows()
   onInteractingChanged: if (!interacting) syncRows()
   function reveal(pointer) {
@@ -57,7 +68,7 @@ Column {
     entrance.restart()
   }
   NumberAnimation { id: entrance; target: view; property: "opacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
-  onVisibleChanged: if (!visible) { entrance.stop(); opacity = 1 }
+  onVisibleChanged: if (!visible) { entrance.stop(); opacity = 1; followConfirmTimer.stop(); followedConfirmKey = "" }
   Connections { target: view.hub; function onMotionEnabledChanged() { if (!view.hub.motionEnabled) { entrance.stop(); view.opacity = 1 } } }
   function inspect(row, pointer) {
     originKey = key(row); originScroll = sessions.contentY; historyOpen = false
@@ -232,6 +243,10 @@ Column {
             color: "transparent"
             border.width: activeFocus || pointer.containsMouse ? 1 : 0
             border.color: activeFocus ? view.hub.ink : "#8a8a8a"
+            // Match IslandButton's subtle pointer-only press scale while keeping keyboard immediate.
+            scale: pointer.pressed && view.hub.motionEnabled ? 0.985 : 1
+            Behavior on scale { enabled: view.hub.motionEnabled; NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+            Behavior on border.color { enabled: view.hub.motionEnabled; ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: modelData.providerLabel + "; " + view.label(modelData) + "; " + modelData.sessionId + "; " + view.phaseText(modelData) + (modelData.action ? "; " + modelData.action : "")
@@ -289,7 +304,20 @@ Column {
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.tool; text: view.hub.tr("agentTool").arg(view.detail ? view.detail.tool : "") }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.context; text: view.detail ? view.detail.context : ""; color: view.hub.mutedInk }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.title; text: view.detail ? view.detail.title : ""; color: view.hub.mutedInk }
-    NavButton { objectName: "followSession"; width: parent.width; text: hub.tr(view.detail && hub.effectiveFollowedAgentKey === view.key(view.detail) ? "followingSession" : "followThisSession"); enabled: !!view.detail && hub.effectiveFollowedAgentKey !== view.key(view.detail); onClicked: hub.followAgent(view.detail.provider, view.detail.sessionId) }
+    NavButton {
+      objectName: "followSession"
+      width: parent.width
+      submitState: !!view.detail && view.followedConfirmKey === view.key(view.detail) && hub.effectiveFollowedAgentKey === view.followedConfirmKey ? "success" : "idle"
+      text: hub.tr(view.detail && hub.effectiveFollowedAgentKey === view.key(view.detail) ? "followingSession" : "followThisSession")
+      enabled: !!view.detail && hub.effectiveFollowedAgentKey !== view.key(view.detail)
+      onClicked: {
+        const targetKey = view.key(view.detail)
+        hub.followAgent(view.detail.provider, view.detail.sessionId)
+        view.followedConfirmKey = targetKey
+        followConfirmTimer.restart()
+        pointerActivation = false
+      }
+    }
     NavButton { width: parent.width; visible: !!hub.effectiveFollowedAgentKey; text: hub.tr("followAutomatically"); onClicked: hub.followAutomatically() }
     Divider {}
     Caption { width: parent.width; text: view.hub.tr("capacityShared").arg(view.detail ? view.detail.providerLabel : ""); font.bold: true }

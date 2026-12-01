@@ -13,18 +13,40 @@ Column {
   readonly property var shortcuts: ["SUPER + ALT + I", "SUPER + CTRL + I", "off"]
   property string pendingShortcut: ""
   property string confirmedShortcut: ""
+  property bool settingsSaved: false
+  property bool instantSavedFeedback: false
+  property bool pendingShortcutInstant: false
   readonly property bool shortcutBusy: view.hub.shortcutUpdating
   readonly property bool motionActive: view.hub.motionEnabled
+  readonly property bool savedBadgeMotion: view.visible && view.motionActive && !view.instantSavedFeedback
   spacing: 12
 
   Timer { id: shortcutSuccessTimer; interval: 1600; onTriggered: view.confirmedShortcut = "" }
+  // Clear transient Saved receipt without locking repeat settings changes.
+  Timer { id: settingsSavedTimer; interval: 1400; onTriggered: { view.settingsSaved = false; view.instantSavedFeedback = false } }
+  function confirmSaved(instant) {
+    instantSavedFeedback = !!instant
+    const alreadyVisible = settingsSaved
+    settingsSaved = true
+    settingsSavedTimer.restart()
+    // Retarget a subtle pulse when repeat saves arrive while the badge is already shown.
+    if (alreadyVisible && savedBadgeMotion && view.visible) {
+      if (!savedAckReveal.running) savedBadgeRow.opacity = 0.72
+      savedAckReveal.restart()
+    } else {
+      savedAckReveal.stop()
+      savedBadgeRow.opacity = 1
+    }
+  }
   onShortcutBusyChanged: {
     if (!shortcutBusy && pendingShortcut) {
       if (view.hub.shortcut === pendingShortcut) {
         confirmedShortcut = pendingShortcut
         shortcutSuccessTimer.restart()
+        view.confirmSaved(view.pendingShortcutInstant)
       }
       pendingShortcut = ""
+      pendingShortcutInstant = false
     }
   }
   onVisibleChanged: if (!visible) {
@@ -32,10 +54,19 @@ Column {
     confirmedShortcut = ""
     shortcutResultReveal.stop()
     shortcutResultCaption.opacity = 1
+    settingsSavedTimer.stop()
+    // Disable savedBadgeMotion before clearing settingsSaved so hiding settles opacity immediately.
+    instantSavedFeedback = true
+    settingsSaved = false
+    pendingShortcutInstant = false
+    savedAckReveal.stop()
+    savedBadgeRow.opacity = 1
   }
   onMotionActiveChanged: if (!motionActive) {
     shortcutResultReveal.stop()
     shortcutResultCaption.opacity = 1
+    savedAckReveal.stop()
+    savedBadgeRow.opacity = 1
   }
 
   function shortcutLabel(value) {
@@ -110,7 +141,40 @@ Column {
     }
   }
 
-  Heading { text: view.hub.tr("settingsTitle"); font.pixelSize: 17 }
+  RowLayout {
+    width: parent.width
+    spacing: 8
+    Caption {
+      Layout.fillWidth: true
+      text: view.hub.tr("settingsTitle")
+      font.pixelSize: 17
+      font.weight: Font.DemiBold
+      wrapMode: Text.Wrap
+      Accessible.role: Accessible.Heading
+    }
+    // Fixed header slot keeps layout steady while confirming preference saves.
+    Item {
+      id: savedBadge
+      objectName: "settings.savedBadge"
+      Layout.alignment: Qt.AlignVCenter
+      implicitWidth: savedBadgeRow.implicitWidth
+      implicitHeight: savedBadgeRow.implicitHeight
+      opacity: view.settingsSaved ? 1 : 0
+      scale: view.settingsSaved || !view.savedBadgeMotion ? 1 : 0.95
+      visible: opacity > 0
+      Behavior on opacity { enabled: view.savedBadgeMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+      Behavior on scale { enabled: view.savedBadgeMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+      Accessible.role: Accessible.StaticText
+      Accessible.name: view.settingsSaved ? view.hub.tr("settingsSaved") : ""
+      Row {
+        id: savedBadgeRow
+        spacing: 4
+        NumberAnimation { id: savedAckReveal; target: savedBadgeRow; property: "opacity"; to: 1; duration: Style.duration(120); easing.type: Easing.OutCubic }
+        Caption { text: "✓"; font.pixelSize: 11; font.bold: true; color: view.hub.ink }
+        Caption { objectName: "settings.savedBadge.label"; text: view.hub.tr("settingsSaved"); font.pixelSize: 11; color: view.hub.mutedInk }
+      }
+    }
+  }
 
   Column {
     width: parent.width
@@ -122,9 +186,10 @@ Column {
         model: ["island", "notch"]
         delegate: Choice {
           required property string modelData
+          objectName: "settings.shape." + modelData
           text: view.hub.tr(modelData)
           selected: view.hub.appearance === modelData
-          onClicked: view.hub.setStyle(modelData)
+          onClicked: if (view.hub.appearance !== modelData && view.hub.setStyle(modelData) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
@@ -134,9 +199,10 @@ Column {
         model: ["left", "center", "right"]
         delegate: Choice {
           required property string modelData
+          objectName: "settings.position." + modelData
           text: view.hub.tr(modelData)
           selected: view.hub.placement === modelData
-          onClicked: view.hub.setLayout({placement: modelData})
+          onClicked: if (view.hub.placement !== modelData && view.hub.setLayout({placement: modelData}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
@@ -149,7 +215,7 @@ Column {
           required property int modelData
           text: view.hub.tr("settingsPixels").arg(I18n.formatNumber(modelData))
           selected: view.hub.compactWidthLimit === modelData
-          onClicked: view.hub.setLayout({compactWidth: modelData})
+          onClicked: if (view.hub.compactWidthLimit !== modelData && view.hub.setLayout({compactWidth: modelData}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
@@ -189,7 +255,7 @@ Column {
           text: view.hub.tr(modelData === "auto" ? "settingsAuto" : modelData)
           accessibleName: view.hub.tr(modelData)
           selected: view.hub.preferredCategory === modelData
-          onClicked: view.hub.setLayout({preferredCategory: modelData})
+          onClicked: if (view.hub.preferredCategory !== modelData && view.hub.setLayout({preferredCategory: modelData}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
@@ -200,14 +266,14 @@ Column {
         text: view.hub.tr("settingsRecent")
         accessibleName: view.hub.tr("automaticOrder")
         selected: !view.hub.userOrdered
-        onClicked: view.hub.setLayout({userOrdered: false})
+        onClicked: if (view.hub.userOrdered && view.hub.setLayout({userOrdered: false}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
       }
       Choice {
         objectName: "settings.order.manual"
         text: view.hub.tr("settingsManual")
         accessibleName: view.hub.tr("settingsManualOrder")
         selected: view.hub.userOrdered
-        onClicked: view.hub.setLayout({userOrdered: true})
+        onClicked: if (!view.hub.userOrdered && view.hub.setLayout({userOrdered: true}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
       }
     }
     Column {
@@ -229,6 +295,7 @@ Column {
             if (view.hub.instantPanelChange)
               view.hub.withoutCompactMotion(() => view.hub.moveCategory(category, delta))
             else view.hub.moveCategory(category, delta)
+            view.confirmSaved(keepFocus || !!view.hub.instantPanelChange)
             if (keepFocus) {
               const destination = orderRows.itemAt(index + delta)
               const sameDirection = delta < 0 ? destination.up : destination.down
@@ -283,9 +350,13 @@ Column {
           onClicked: {
             shortcutSuccessTimer.stop()
             view.confirmedShortcut = ""
+            view.pendingShortcutInstant = !!view.hub.instantPanelChange
             view.pendingShortcut = modelData
             view.hub.setShortcut(modelData)
-            if (!view.hub.shortcutUpdating) view.pendingShortcut = ""
+            if (!view.hub.shortcutUpdating) {
+              view.pendingShortcut = ""
+              view.pendingShortcutInstant = false
+            }
           }
         }
       }
@@ -325,7 +396,9 @@ Column {
           event.accepted = false
         }
         onToggled: {
+          const instant = motionSwitch.instantToggle
           view.hub.setLayout({reduceMotion: checked})
+          view.confirmSaved(instant)
           Qt.callLater(function() { instantToggle = false })
         }
         indicator: Rectangle {

@@ -37,6 +37,9 @@ Column {
   property string speed: "Med"
   property bool keyboardQueued: false
   property string curveSubmitState: "idle"
+  property string transferConfirmedAction: ""
+  property string pendingSlashSetting: ""
+  property string confirmedSlashSetting: ""
   readonly property bool motionActive: view.hub.motionEnabled
   readonly property var slash: snapshot.slash
   property bool slashModesOpen: false
@@ -44,6 +47,9 @@ Column {
   readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
 
   Timer { id: curveSuccessTimer; interval: 1800; onTriggered: view.curveSubmitState = "idle" }
+  // Clear transient inline receipts without blocking repeat copy/save/paste/load or Slash changes.
+  Timer { id: transferConfirmTimer; interval: 1400; onTriggered: view.transferConfirmedAction = "" }
+  Timer { id: slashConfirmTimer; interval: 1200; onTriggered: view.confirmedSlashSetting = "" }
   onMotionActiveChanged: if (!motionActive) {
     errorReveal.stop(); errorCaption.opacity = 1
     receiptReveal.stop(); receiptCaption.opacity = 1
@@ -58,6 +64,8 @@ Column {
     tempField.reset()
     dutyField.reset()
     curveDirty = false
+    transferConfirmTimer.stop()
+    transferConfirmedAction = ""
   }
   function loadState(value, action) {
     // A keyboard write returns verified keyboard fields only. Keep the other
@@ -87,7 +95,15 @@ Column {
       curveSuccessTimer.stop()
       curveSubmitState = "idle"
     }
-    if (payload.action !== "telemetry") { error = ""; receipt = "" }
+    if (payload.action !== "telemetry") {
+      error = ""
+      receipt = ""
+      transferConfirmTimer.stop()
+      slashConfirmTimer.stop()
+      transferConfirmedAction = ""
+      confirmedSlashSetting = ""
+      pendingSlashSetting = payload.action === "slash" ? (payload.setting || "") : ""
+    }
     pendingAction = payload.action
     request.command = ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), JSON.stringify(payload)]
     request.running = true
@@ -198,6 +214,11 @@ Column {
     slashModesOpen = false
     curveSuccessTimer.stop()
     curveSubmitState = "idle"
+    transferConfirmTimer.stop()
+    slashConfirmTimer.stop()
+    transferConfirmedAction = ""
+    pendingSlashSetting = ""
+    confirmedSlashSetting = ""
   }
   onVisibleChanged: {
     if (!visible) {
@@ -206,6 +227,11 @@ Column {
       slashModesOpen = false
       curveSuccessTimer.stop()
       curveSubmitState = "idle"
+      transferConfirmTimer.stop()
+      slashConfirmTimer.stop()
+      transferConfirmedAction = ""
+      pendingSlashSetting = ""
+      confirmedSlashSetting = ""
       errorReveal.stop(); errorCaption.opacity = 1
       receiptReveal.stop(); receiptCaption.opacity = 1
     }
@@ -220,7 +246,12 @@ Column {
     onExited: function(exitCode, exitStatus) {
       try {
         var result = JSON.parse(stdout.text)
-        if (!result.ok) { curveSuccessTimer.stop(); view.curveSubmitState = "idle"; view.error = result.error; return }
+        if (!result.ok) {
+          curveSuccessTimer.stop(); view.curveSubmitState = "idle"
+          transferConfirmTimer.stop(); view.transferConfirmedAction = ""
+          slashConfirmTimer.stop(); view.confirmedSlashSetting = ""
+          view.error = result.error; return
+        }
         if (result.state) view.loadState(result.state, view.pendingAction)
         if (result.slash) view.snapshot = Object.assign({}, view.snapshot, {slash: result.slash})
         if (result.curve) {
@@ -232,12 +263,26 @@ Column {
           view.curveSubmitState = "success"
           curveSuccessTimer.restart()
         }
+        if (["copy", "paste", "save", "load"].indexOf(view.pendingAction) >= 0) {
+          view.transferConfirmedAction = view.pendingAction
+          transferConfirmTimer.restart()
+        }
+        if (view.pendingAction === "slash" && (view.pendingSlashSetting === "enabled" || view.pendingSlashSetting === "mode")) {
+          view.confirmedSlashSetting = view.pendingSlashSetting
+          slashConfirmTimer.restart()
+        }
         if (view.pendingAction === "copy") view.receipt = view.hub.tr("hardwareCopied")
         if (view.pendingAction === "paste" || view.pendingAction === "load") view.receipt = view.hub.tr("hardwareCurveLoaded")
         if (result.savedPath) view.receipt = view.hub.tr("hardwarePresetSaved").arg(result.savedPath)
         if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
-      } catch (e) { curveSuccessTimer.stop(); view.curveSubmitState = "idle"; view.error = view.hub.tr("hardwareFailed") }
+      } catch (e) {
+        curveSuccessTimer.stop(); view.curveSubmitState = "idle"
+        transferConfirmTimer.stop(); view.transferConfirmedAction = ""
+        slashConfirmTimer.stop(); view.confirmedSlashSetting = ""
+        view.error = view.hub.tr("hardwareFailed")
+      }
       finally {
+        view.pendingSlashSetting = ""
         if (view.pendingAction === "slash") slashBrightness.reset()
         // Acknowledging an older write must not discard newer slider values.
         Qt.callLater(function() { if (!keyboardUpdate.running) view.flushKeyboard() })
@@ -620,6 +665,9 @@ Column {
       IslandButton {
         objectName: "hardware.slash.enabled"
         hub: view.hub; width: parent.width; enabled: !view.busy
+        // Inline loading/success feedback confirms Slash power toggles without locking repeat actions.
+        submitState: request.running && view.pendingAction === "slash" && view.pendingSlashSetting === "enabled" ? "loading"
+          : view.confirmedSlashSetting === "enabled" ? "success" : "idle"
         text: view.hub.tr(view.slash && view.slash.enabled ? "hardwareSlashOn" : "hardwareSlashOff")
         checkable: true; selected: !!view.slash && view.slash.enabled
         onClicked: {
@@ -666,6 +714,8 @@ Column {
             objectName: "hardware.slash.mode"
             Layout.preferredWidth: 148
             hub: view.hub; enabled: !view.busy && !!view.slash && view.slash.enabled
+            submitState: request.running && view.pendingAction === "slash" && view.pendingSlashSetting === "mode" ? "loading"
+              : view.confirmedSlashSetting === "mode" ? "success" : "idle"
             text: view.slash && view.slash.mode
               ? view.hub.tr("hardwareSlashMode." + view.slash.mode) : view.hub.tr("hardwareSlashUnknownMode")
             accessibleName: view.hub.tr("hardwareSlashModeChoice").arg(text)
@@ -728,7 +778,10 @@ Column {
       Repeater { model: ["copy", "paste", "save", "load"]
         delegate: IslandButton { required property string modelData
           objectName: "hardware." + modelData; hub: view.hub; width: (view.width - 18) / 4
-          text: view.hub.tr("hardwareTransfer." + modelData)
+          // Inline copy/paste/save/load confirmation stays inside the fixed quarter-width slot.
+          submitState: request.running && view.pendingAction === modelData ? "loading"
+            : view.transferConfirmedAction === modelData ? "success" : "idle"
+          text: view.hub.tr(view.transferConfirmedAction === modelData ? "hardwareTransferDone." + modelData : "hardwareTransfer." + modelData)
           accessibleName: view.hub.tr("hardwareTransferName." + modelData)
           enabled: !view.busy && view.points.length === 8
           onClicked: view.transferCurve(modelData)

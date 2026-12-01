@@ -9,7 +9,22 @@ Column {
   property bool compact: false
   property bool historyOpen: false
   property string expandedKey: ""
+  property bool allReadConfirmed: false
+  property bool instantFeedback: false
+  property string confirmedNoticeKey: ""
+  property string confirmedNoticeLabel: ""
+  readonly property bool feedbackMotion: view.hub.motionEnabled && !view.instantFeedback
   spacing: compact ? 16 : 8
+
+  // Clear inline read/acknowledge confirmations without locking repeat actions.
+  Timer { id: allReadConfirmTimer; interval: 1400; onTriggered: { view.allReadConfirmed = false; view.instantFeedback = false } }
+  Timer { id: noticeConfirmTimer; interval: 1400; onTriggered: { view.confirmedNoticeKey = ""; view.confirmedNoticeLabel = ""; view.instantFeedback = false } }
+  function confirmNotice(key, label, instant) {
+    instantFeedback = instant
+    confirmedNoticeKey = key
+    confirmedNoticeLabel = label
+    noticeConfirmTimer.restart()
+  }
 
   readonly property var rows: hub.notificationQueue.filter(function(n) {
     return hub.notificationFilter === "unread" ? !n.read : hub.notificationFilter === "urgent" ? n.persistent && !n.acknowledged : true
@@ -108,15 +123,38 @@ Column {
     function onTransientNotificationKeyChanged() {
       if (view.historyOpen && !view.expandedKey) view.expandActiveNotice()
     }
+    function onUnreadCountChanged() {
+      if (view.hub.unreadCount > 0) {
+        allReadConfirmTimer.stop()
+        view.allReadConfirmed = false
+      }
+    }
   }
   Connections {
     target: view
     function onExpandedSourcesChanged() { view.syncRows() }
   }
   Component.onCompleted: syncRows()
-  onHistoryOpenChanged: if (historyOpen) {
-    expandedKey = ""
-    expandActiveNotice()
+  onVisibleChanged: if (!visible) {
+    allReadConfirmTimer.stop()
+    noticeConfirmTimer.stop()
+    allReadConfirmed = false
+    confirmedNoticeKey = ""
+    confirmedNoticeLabel = ""
+    instantFeedback = false
+  }
+  onHistoryOpenChanged: {
+    if (historyOpen) {
+      expandedKey = ""
+      expandActiveNotice()
+    } else {
+      allReadConfirmTimer.stop()
+      noticeConfirmTimer.stop()
+      allReadConfirmed = false
+      confirmedNoticeKey = ""
+      confirmedNoticeLabel = ""
+      instantFeedback = false
+    }
   }
   function expandActiveNotice() {
     // Surface critical actions only inside groups the user has opened.
@@ -136,6 +174,7 @@ Column {
   component Chevron: Row {
     width: 9; height: 2; spacing: -1
     Accessible.ignored: true
+    Behavior on rotation { enabled: view.hub.motionEnabled && !view.hub.instantPanelChange; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
     Rectangle { width: 5; height: 1.5; rotation: 45; color: view.hub.mutedInk }
     Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
   }
@@ -153,8 +192,35 @@ Column {
       visible: view.hub.unreadCount > 0
       instantActivation: true
       onClicked: {
+        const instant = !!view.hub.instantPanelChange
         if (activeFocus) view.focusFilter()
         view.hub.markAllNotificationsRead()
+        if (view.hub.unreadCount === 0) {
+          view.instantFeedback = instant
+          view.allReadConfirmed = true
+          allReadConfirmTimer.restart()
+        }
+      }
+    }
+    // Confirm Mark all read in place once the action button leaves.
+    Item {
+      id: markAllDone
+      objectName: "notice.markAllDone"
+      Layout.alignment: Qt.AlignVCenter
+      implicitWidth: markAllDoneRow.implicitWidth
+      implicitHeight: markAllDoneRow.implicitHeight
+      visible: view.hub.unreadCount === 0 && opacity > 0
+      opacity: view.allReadConfirmed ? 1 : 0
+      scale: view.allReadConfirmed || !view.feedbackMotion ? 1 : 0.95
+      Behavior on opacity { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+      Behavior on scale { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+      Accessible.role: Accessible.StaticText
+      Accessible.name: view.allReadConfirmed ? view.hub.tr("noticeAllMarkedRead") : ""
+      Row {
+        id: markAllDoneRow
+        spacing: 4
+        Caption { text: "✓"; font.pixelSize: 11; font.bold: true; color: view.hub.ink }
+        Caption { text: view.hub.tr("noticeAllMarkedRead"); font.pixelSize: 11; color: view.hub.mutedInk }
       }
     }
   }
@@ -347,6 +413,20 @@ Column {
                   maximumLineCount: entry.expanded ? 3 : 2
                   elide: Text.ElideRight
                 }
+                Row {
+                  id: noticeConfirmBadge
+                  objectName: "notice.confirmed." + entry.noticeKey
+                  Layout.alignment: Qt.AlignTop
+                  readonly property bool active: !view.compact && view.confirmedNoticeKey === entry.noticeKey
+                  spacing: 3
+                  opacity: active ? 1 : 0
+                  scale: active || !view.feedbackMotion ? 1 : 0.95
+                  visible: opacity > 0
+                  Behavior on opacity { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+                  Behavior on scale { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+                  Caption { text: "✓"; font.pixelSize: 11; font.bold: true; color: view.hub.ink }
+                  Caption { text: view.confirmedNoticeLabel; font.pixelSize: 11; color: view.hub.mutedInk }
+                }
                 Caption {
                   Layout.alignment: Qt.AlignTop
                   visible: !view.compact && !!entry.clockTime
@@ -361,10 +441,15 @@ Column {
               }
             }
             Rectangle {
-              visible: !view.compact && !entry.notice.read
+              objectName: "notice.unreadDot." + entry.noticeKey
+              visible: !view.compact && opacity > 0
               x: 12; y: 14
               width: 6; height: 6; radius: 3
               color: entry.noticeAccent
+              opacity: entry.notice.read ? 0 : 1
+              scale: entry.notice.read && view.feedbackMotion ? 0.85 : 1
+              Behavior on opacity { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+              Behavior on scale { enabled: view.feedbackMotion; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
             }
             Chevron {
               visible: !view.compact
@@ -403,14 +488,19 @@ Column {
                 selected: entry.needsAttention
                 instantActivation: !view.compact
                 onClicked: {
-                  // The filtered row can disappear synchronously when its state changes.
+                  // Capture owner and confirmation state before updateNotice, which can destroy this delegate.
+                  const owner = view
                   const target = view.hub
                   const key = entry.noticeKey
                   const persistent = entry.notice.persistent
                   const active = key === target.transientNotificationKey
-                  if (!view.compact && activeFocus) disclosure.forceActiveFocus()
+                  const instant = !!target.instantPanelChange
+                  const compact = view.compact
+                  const label = target.tr(entry.needsAttention ? "noticeAcknowledged" : "noticeMarkedRead")
+                  if (!compact && activeFocus) disclosure.forceActiveFocus()
                   target.updateNotice(key, true, persistent)
                   if (active) target.finishNotice(false)
+                  if (!compact) owner.confirmNotice(key, label, instant)
                 }
               }
             }
