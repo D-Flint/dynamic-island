@@ -1,5 +1,11 @@
 # Dynamic Island changelog
 
+## 2026-12-01 — Reduce lyric preload time to 300 ms
+
+Reduced the lyric lead/preload offset in [`lyricAt`](../src/music/MusicModel.js) from `0.35` s (350 ms) to `0.30` s (300 ms) and updated the corresponding boundary assertions in [`test_music_model.mjs`](../tests/unit/node/test_music_model.mjs).
+
+Verified with `python tools/check.py node` (15 passed) and `python tools/check.py qml music` (35 passed). Installed with `python install.py --restart-shell` (backup `backups/20261201-102804/`) and confirmed the shell restarted cleanly.
+
 ## 2026-12-01 — Show scroll hints beside EasyEffects presets
 
 The [Audio picker](../src/audio/AudioPresetView.qml) shows static side chevrons

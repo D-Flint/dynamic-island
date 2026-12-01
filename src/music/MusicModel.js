@@ -3,8 +3,8 @@ function lyricAt(lines, position) {
   var index = -1
   if (typeof position !== "number" || !isFinite(position) || position < 0)
     return { index: -1, text: "" }
-  // Show each line 350 ms ahead of its timestamp to compensate for display lag.
-  position += 0.35
+  // Show each line 300 ms ahead of its timestamp to compensate for display lag.
+  position += 0.30
   for (var i = 0; i < lines.length; i++) {
     if (lines[i][0] > position) break
     index = i
