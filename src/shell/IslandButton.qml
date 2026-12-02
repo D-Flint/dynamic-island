@@ -1,8 +1,10 @@
+// Reusable accessible button for Dynamic Island panels with tactile press feedback and optional async submit states.
 import QtQuick
 import qs.Commons
 
 Rectangle {
   id: button
+  // Button configuration, visual variants, async submit state ("idle" | "loading" | "success"), and activation signal.
   required property var hub
   property string text: ""
   property string accessibleName: text
@@ -34,6 +36,7 @@ Rectangle {
   scale: pointer.pressed && enabled && hub.motionEnabled ? 0.97 : 1
   Behavior on scale { enabled: button.hub.motionEnabled; NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
   Behavior on border.color { enabled: button.hub.motionEnabled; ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+  // Focus reveal integration and animation cleanup when motion disables, button hides, or submit state changes.
   activeFocusOnTab: true
   onActiveFocusChanged: if (activeFocus && typeof hub.revealFocus === "function") hub.revealFocus(this)
   onMotionActiveChanged: if (!motionActive) { captionReveal.stop(); caption.opacity = 1 }
@@ -42,6 +45,7 @@ Rectangle {
     if (visible && motionActive) captionReveal.restart()
     else { captionReveal.stop(); caption.opacity = 1 }
   }
+  // Screen-reader metadata, Return/Space keyboard activation, and optional instant panel-motion bypass.
   Accessible.role: Accessible.Button
   Accessible.name: accessibleName
   Accessible.checkable: checkable
@@ -54,6 +58,7 @@ Rectangle {
   Accessible.onPressAction: activate()
   Keys.onReturnPressed: activate()
   Keys.onSpacePressed: activate()
+  // Subtle fade-in on submit state transitions and centered, right-elided button caption.
   NumberAnimation { id: captionReveal; target: caption; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
   // Keep caption as the first visual child (children[0]) for callers/tests inspecting the label directly.
   Text {
@@ -70,6 +75,7 @@ Rectangle {
     color: button.hub.ink
     elide: Text.ElideRight
   }
+  // Inline async status indicator: looping orbit spinner while loading and checkmark on success.
   Item {
     id: statusGlyph
     objectName: button.objectName ? button.objectName + ".statusGlyph" : ""
@@ -137,6 +143,7 @@ Rectangle {
       Behavior on scale { enabled: button.hub.motionEnabled; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
     }
   }
+  // Full-surface pointer hit target with hover tracking.
   MouseArea {
     id: pointer
     anchors.fill: parent

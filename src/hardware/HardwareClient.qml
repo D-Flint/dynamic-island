@@ -51,6 +51,7 @@ Item {
   readonly property bool keyboardControlsEnabled: !request.running || pendingAction === "rgb"
   readonly property bool canRetryKeyboard: !!error && pendingAction !== "slash"
 
+  // Notify the view when snapshots reload, curves are imported, or Slash writes settle.
   signal curveReloaded()
   signal curveImported(var curve)
   // Emitted after every Slash request settles so the view restores slider bindings.
@@ -66,6 +67,7 @@ Item {
     }
   }
 
+  // Per-action inline checkmark hold durations and reactive submitState/reset helpers.
   function confirmDuration(key) {
     if (key === "curve" || key === "firmware") return 1800
     if (key === "reload" || key === "copy" || key === "paste" || key === "save" || key === "load") return 1400
@@ -94,6 +96,7 @@ Item {
   }
 
   // ---- Helpers & intents ----
+  // Localization formatting and partial-vs-full snapshot projection from Hardware.py output.
   function translate(key, arg) {
     var text = tr ? tr(key) : key
     if (arg !== undefined) return text.indexOf("%1") >= 0 ? text.arg(arg) : text
@@ -125,6 +128,7 @@ Item {
     }
   }
 
+  // Serialized command dispatch to Hardware.py plus explicit/implicit status reads.
   function send(payload, key, instant) {
     if (request.running) return
     error = ""
@@ -145,6 +149,7 @@ Item {
     send({action: "status"}, "reload", false)
   }
 
+  // Throttled keyboard RGB, effect, speed, and Static-vs-animated brightness queue.
   function queueKeyboard() {
     if (!ready) return
     keyboardQueued = true
@@ -221,6 +226,7 @@ Item {
     setColor(index, channels)
   }
 
+  // Direct one-shot hardware write intents for Slash lid light and fan curves.
   function setSlash(setting, value, instant) {
     if (slash && !busy && slash[setting] !== value) {
       send({action: "slash", setting: setting, value: value}, "slash." + setting, !!instant)
@@ -240,6 +246,7 @@ Item {
   }
 
   // ---- Lifecycle & processes ----
+  // Gate initial status loading on panel activation and throttle live keyboard writes at 80 ms.
   onActiveChanged: {
     if (!initialized) return
     if (!active) clearTransient()
@@ -257,6 +264,7 @@ Item {
     onTriggered: client.flushKeyboard()
   }
 
+  // Main serialized Hardware.py process runner handling JSON results, confirmations, and errors.
   Process {
     id: request
     // Keep default test objectName ("testHardwareProcess") intact for offline tests.

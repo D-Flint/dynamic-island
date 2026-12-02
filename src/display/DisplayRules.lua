@@ -1,3 +1,7 @@
+-- Hyprland Lua config hook for Dynamic Island display management.
+-- Snapshots evaluated base hl.monitor rules for DisplayController.py, replays
+-- staged rule overlays during config reload, and launches the controller service.
+
 local rules, order = {}, {}
 local monitor = hl.monitor
 local runtime = os.getenv("XDG_RUNTIME_DIR") .. "/hypr/" .. os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
@@ -18,6 +22,8 @@ hl.monitor = function(rule)
   order[#order + 1] = selector
 end
 
+-- Resolve the highest-precedence base rule matching an output by exact
+-- connector name, desc: prefix, or wildcard fallback.
 local function base_rule(name, description)
   for index = #order, 1, -1 do
     local selector = order[index]
@@ -29,9 +35,12 @@ local function base_rule(name, description)
   return rules[""] or {}
 end
 
+-- Setup callback invoked with the path to DisplayController.py after user config loads.
 return function(controller)
   hl.monitor = monitor
 
+  -- Snapshot base monitor rules atomically so DisplayController.py can size
+  -- currently disabled outputs and derive default geometry.
   -- The controller uses these base fields to size currently disabled outputs.
   local snapshot = io.open(runtime .. "/island-display-base.tmp", "wb")
   if snapshot then
@@ -45,6 +54,7 @@ return function(controller)
     os.rename(runtime .. "/island-display-base.tmp", runtime .. "/island-display-base")
   end
 
+  -- Load and merge any staged display overlays onto their matching base rules.
   -- The file is instance-scoped and written atomically by the controller.
   -- Reloading discards previous overlay rules before this function runs.
   local read = loadfile(runtime .. "/island-display-rules.lua", "t", {})
@@ -65,6 +75,7 @@ return function(controller)
     end
   end
 
+  -- Ensure the background controller service is running on startup and reload.
   local function start()
     -- Start outside Quickshell so a compositor output removal or shell restart
     -- can't interrupt the confirmation timer. The instance lock deduplicates reloads.

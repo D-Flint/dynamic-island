@@ -1,10 +1,12 @@
 import QtQuick
 import qs.Commons
 
+// Morphing surface container for the expanded Dynamic Island hub.
 // Animate only scene-graph items. The Wayland surface and content layout keep
 // their own stable dimensions throughout expansion, reversal and tab switches.
 Rectangle {
   id: surface
+  // State inputs, compact/expanded target geometry, and mid-flight reversal tracking.
   property bool expanded: false
   property bool motion: true
   property bool attached: false
@@ -19,6 +21,7 @@ Rectangle {
   property var collapseGeometry: null
   property var openingGeometry: null
   property bool geometryReady: false
+  // Interruptible expand/collapse transitions; snapshots mid-flight geometry so reversals stay continuous.
   function moveGeometry(animation, endpoint, animated) {
     animation.stop()
     const current = surface[animation.property]
@@ -46,6 +49,7 @@ Rectangle {
     morphAnimation.duration = Style.duration(expanded ? 260 : 220)
     moveGeometry(morphAnimation, expanded ? 1 : 0, motion)
   }
+  // Driven surface properties and OutCubic animations for morph progress and cross-tab size transitions.
   readonly property var closingGeometry: collapseGeometry
   property real drawnWidth: 0
   property real drawnHeight: 0
@@ -61,6 +65,7 @@ Rectangle {
   }
   ResizeAnimation { id: widthAnimation; target: surface; property: "drawnWidth" }
   ResizeAnimation { id: heightAnimation; target: surface; property: "drawnHeight" }
+  // Lifecycle and reactive hooks that snap geometry when motion is off or animate dimension changes while open.
   function settleGeometry() {
     openingGeometry = null
     moveGeometry(morphAnimation, expanded ? 1 : 0, false)
@@ -71,6 +76,7 @@ Rectangle {
   onMotionChanged: if (geometryReady && !motion) settleGeometry()
   onExpandedWidthChanged: if (geometryReady) moveGeometry(widthAnimation, expandedWidth, motion && expanded)
   onExpandedHeightChanged: if (geometryReady) moveGeometry(heightAnimation, expandedHeight, motion && expanded)
+  // Interpolated scene-graph geometry, corner rounding (flat top when notch-attached), opacity, and clipping.
   readonly property real fromX: closingGeometry ? closingGeometry.compactX : compactX
   readonly property real fromWidth: closingGeometry ? closingGeometry.compactWidth : compactWidth
   readonly property real openingAmount: openingGeometry ? Math.max(0, Math.min(1,

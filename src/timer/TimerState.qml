@@ -7,6 +7,7 @@ import Quickshell.Io
 Item {
   id: timer
   required property var hub
+  // Persisted phase/deadline fields and derived display, progress fraction, and end-time properties.
   property bool ready: false
   property bool storageFailed: false
   property string phase: "idle"
@@ -23,6 +24,7 @@ Item {
   readonly property real fraction: Math.max(0, Math.min(1, remainingMilliseconds / (totalSeconds * 1000)))
   readonly property string displayTime: formatTime(remainingSeconds)
   readonly property string endTime: phase === "running" ? new Date(deadline).toLocaleTimeString(Qt.locale(hub.timerLocale), "HH:mm") : ""
+  // Time formatting, control-character label sanitization, and JSON state persistence.
   function formatTime(seconds) {
     var s = Math.max(0, Math.ceil(seconds))
     var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60
@@ -37,6 +39,7 @@ Item {
       pausedMilliseconds: pausedMilliseconds, totalSeconds: totalSeconds,
       minutes: minutes, label: label}) + "\n")
   }
+  // State machine transitions for configuring, starting, pausing, resuming, canceling, and completing.
   function setMinutes(value) {
     if (!ready || active || !isFinite(value)) return false
     minutes = Math.round(Math.max(1, Math.min(1440, value)))
@@ -77,11 +80,13 @@ Item {
       "--urgency=normal", "--", hub.tr("timerFinished"), label || hub.tr("timerFinishedBody")]
     notification.running = true
   }
+  // Periodic clock refresh while running and desktop notification runner on completion.
   Timer {
     interval: 250; repeat: true; running: timer.ready && timer.phase === "running"
     onTriggered: { timer.clock = Date.now(); if (timer.clock >= timer.deadline) timer.complete() }
   }
   Process { id: notification }
+  // Load and validate persisted timer JSON on startup and write atomic state updates.
   FileView {
     id: stateFile
     path: Quickshell.env("HOME") + "/.local/state/omarchy/island-timer.json"

@@ -1,4 +1,9 @@
-"""Set only the island's own keyboard binding, refusing existing shortcuts."""
+"""Configure Dynamic Island's global Hyprland shortcut in bindings.lua.
+
+Invoked by IslandPreferences.qml to add, update, or remove Dynamic Island's
+managed `o.bind(...)` entry while preserving existing user or compositor
+shortcuts and rolling back if Hyprland rejects the reload.
+"""
 from datetime import datetime
 import json
 from pathlib import Path
@@ -7,12 +12,14 @@ import shutil
 import subprocess
 import sys
 
+# Managed Hyprland command, matching regex, and supported shortcut choices.
 COMMAND = "omarchy-shell island keyboard"
 BINDING = re.compile(r'^o\.bind\("[A-Z +]+", "Dynamic Island keyboard controls", "omarchy-shell island keyboard"\)[ \t]*$', re.M)
 CHOICES = {"off": None, "SUPER + ALT + I": (72, "I"), "SUPER + CTRL + I": (68, "I")}
 
 
 def updated_text(text, shortcut, bindings):
+    """Return updated bindings.lua content for shortcut after checking for conflicts."""
     if shortcut not in CHOICES:
         raise ValueError("Choose Super+Alt+I, Super+Ctrl+I, or off.")
     matches = list(BINDING.finditer(text))
@@ -37,6 +44,7 @@ def updated_text(text, shortcut, bindings):
 
 
 def configure(shortcut):
+    """Back up bindings.lua, write the updated shortcut, reload Hyprland, or roll back."""
     path = Path.home() / ".config/hypr/bindings.lua"
     original = path.read_text()
     bindings = json.loads(subprocess.check_output(["hyprctl", "binds", "-j"], text=True))
@@ -57,6 +65,7 @@ def configure(shortcut):
     return {"ok": True, "shortcut": shortcut, "message": "Shortcut disabled." if shortcut == "off" else "Shortcut saved."}
 
 
+# Emit a single JSON status object for IslandPreferences.qml's Process handler.
 if __name__ == "__main__":
     try:
         print(json.dumps(configure(sys.argv[1])))

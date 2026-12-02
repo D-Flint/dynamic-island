@@ -1,3 +1,4 @@
+// Shared Node.js status reporter for Dynamic Island JS/TS harness adapters.
 // Metadata only. Synchronous atomic writes preserve lifecycle event order and
 // finish before a headless harness exits; all failures stay outside the agent loop.
 import { mkdirSync, writeFileSync, renameSync, unlinkSync } from "node:fs"
@@ -5,9 +6,11 @@ import { createHash, randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
+// Create a per-provider reporter that publishes hashed session snapshots and optional heartbeats.
 export function createReporter(provider, automaticHeartbeat = true) {
   const directory = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "omarchy/island-agents")
   const sessions = new Map()
+  // Atomically write one session snapshot using a temporary file and restrictive permissions.
   function write(record) {
     let temporary
     try {
@@ -20,6 +23,7 @@ export function createReporter(provider, automaticHeartbeat = true) {
       try { if (temporary) unlinkSync(temporary) } catch {}
     }
   }
+  // Record a phase update for sessionId, preserving changedAt when the phase is unchanged.
   function report(sessionId, phase) {
     if (typeof sessionId !== "string" || !sessionId || sessionId.length > 256) return
     const old = sessions.get(sessionId)
@@ -28,11 +32,13 @@ export function createReporter(provider, automaticHeartbeat = true) {
     sessions.set(sessionId, record)
     write(record)
   }
+  // Refresh updatedAt for all active non-offline sessions so they stay within their TTL.
   function heartbeat() {
     for (const record of sessions.values()) {
       if (record.phase !== "offline") write(record)
     }
   }
+  // Stop the background heartbeat timer and publish offline status for all tracked sessions.
   function close() {
     clearInterval(timer)
     for (const id of sessions.keys()) report(id, "offline")

@@ -7,6 +7,9 @@ import qs.Ui
 import "Model.js" as Model
 
 // Date/time label for the bar, and the host for the calendar popup.
+// In Dynamic Island's clock-host plugin, it also mirrors the formatted label
+// over IPC and yields its bar slot width when Dynamic Island takes over the
+// horizontal clock on the active screen.
 //
 // Left click reveals the calendar — asking "what is the date?" is what a
 // click on a clock means — right click walks the common label formats, and
@@ -34,15 +37,18 @@ BarWidget {
   // repaint a second is a price only the formats that print seconds pay.
   readonly property bool showsSeconds: Model.clockNeedsSeconds(activeFormat)
   readonly property string displayText: formatted(displayDate)
+  // Keep Dynamic Island's integrated clock label synchronized whenever the text changes or loads.
   onDisplayTextChanged: IpcRegistry.call("island", "clockLabel", [displayText])
   Component.onCompleted: Qt.callLater(function() { IpcRegistry.call("island", "clockLabel", [displayText]) })
   readonly property var verticalLines: displayText.split("\n")
 
+  // Advance the displayed timestamp and tell an open calendar panel to refresh.
   function refresh() {
     displayDate = new Date()
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
   }
 
+  // Step to the next format in the ring and persist it inline into shell.json.
   function cycleFormat() {
     var current = String(configuredFormat)
     var next = Model.nextClockFormat(formatRing, current)
@@ -109,6 +115,7 @@ BarWidget {
     if (panelLoader.item) panelLoader.item.closeForPopoutSwitch()
   }
 
+  // Inject bar, settings, anchor button, and host identity into the loaded calendar panel.
   function injectPanel() {
     var target = panelLoader.item
     if (!target) return
@@ -118,6 +125,9 @@ BarWidget {
     if ("hostWidget" in target) target.hostWidget = root
   }
 
+  // Dynamic Island takeover state: polls the island's clockHostState IPC so a
+  // horizontal bar on the island's screen reserves the island's width and hides
+  // its own duplicate clock label while keeping the island text updated.
   property bool islandReplacesClock: false
   property real islandWidth: 0
   function syncIsland() {
@@ -136,6 +146,8 @@ BarWidget {
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
 
+  // Poll island takeover state and push the current label every 500 ms so bar
+  // geometry and Dynamic Island's clock readout recover cleanly across reloads.
   Timer { interval: 500; running: true; repeat: true; triggeredOnStart: true; onTriggered: { root.syncIsland(); IpcRegistry.call("island", "clockLabel", [root.displayText]) } }
 
   WallClock {
@@ -144,6 +156,7 @@ BarWidget {
     onDateChanged: root.displayDate = date
   }
 
+  // Load the calendar popup panel component once and wire its host references.
   Loader {
     id: panelLoader
     active: true
@@ -155,6 +168,7 @@ BarWidget {
     }
   }
 
+  // Expose clock actions over ShellIpc for keybindings, bar toggles, and scripts.
   ShellIpc {
     target: "omarchy.clock"
 
@@ -168,6 +182,8 @@ BarWidget {
     function toggle(): void { root.togglePanel() }
   }
 
+  // Visible bar button (hidden while Dynamic Island replaces the horizontal clock);
+  // renders inline text horizontally or stacked OpticalGlyph lines vertically.
   WidgetButton {
     id: button
     visible: !root.islandReplacesClock

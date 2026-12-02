@@ -1,9 +1,13 @@
-"""Map feature sources to the existing Omarchy plugin installation paths."""
+"""Map feature sources to the existing Omarchy plugin installation paths.
+
+Shared by the installer, offline QML test staging, and preview capture tools.
+"""
 
 from pathlib import Path
 import shutil
 
 
+# Repository root and top-level source/asset locations used across installer and tools.
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src"
 AGENTS_SOURCE = SOURCE / "agents"
@@ -11,6 +15,7 @@ CLOCK_HOST = ROOT / "clock-host"
 GLASS_RULE = SOURCE / "shell/glass.lua"
 NOTIFICATION_SERVICE = SOURCE / "notifications/Notifications.qml"
 
+# Map installed plugin-relative paths to editable files under src/ across all features.
 # QML resolves sibling components, scripts and assets within the installed plugin.
 # Keep its relative paths stable even when the editable source moves.
 PLUGIN_FILES = {

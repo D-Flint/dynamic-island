@@ -2,17 +2,20 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Bounded notification history, live preview queue, read-state persistence, and
-// daemon reconciliation behind a small intent API and IPC seam.
+// Dynamic Island notification state: maintains the bounded 24-hour history,
+// live preview queue, persistent read/acknowledged flags, and daemon history
+// reconciliation behind a small intent API and IPC seam.
 Item {
   id: state
 
   // ---- Inputs ----
   property bool enabled: true
   property bool historyEnabled: enabled
+  // Pauses the active preview countdown while the hub or a modal blocks previews.
   property bool transientBlocked: false
   // Exact "provider\0sessionId" inspected in Agents detail; never match by app name.
   property string suppressedAgentKey: ""
+  // Injected daemon bridge so QML tests can mock history queries and open requests.
   property var ipc: ({
     islandHistory: function() { return { ran: false, output: "" } },
     openFromIsland: function(key) {}
@@ -33,9 +36,12 @@ Item {
   readonly property bool transientTimerRunning: transientTimer.running
   property bool readStateReady: false
 
+  // Emitted when a critical or actionable notice activates so the hub can hold it open.
   signal persistentRequested(string key)
 
   // ---- Internal state ----
+  // Tracks deferred read-state writes before disk hydration, deduplicated live
+  // previews, waiting lower-priority keys, and pause/resume countdown state.
   QtObject {
     id: internal
     property var readState: ({})
@@ -47,6 +53,9 @@ Item {
     property real transientDeadline: 0
   }
 
+  // ---- Normalization & priority helpers ----
+  // Clock helpers, control/bidi character stripping, and priority-tier mapping
+  // shared by live ingestion and daemon history reconciliation.
   function nowMs() {
     return typeof clockNow === "function" ? clockNow() : Date.now()
   }
@@ -87,6 +96,8 @@ Item {
     return { critical: 4, action: 3, important: 2, informational: 1, silent: 0 }[priority] || 0
   }
 
+  // Shape a raw daemon or IPC notification object into a bounded canonical row
+  // with normalized priority, preview timeout, grouping key, and flags.
   function notificationEvent(row) {
     row = row || {}
     var urgency = typeof row.urgency === "number" ? row.urgency : 1
@@ -113,6 +124,8 @@ Item {
     }
   }
 
+  // Insert or update a single incoming event into the 24-hour, 40-item queue
+  // while preserving any prior read or acknowledgement flags for that key.
   function mergeNotificationQueue(current, incoming, maxItems) {
     var next = notificationEvent(incoming)
     if (!next.key) return (current || []).slice()
@@ -138,6 +151,8 @@ Item {
       : Object.assign({}, row, { read: read, acknowledged: acknowledged })
   }
 
+  // Merge a daemon history snapshot with existing live/local rows, keeping
+  // grouping counts, local newer updates, and object identity intact where unchanged.
   function reconcileNotificationHistory(current, rows, readState, now) {
     var cutoff = now - 86400
     var byKey = new Map()
@@ -185,12 +200,14 @@ Item {
   }
 
   // ---- History & expiry ----
+  // Replace the published queue and clear any active transient banner whose row expired.
   function publishHistory(next) {
     if (next === queue) return
     queue = next
     if (transientActive && !activeNotice.key) dismissActive(false)
   }
 
+  // Arm the expiry timer for the oldest retained notification's 24-hour cutoff.
   function scheduleExpiry() {
     var oldest = queue[queue.length - 1]
     if (!historyEnabled || !oldest) {
@@ -202,6 +219,8 @@ Item {
     expiryTimer.restart()
   }
 
+  // Query the notification daemon for its 24-hour snapshot and DND flag,
+  // skipping reconciliation when neither the payload nor expiry cutoff changed.
   function syncHistory() {
     if (!historyEnabled) return
     var now = nowSeconds()
@@ -228,6 +247,8 @@ Item {
   }
 
   // ---- Live ingestion & presentation ----
+  // Ingest a live notification payload, group rapid bursts from the same source,
+  // respect daemon DND and open Agent-detail suppression, and queue or preempt previews.
   function ingest(payload) {
     if (!enabled) return false
     try {
@@ -270,11 +291,13 @@ Item {
     }
   }
 
+  // Defer lower-priority or displaced previews until the active banner closes.
   function queueNotice(key) {
     if (internal.pendingKeys.indexOf(key) < 0)
       internal.pendingKeys = internal.pendingKeys.concat([key]).slice(-40)
   }
 
+  // Promote a notice to the active transient slot and arm its countdown timer.
   function activateNotice(key) {
     transientTimer.stop()
     transientKey = key
@@ -285,6 +308,8 @@ Item {
     resumeTransient()
   }
 
+  // End the current transient preview (optionally acknowledging persistent notices)
+  // and promote the highest-priority remaining queued preview.
   function dismissActive(acknowledge) {
     if (!transientActive && !transientKey) return false
     if (acknowledge && activeNotice.persistent) updateNotice(transientKey, true, true)
@@ -305,6 +330,7 @@ Item {
   }
 
   // ---- Read state & actions ----
+  // Update read/acknowledged flags in the queue and persist to disk.
   function updateNotice(key, read, acknowledged) {
     var found = false
     queue = queue.map(function(n) {
@@ -316,6 +342,7 @@ Item {
     return found
   }
 
+  // Mark a notice read (and acknowledged if persistent), dismissing it if currently active.
   function acknowledgeOrMarkRead(key) {
     var notice = queue.find(function(n) { return n.key === key })
     if (!notice) return false
@@ -334,6 +361,7 @@ Item {
     saveReadState()
   }
 
+  // Mark a notice read and ask the notification daemon to focus or replay it.
   function open(key) {
     if (!key) return false
     markRead(key)
@@ -357,6 +385,8 @@ Item {
     readFile.setText(JSON.stringify(saved))
   }
 
+  // Apply saved read-state flags once FileView completes or fails initial load,
+  // then flush any mutations that happened during startup.
   function loadReadState(saved) {
     if (saved && typeof saved === "object" && !Array.isArray(saved))
       internal.readState = saved
@@ -368,6 +398,8 @@ Item {
   }
 
   // ---- Transient preview timing ----
+  // Freeze and resume the active preview timer across hub opens or disablement,
+  // clamping resumed intervals to 100 ms so expiring banners do not vanish instantly.
   function pauseTransient() {
     if (transientTimer.running) {
       internal.transientRemaining = Math.max(0, internal.transientDeadline - nowMs())
@@ -383,6 +415,7 @@ Item {
     }
   }
 
+  // Defer initial sync and react to enablement, queue, and blocking changes.
   Component.onCompleted: {
     if (historyEnabled) {
       Qt.callLater(function() {
@@ -440,6 +473,7 @@ Item {
     }
   }
 
+  // Persist read and acknowledged flags across reloads without cluttering logs on first run.
   FileView {
     id: readFile
     path: Quickshell.env("HOME") + "/.local/state/omarchy/island-notification-read.json"

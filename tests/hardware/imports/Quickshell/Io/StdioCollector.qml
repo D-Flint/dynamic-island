@@ -1,3 +1,4 @@
+// Test stub replacing Quickshell.Io.StdioCollector to hold mocked stdout/stderr text for hardware tests.
 import QtQuick
 
 QtObject {

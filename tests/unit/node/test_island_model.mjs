@@ -1,10 +1,14 @@
+// Verifies IslandModel agent consolidation, honest quota normalization, compact activity
+// clustering/priority policies, bounded layout geometry, and snapshot deduplication.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
+// Load IslandModel.js into an isolated VM context matching QML library execution.
 const model = vm.createContext({});
 vm.runInContext(readFileSync(new URL("../../../src/shell/IslandModel.js", import.meta.url), "utf8"), model);
 
+// Verify explicit session selection vs. automatic attention-first selection.
 const agents = model.consolidateAgents([
   { provider: "opencode", providerLabel: "OpenCode", sessionId: "a", phase: "ready", title: "done" },
   { provider: "commandcode", providerLabel: "Command Code", sessionId: "b", phase: "waiting", title: "needs answer" },
@@ -15,6 +19,7 @@ assert.equal(agents.attentionCount, 1);
 assert.equal(agents.primary.provider, "opencode", "explicit selection wins");
 assert.equal(model.consolidateAgents([{ provider: "x", providerLabel: "X", sessionId: "1", phase: "working" }, { provider: "y", providerLabel: "Y", sessionId: "2", phase: "waiting" }]).primary.phase, "waiting", "attention outranks work when auto-selecting");
 
+// Verify overviewWindows deduplication by window kind and strict quotaInfo validation.
 const quota = model.quotaInfo(undefined);
 assert.deepEqual(Array.from(model.overviewWindows([
   {window: "3p-weekly"}, {window: "unknown"}, {window: "3p-5h"},
@@ -26,6 +31,7 @@ assert.equal(model.quotaInfo({ usedPercent: 42.6, remainingPercent: 57.4, resetA
 assert.equal(model.quotaInfo({ usedPercent: 42.6, source: "provider" }).usedPercent, 43);
 assert.equal(model.quotaInfo({}).status, "unavailable", "no fabricated data");
 
+// Verify compact activity clustering overflow, notification priority, detail lookup, and panel width targets.
 const cluster = model.clusterActivities({ music: { active: true }, agents: { total: 5, attentionCount: 1 }, timer: { active: true }, maxVisible: 2 });
 assert.deepStrictEqual([...cluster.visible], ["agents", "music"]);
 assert.deepStrictEqual([...cluster.overflow], ["timer"]);
@@ -40,12 +46,14 @@ assert.equal(model.panelTargets("agents", 2).width, 500);
 
 console.log("PASS: agent consolidation, honest quota, compact cluster/overflow, detail/targets");
 
+// Verify recency, preferredCategory, userOrdered, and attention precedence across compact layout widths.
 const policyInput = { music: { active: true }, agents: {total: 5, activeCount: 1, attentionCount: 0}, timer: {active: true} };
 const getKinds = (s) => [...model.clusterActivities(s).visible];
 assert.deepEqual(getKinds({...policyInput, recency: {music: 10, agents: 20, timer: 30}}), ["timer", "agents"]);
 assert.deepEqual(getKinds({...policyInput, preferredCategory: "music", recency: {agents: 20, timer: 30}}), ["music", "timer"]);
 assert.deepEqual(getKinds({...policyInput, userOrdered: true, categoryOrder: ["agents", "music", "timer"], recency: {timer: 100}}), ["agents", "music"]);
 assert.deepEqual(getKinds({...policyInput, preferredCategory: "music", agents: {total: 5, attentionCount: 1}}), ["agents", "music"]);
+// Verify bounded compact width/positions across viewport sizes and horizontal edge placement.
 for (const availableWidth of [140, 200, 320, 360, 500, 629, 630, 700, 1080, 2560]) {
   const layout = model.compactLayout({...policyInput, availableWidth});
   assert(layout.width <= Math.min(700, availableWidth), `cluster exceeds ${availableWidth}`);
@@ -68,6 +76,8 @@ assert.equal(model.placedX("right", 1080, 700), 372);
 assert.equal(model.placedX("center", 1080, 700), 190);
 console.log("PASS: attention/preference/recency/order policy, bounded layout, narrow overflow and placement");
 
+// Verify duplicate/offline snapshots do not inflate live totals, missing selections stay distinct,
+// and literal/unattributed quota fields are never coerced or fabricated.
 const honest = model.consolidateAgents([
   { provider: "x", sessionId: "alive", phase: "working", metadata: {action: "Running tests", activity: "executing", limits: [
     {window: "weekly", usedPercent: 75, source: "Provider weekly"},

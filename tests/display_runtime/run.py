@@ -1,4 +1,9 @@
-"""Exercise real Wayland output removal without disconnecting physical displays."""
+"""Exercise real Wayland output removal without disconnecting physical displays.
+
+Stages DisplayWindow and IslandPreferences in a temporary Quickshell against a
+live Hyprland headless output, verifying disconnect/reconnect mapping, late
+compositor close recovery, and disabled-window behavior.
+"""
 import json
 from pathlib import Path
 import shutil
@@ -12,10 +17,12 @@ OUTPUT = "island-recovery-test"
 
 
 def command(*args):
+    """Run a command synchronously and return its stripped stdout."""
     return subprocess.check_output(args, text=True).strip()
 
 
 def wait_for(read, predicate):
+    """Poll `read()` until `predicate(value)` holds or a 6s deadline expires."""
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline:
         value = read()
@@ -25,11 +32,14 @@ def wait_for(read, predicate):
     raise AssertionError(value)
 
 
+# Ensure the virtual test output is absent and remember initial focus for cleanup.
 monitors = json.loads(command("hyprctl", "monitors", "-j"))
 assert OUTPUT not in [m["name"] for m in monitors], "Test output already exists"
 original_focus = next(m["name"] for m in monitors if m["focused"])
 checks = []
 with tempfile.TemporaryDirectory(prefix="island-display-test-") as tmp:
+    # Stage DisplayWindow and IslandPreferences against an isolated state file
+    # targeting the virtual output, plus a two-window ShellRoot IPC probe.
     base = Path(tmp)
     state_dir = base / "state"
     state_dir.mkdir()
@@ -79,6 +89,7 @@ ShellRoot {
   }
 }''')
     log = (base / "log").open("w+")
+    # Start the probe Quickshell instance and define IPC/layer inspection helpers.
     process = subprocess.Popen(["qs", "-p", str(base), "--no-color"], stdout=log, stderr=subprocess.STDOUT)
 
     def ipc(method, *args):
@@ -100,6 +111,8 @@ ShellRoot {
                 if layer["namespace"].startswith("island-recovery-")}
 
     try:
+        # Verify hotplug surface migration across two create/remove cycles, late
+        # close recovery on fallback, and hidden-window suppression after close.
         wait_for(state, lambda s: s.get("mainBacking") and s.get("pinBacking"))
         for cycle in range(2):
             command("hyprctl", "output", "create", "headless", OUTPUT)
@@ -121,6 +134,8 @@ ShellRoot {
         checks.append("hidden windows stay hidden after close and can be enabled again")
         errors = []
     finally:
+        # Tear down the probe shell, clean up any remaining virtual output,
+        # restore original monitor focus, and assert no QML errors occurred.
         process.terminate()
         process.wait(timeout=5)
         if OUTPUT in [m["name"] for m in json.loads(command("hyprctl", "monitors", "-j"))]:

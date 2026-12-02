@@ -1,4 +1,9 @@
-"""Check compact resizing and expanded geometry in an isolated Quickshell."""
+"""Check compact resizing and expanded geometry in an isolated Quickshell.
+
+Verifies animated compact width transitions across clock/agent changes,
+centered compact alignment, expanded clock header fit, and fixed 440px
+expanded view widths in both island and notch appearances.
+"""
 
 import os
 from pathlib import Path
@@ -12,6 +17,8 @@ sys.path.insert(0, str(ROOT))
 from tools.layout import copy_plugin
 
 with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
+    # Stage an isolated plugin copy with redirected state paths and a silent
+    # AgentStatus stub so desktop files and live agents cannot interfere.
     base = Path(directory)
     fixture = base / "fixture"
     # Stage the install's QML and resources, leaving helpers isolated from the desktop.
@@ -25,6 +32,8 @@ with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
             'Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state}/'))
     (fixture / "AgentStatus.py").write_text("import time\ntime.sleep(15)\n")
     (base / "Commons").symlink_to("/usr/share/omarchy/shell/Commons")
+    # Write a self-contained ShellRoot harness that drives compact resizes and
+    # asserts expanded header/view geometry in both island and notch styles.
     config = base / "shell.qml"
     config.write_text('''import QtQuick
 import Quickshell
@@ -121,6 +130,8 @@ ShellRoot {
   }
 }''')
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    # Forward the host Wayland display into a private XDG_RUNTIME_DIR and run
+    # Quickshell on an isolated session bus without desktop portal services.
     wayland = runtime / os.environ["WAYLAND_DISPLAY"]
     env = dict(os.environ, WAYLAND_DISPLAY=str(wayland), XDG_RUNTIME_DIR=directory)
     # No service directories: the private bus must not start desktop portals.

@@ -8,6 +8,8 @@ import sys
 
 
 def main():
+    """Capture default sink monitor PCM via parec and emit 5 Goertzel band levels as JSON lines."""
+    # Locate the default PulseAudio/PipeWire sink and stream 8 kHz mono monitor audio.
     sink = subprocess.check_output(["pactl", "get-default-sink"], text=True).strip()
     if not sink:
         return
@@ -15,6 +17,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     size = 512
     frequencies = (100, 250, 500, 1000, 2500)
+    # Compute Hann-windowed Goertzel magnitudes at each target frequency and print normalized [0, 1] levels.
     try:
         while True:
             data = process.stdout.read(size * 2)
@@ -37,6 +40,7 @@ def main():
         process.wait()
 
 
+# Run until the monitor stream closes or SIGTERM arrives, ignoring expected pipe/subprocess shutdown errors.
 if __name__ == "__main__":
     try:
         main()

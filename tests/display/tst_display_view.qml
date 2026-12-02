@@ -1,3 +1,4 @@
+// Qt Quick test suite for DisplayView arrangement dragging, keyboard nudging, refresh rates, and confirmation states.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -10,6 +11,7 @@ TestCase {
   width: 440
   height: 650
 
+  // Synthetic multi-monitor fixture and hub stub capturing emitted preview/revert actions.
   property var request: null
   property var fixture: [
     {name: "eDP-2", model: "Laptop", enabled: true, internal: true, mirror: "", x: -1000, y: 0, width: 2000, height: 1200, scale: 2, transform: 0, refreshMode: "2000x1200@60.000", refreshModes: ["2000x1200@60.00", "2000x1200@120.00"]},
@@ -40,12 +42,14 @@ TestCase {
     onRequest: (action, fields) => test.request = {action: action, fields: fields}
   }
 
+  // Lookup helper for named child controls inside DisplayView.
   function button(name) {
     const item = findChild(view, name)
     verify(item, name)
     return item
   }
 
+  // Reset display fixture, selection, and staged edits before each test.
   function init() {
     request = null
     view.status = {displays: fixture, generation: "first", pending: null}
@@ -56,6 +60,7 @@ TestCase {
     wait(0)
   }
 
+  // Verify selecting a disabled output and toggling it on stages an enabled edit and shows its arrangement tile.
   function test_select_disabled_and_turn_on() {
     const select = button("displaySelect-HDMI-A-1")
     mouseClick(select, select.width / 2, select.height / 2)
@@ -67,6 +72,7 @@ TestCase {
     verify(view.canApply)
   }
 
+  // Verify dragging a display tile snaps cleanly without losing portrait orientation or valid gaps.
   function test_drag_snaps_and_preserves_gaps() {
     const tile = button("displayTile-eDP-2")
     const portrait = button("displayTile-DP-3")
@@ -81,6 +87,7 @@ TestCase {
     verify(view.canApply)
   }
 
+  // Verify keyboard nudges detect overlaps, Shift+arrow steps by 1 px, and rotation edits enable preview apply.
   function test_nudge_detects_overlap_and_rotation_can_be_applied() {
     const tile = button("displayTile-eDP-2")
     tile.forceActiveFocus()
@@ -100,6 +107,7 @@ TestCase {
     compare(request.fields.generation, "first")
   }
 
+  // Verify keyboard refresh-rate selection stages and clears edits cleanly when reverting to the original mode.
   function test_refresh_rate_stages_from_keyboard() {
     const rates = button("displayRefreshRate")
     rates.forceActiveFocus()
@@ -117,6 +125,7 @@ TestCase {
     compare(view.edits["eDP-2"], undefined)
   }
 
+  // Verify confirmation countdown ticks preserve button focus and Enter triggers revert with the pending token.
   function test_confirmation_keeps_focus_through_countdown() {
     view.busy = true
     view.status = {displays: fixture, generation: "second", pending: {token: "preview", seconds: 15}}
@@ -133,6 +142,7 @@ TestCase {
     compare(request.fields.token, "preview")
   }
 
+  // Verify Apply/Keep submitState progression from idle to loading to Applied receipt under reduced motion.
   function test_submitLoadingToSuccessAndReducedMotion() {
     const apply = button("displayApply")
     const keep = button("displayKeep")
@@ -170,6 +180,7 @@ TestCase {
     compare(apply.text, "displayApply")
   }
 
+  // Verify reverting a pending preview shows loading only on Revert and returns both buttons to idle afterward.
   function test_revertLoadingDoesNotSpinKeep() {
     const apply = button("displayApply")
     const keep = button("displayKeep")

@@ -1,3 +1,4 @@
+// Root Dynamic Island shell component: hosts the Wayland overlay window, compact activity pills, morphing hub surface, IPC endpoints, and category views.
 import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
@@ -16,6 +17,7 @@ import "bar-state" as BarState
 Item {
   id: root
 
+  // Register the overlay window in the shared bar-state singleton so bar widgets hide on this screen.
   Component.onCompleted: BarState.IslandBarState.islandWindow = window
   Component.onDestruction: {
     if (BarState.IslandBarState.islandWindow === window)
@@ -26,6 +28,7 @@ Item {
   property bool opened: false
   readonly property bool pinned: musicPin.shown || agentsPin.shown
   readonly property var pinnedPanels: islandPreferences.pinnedPanels
+  // Helpers for pinning or unpinning eligible categories (currently Agents) as standalone panels.
   function panelSettings(kind) { return islandPreferences.panelSettings(kind) }
   function updatePinnedPanel(kind, changes) { return islandPreferences.updatePinnedPanel(kind, changes) }
   function pinCategory(kind) {
@@ -40,6 +43,7 @@ Item {
     if (!islandPreferences.updatePinnedPanel(kind, {enabled: false})) return false
     return openCategory(kind)
   }
+  // Current legacy OSD/notification payload fields and fallback bar clock label.
   property string icon: ""
   property string message: ""
   property string detail: ""
@@ -64,6 +68,7 @@ Item {
     hub: root
     onActiveChanged: if (active) root.noteActivity("timer")
   }
+  // Opens the timer setup or active timer view, capturing pill origin if expanding from compact mode.
   function openTimerSetup(preview) {
     if (activityTimer.active) return openCategory("timer", preview)
     if (!expandedAny) captureOrigin("configuration")
@@ -84,6 +89,7 @@ Item {
   readonly property color liveAccent: notification ? accent : (progress >= 0 ? accent : "#b1b1b1")
 
   // ---- Media ----
+  // Active MPRIS player selection and live audio-level spectrum monitor process for the compact music pill.
   readonly property var players: Mpris.players.values
   readonly property var player: {
     for (var i = 0; i < players.length; i++) if (players[i].isPlaying) return players[i]
@@ -99,6 +105,7 @@ Item {
     stdout: SplitParser { onRead: function(line) { try { var values = JSON.parse(line); if (Array.isArray(values) && values.length === 5) root.audioLevels = values } catch (e) {} } }
     onExited: root.audioLevels = [0, 0, 0, 0, 0]
   }
+  // Track timing, LRC lyric synchronization, and small formatting/object helpers.
   property real mediaPosition: hasMedia && player.positionSupported ? Math.max(0, player.position) : -1
   property real mediaLength: hasMedia && player.lengthSupported ? Math.max(0, player.length) : -1
   readonly property bool hasMediaProgress: mediaLength > 0 && mediaPosition >= 0
@@ -140,6 +147,7 @@ Item {
     for (var k in src) out[k] = src[k]
     return out
   }
+  // Debounced lyric fetcher process and high-frequency playback position/lyric sync hooks.
   Timer {
     id: lyricDebounce; interval: 350
     onTriggered: {
@@ -180,6 +188,7 @@ Item {
   }
 
   // ---- Agents ----
+  // Live agent snapshot state, follow mode, and cutoff-stabilized cluster projection.
   property var codex: ({threadId: "", providerLabel: "Codex", phase: "offline", title: ""})
   property var agentSnapshots: []
   property string selectedAgentKey: ""
@@ -195,6 +204,7 @@ Item {
   readonly property var agentProjection: Island.agentProjection(agentSnapshots.length ? agentSnapshots : [codex], effectiveFollowedAgentKey)
   readonly property double agentCapacityCutoff: agentProjection.cutoffAt(capacityNow)
   readonly property var agentCluster: agentProjection.clusterAt(agentCapacityCutoff)
+  // Compact agent pill metrics, formatted summary strings, and phase-based status colors.
   function followAgent(provider, session) {
     if (typeof provider !== "string" || typeof session !== "string" || !provider || !session || provider.length > 40 || session.length > 256) return false
     followedAgentKey = provider + "\0" + session; agentFollowMode = "manual"; return true
@@ -235,6 +245,7 @@ Item {
     if (phase === "interrupted" || phase === "error") return danger
     return mutedInk
   }
+  // Agent detail selection and persistent Python status-poller process with auto-restart backoff.
   function selectAgent(provider, session) {
     if (typeof provider !== "string" || typeof session !== "string" || !provider || !session || provider.length > 40 || session.length > 256) return false
     selectedAgentKey = provider + "\0" + session; agentsView = "detail"
@@ -301,6 +312,7 @@ Item {
   }
 
   // ---- UI state ----
+  // Clock tick state and pointer handoff helper that releases island focus before toggling native bar panels.
   property date now: new Date()
   readonly property bool hovered: hubTransitions.hovered
   readonly property bool hoverPreview: hubTransitions.isPreview
@@ -321,6 +333,7 @@ Item {
     })
   }
   Timer { id: barPanelCooldown; interval: 400; onTriggered: root.barPanelHandoff = false }
+  // Central hover-preview and open/close state machine wired to pointer occupancy and display protection.
   HubTransitions {
     id: hubTransitions
     previewAllowed: !hubTransitions.isOpen && hubTransitions.hovered && root.islandEnabled && !root.barPanelHandoff && !root.draggedPill
@@ -336,6 +349,7 @@ Item {
     }
     onCloseRequested: root.close()
   }
+  // Core UI mode, appearance, and layout metrics derived from preferences and system battery state.
   property bool keyboardMode: false
   readonly property bool panelOpen: hubTransitions.isFocused
   readonly property bool displayChooserOpen: hubTransitions.activeView === "configuration"
@@ -351,6 +365,7 @@ Item {
   readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
   readonly property int inset: 12
 
+  // User layout preferences, pill origin geometry capture for expansion morphs, and default activity selection.
   readonly property string placement: islandPreferences.placement
   readonly property string preferredCategory: islandPreferences.preferredCategory
   readonly property var categoryOrder: islandPreferences.categoryOrder
@@ -374,6 +389,7 @@ Item {
     if (hubTransitions.lastActivityCategory === "timer" && !activityTimer.active) return hasMedia ? "music" : "agents"
     return hubTransitions.lastActivityCategory
   }
+  // Motion gating helpers allowing instant programmatic transitions and shared OutCubic compact geometry animation.
   property bool focusPrimed: false
   readonly property bool motionEnabled: !Style.reduceMotion && !reduceMotion
   property bool instantPanelChange: false
@@ -404,6 +420,7 @@ Item {
     animation.to = endpoint
     animation.start()
   }
+  // Activity recency tracking and compact pill cluster layout computation.
   readonly property string requestedView: displayClient.holding ? "displays" : (hubTransitions.activeView || hubTransitions.lastActivityCategory)
   property string contentView: "agents"
   property bool closingPanel: false
@@ -429,6 +446,7 @@ Item {
   readonly property bool showBell: true
   function moveCategory(kind, delta) { return islandPreferences.reorderCategory(kind, delta) }
   function setLayout(payload) { return islandPreferences.updateLayout(payload) }
+  // Keyboard focus scrolling, category tab cycling, overflow menu, and notification center entrypoints.
   function revealFocus(item) {
     if (musicPin.revealFocus(item) || agentsPin.revealFocus(item)) return
     Qt.callLater(function() {
@@ -464,6 +482,7 @@ Item {
     notifications.syncHistory()
     hubTransitions.openView("notifications", preview === true)
   }
+  // Hub expansion/collapse lifecycle hooks: synchronize scroll, notification pausing, and focus-grab arming.
   onRequestedViewChanged: if (expandedAny && !closingPanel && contentView !== requestedView) {
     contentView = requestedView
     panelScroll.resetScroll()
@@ -496,6 +515,7 @@ Item {
   function setShortcut(value) { return islandPreferences.setShortcut(value) }
   readonly property bool mediaWithCodex: hasMedia && playing && followingCodex
 
+  // Display configuration IPC client, connected screen state, localization strings, and timezone picker process.
   DisplayClient {
     id: displayClient
     watching: root.expandedAny && root.contentView === "displays"
@@ -532,6 +552,7 @@ Item {
   }
 
   // ---- Legacy API / events ----
+  // Payload ingestion, hub open/close/tab transitions, and category routing entrypoints.
   function open(payloadJson) {
     if (!islandEnabled) return
     try {
@@ -588,6 +609,7 @@ Item {
     selectTab(displayChooserOpen ? "activity" : "configuration")
     if (keyboardMode) Qt.callLater(function() { panel.forceActiveFocus() })
   }
+  // Auto-hide countdown management for legacy OSD events and hover-preview routing.
   function pauseEvent() {
     if (hideTimer.running) { eventRemaining = Math.max(0, eventDeadline - Date.now()); hideTimer.stop() }
     notifications.pauseTransient()
@@ -612,6 +634,7 @@ Item {
     if (panelSettings(category).enabled !== true) openCategory(category, true)
   }
 
+  // Emit a legacy battery/charging OSD event when AC power state changes.
   Connections {
     target: UPower
     function onOnBatteryChanged() {
@@ -621,6 +644,7 @@ Item {
     }
   }
 
+  // IPC endpoints for legacy OSD commands ("osd") and full island control/telemetry inspection ("island").
   ShellIpc {
     target: "osd"
     function show(payloadJson: string): string { root.open(payloadJson); return "ok" }
@@ -708,9 +732,11 @@ Item {
     }
   }
 
+  // Standalone pinned overlay windows for Music and Agents when detached from the hub.
   PinnedPanel { id: musicPin; hub: root; category: "music" }
   PinnedPanel { id: agentsPin; hub: root; category: "agents" }
 
+  // Full-screen transparent overlay window anchored to top edge with per-pill/card input masking.
   DisplayWindow {
     id: window
     outputScreen: root.selectedScreen
@@ -747,6 +773,7 @@ Item {
         height: root.islandEnabled && panel.visible ? Math.ceil(panel.y + panel.height) - y : 0
       }
     }
+    // Dismisses the explicitly opened hub when the user clicks outside the overlay.
     HyprlandFocusGrab {
       id: focusGrab
       windows: [window]
@@ -757,6 +784,7 @@ Item {
     // ---- Compact cluster (independent pills) ----
     Item {
       id: cluster
+      // Animated container width and hover detection for the compact pill cluster.
       property real drawnWidth: 0
       property bool widthReady: false
       // Use the width drawn on this frame so both edges resize around the same midpoint.
@@ -785,6 +813,7 @@ Item {
         id: clusterRow
         width: parent.width; height: root.compactPillHeight
 
+        // Compact clock pill with left-click calendar panel and right/middle-click format/timezone actions.
         CompactPill {
           id: clockPill
           kind: "clock"; accessibleName: root.clockText
@@ -796,6 +825,7 @@ Item {
             onClicked: function(mouse) { if (mouse.button === Qt.MiddleButton) timezonePicker.running = true; else IpcRegistry.call("omarchy.clock", "cycleFormat", []) } }
         }
 
+        // Legacy OSD status and progress bar pill.
         CompactPill {
           id: eventPill
           kind: "event"; participating: root.clusterKinds.indexOf("event") >= 0
@@ -809,6 +839,7 @@ Item {
           }
         }
 
+        // Transient notification alert pill with animated ringing bell icon.
         CompactPill {
           id: notificationPill
           participating: root.clusterKinds.indexOf("notification") >= 0
@@ -827,6 +858,7 @@ Item {
           }
         }
 
+        // Compact media player pill with live audio bars, album art, scrolling title/lyric, and play/pause control.
         CompactPill {
           id: musicPill
           participating: root.clusterKinds.indexOf("music") >= 0
@@ -867,6 +899,7 @@ Item {
           }
         }
 
+        // Compact active/attention agent pill showing up to three provider icons, 5h quota, and phase indicators.
         CompactPill {
           id: agentPill
           participating: root.clusterKinds.indexOf("agents") >= 0
@@ -892,6 +925,7 @@ Item {
           }
         }
 
+        // Compact countdown timer pill and overflow indicator pill for hidden activities.
         CompactPill {
           id: timerPill
           participating: root.clusterKinds.indexOf("timer") >= 0
@@ -941,6 +975,7 @@ Item {
       Keys.onEscapePressed: function(event) { root.withoutPanelMotion(root.close); event.accepted = true }
       HoverHandler { id: panelHover }
 
+      // Crossfade continuity bridge animating album art and track title from compact pill to MusicView.
       Item {
         visible: root.surfaceOrigin === "music" && root.contentView === "music" && panel.amount < 0.999
         opacity: 1 - panelScroll.opacity
@@ -957,6 +992,7 @@ Item {
           text: root.player ? root.player.trackTitle : ""; font.pixelSize: 12 + 7 * panel.amount; elide: Text.ElideRight }
       }
 
+      // Scrollable hub body with fade/scale entrance animations, tab page reveal, and custom scrollbar.
       Flickable {
         id: panelScroll
         anchors.fill: parent; anchors.margins: 12
@@ -1000,6 +1036,7 @@ Item {
         id: panelContent
         x: 0; width: panel.expandedWidth - root.inset * 2; spacing: root.expandedCategory === "music" ? 8 : 12
 
+        // Top utility header bar: clock/calendar, world clock, weather, and dismiss button.
         Row { id: desktopControls; width: parent.width; spacing: 8; enabled: !displayClient.holding
           readonly property real trailingWidth: worldClockControl.width + weatherControl.width + dismissControl.width + spacing * 3
           Action {
@@ -1022,6 +1059,7 @@ Item {
         }
 
         // System controls share the activity tab row even when no media plays.
+        // Category and utility tab switcher with keyboard navigation and attention badge.
         Row {
           id: headerTabs
           width: parent.width; spacing: 6; enabled: !displayClient.holding
@@ -1070,6 +1108,7 @@ Item {
           Action { id: headerBell; width: 36; textSize: 16; textOffset: -2; text: "󰂚"; Accessible.name: strings.t("notificationsBell"); selected: root.notificationCenterOpen; onClicked: root.bell(root.hoverPreview) }
           Action { id: headerSettings; width: 36; textSize: 16; textOffset: -2; text: "󰒓"; Accessible.name: strings.t("configuration"); selected: root.displayChooserOpen; onClicked: root.selectTab(root.displayChooserOpen ? "activity" : "configuration", root.hoverPreview) }
         }
+        // Overflow activity list shown when compact pills exceed the cluster budget.
         Column {
           width: parent.width; spacing: 8; visible: root.contentView === "overflow"
           opacity: panelScroll.pageOpacity
@@ -1197,6 +1236,7 @@ Item {
     height: active ? Math.ceil(cluster.y + pill.y + pill.height) - y : 0
   }
 
+  // Interactive pill shell with smooth horizontal repositioning, alt-arrow/drag reordering, and inline agent indicators.
   component CompactPill: Rectangle {
     id: pill
     property string kind: ""
@@ -1300,6 +1340,7 @@ Item {
     }
   }
 
+  // Shared plain-text label defaults for compact and expanded views.
   component Label: Text {
     textFormat: Text.PlainText
     color: root.ink
@@ -1307,6 +1348,7 @@ Item {
     font.pixelSize: 12
   }
 
+  // Smoothly animated horizontal progress meter for legacy OSD events.
   component ProgressBar: Rectangle {
     id: meter
     property real value: 0
@@ -1330,6 +1372,7 @@ Item {
     Connections { target: root; function onMotionEnabledChanged() { if (!root.motionEnabled) meter.settle() } }
   }
 
+  // Compact header/card text button matching IslandButton press scale and keyboard instant-activation.
   component Action: Rectangle {
     property string text: ""
     property int textSize: 10
@@ -1358,6 +1401,7 @@ Item {
     MouseArea { id: actionPointer; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.enabled) parent.clicked() }
   }
 
+  // Icon-sized inline button for transport and utility header controls.
   component Control: Rectangle {
     property string text: ""
     property string accessibleName: ""

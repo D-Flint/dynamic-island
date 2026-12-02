@@ -1,3 +1,4 @@
+// Qt Quick test suite for TimerCompact pause/resume button state, keyboard activation, and disabled guard.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -6,6 +7,7 @@ TestCase {
   id: test
   name: "TimerCompact"
   width: 240; height: 60; visible: true; when: windowShown
+  // Mock timer model and hub stub wired to TimerCompact.
   QtObject {
     id: fakeTimer
     property bool active: true
@@ -28,10 +30,13 @@ TestCase {
     function tr(key) { return key }
   }
   Island.TimerCompact { id: view; hub: testHub; width: 200; height: 40 }
+  // Locate the accessible pause/resume button inside TimerCompact.
   function control() {
     return view.children.find(child => child.Accessible.role === Accessible.Button)
   }
+  // Reset mock timer counters and active/paused state before each test.
   function init() { fakeTimer.active = true; fakeTimer.paused = false; fakeTimer.pauses = 0; fakeTimer.resumes = 0; wait(0) }
+  // Verify pointer click and Space key toggle pause/resume labels and inactive state disables presses.
   function test_pause_resume_and_disabled() {
     let button = control()
     verify(button); compare(button.Accessible.name, "timerPause")

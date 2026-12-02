@@ -21,19 +21,23 @@ sys.path.insert(0, str(AGENTS_SOURCE))
 from AgentStatus import publish, record_path, state_directory
 import verify_layout as desktop
 
+# Repository root and review output directory for captured screenshots and JSON reports.
 BASE = Path(__file__).resolve().parents[1]
 EVIDENCE = BASE / "review-assets"
 
 
 def call(*args):
+    """Run an `omarchy-shell island` IPC subcommand and return stripped output."""
     return subprocess.check_output(["omarchy-shell", "island", *args], text=True).strip()
 
 
 def state():
+    """Return the parsed JSON snapshot of the live island state."""
     return json.loads(call("state"))
 
 
 def settled():
+    """Poll until the expanded panel finishes animating to its target width and height."""
     end = time.monotonic() + 4
     while time.monotonic() < end:
         snapshot = state()
@@ -44,6 +48,7 @@ def settled():
 
 
 def layer():
+    """Locate the main `dynamic-island` Hyprland layer surface (excluding screen-sized pinned surfaces)."""
     layers = json.loads(subprocess.check_output(["hyprctl", "layers", "-j"]))
     # The main window keeps a fixed 620px surface; pinned surfaces are screen-sized.
     return next(item for display in layers.values() for level in display["levels"].values()
@@ -51,6 +56,7 @@ def layer():
 
 
 def geometry(snapshot, margin=4):
+    """Build a padded `grim` capture region covering the expanded panel or compact cluster."""
     window = layer()
     expanded = snapshot["expanded"]
     x = snapshot["panelX"] if expanded else snapshot["clusterX"]
@@ -59,12 +65,14 @@ def geometry(snapshot, margin=4):
 
 
 def capture(name):
+    """Wait for settled geometry when expanded and capture a cropped screenshot into EVIDENCE."""
     snapshot = settled() if state()["expanded"] else state()
     subprocess.run(["grim", "-g", geometry(snapshot), str(EVIDENCE / name)], check=True)
     return snapshot
 
 
 def build_pointer(directory):
+    """Compile the virtual Wayland pointer helper and launch it sized to monitor bounds."""
     protocol = BASE / "tests/layout/virtual-pointer.xml"
     subprocess.run(["wayland-scanner", "client-header", str(protocol), str(directory / "pointer-protocol.h")], check=True)
     subprocess.run(["wayland-scanner", "private-code", str(protocol), str(directory / "pointer-protocol.c")], check=True)
@@ -76,6 +84,8 @@ def build_pointer(directory):
 
 
 def main():
+    """Run live and synthetic Agents verification, click-through probes, and navigation recording."""
+    # Verify expected UI revision and snapshot existing preferences, cursor, and fixture paths.
     original = state()
     assert original["uiRevision"] == 34, "Install the current Agents source first"
     preferences_path = Path.home() / ".local/state/omarchy/island.json"
@@ -91,6 +101,7 @@ def main():
     recorder = None
     probe = None
     try:
+        # Build the virtual pointer and launch a transparent Top-layer probe to verify input masking.
         build_pointer(directory)
         probe_dir = directory / "probe"; probe_dir.mkdir()
         (probe_dir / "shell.qml").write_text('''import QtQuick
@@ -121,6 +132,7 @@ PanelWindow {
         if original["pinnedGeometry"]["agents"]["shown"]:
             call("unpinCategory", "agents")
         call("setLayout", json.dumps({"reduceMotion": False, "preferredCategory": "agents", "compactWidth": 360}))
+        # Verify overview/detail captures, fixed layer geometry, compact width, and click-through in both styles.
         for appearance in ("island", "notch"):
             call("setStyle", appearance); call("agentList"); call("openCategory", "agents")
             snapshot = settled()
@@ -151,6 +163,7 @@ PanelWindow {
             assert press_count() == before + 1, "Transparent margin intercepted input"
             report["checks"].append(appearance + ": actual click-through to a lower-layer probe; pill input remains contained")
         report["live"] = {"count": state()["agentCount"], "capacities": state()["agents"]["capacities"]}
+        # Publish synthetic multi-provider agent fixtures to verify capacity selection, follow vs inspect, and pin/motion options.
         now = time.time()
         stamp = lambda seconds: datetime.fromtimestamp(seconds, timezone.utc).isoformat()
         for index, (provider, session) in enumerate(fixtures):
@@ -190,6 +203,7 @@ PanelWindow {
         report["checks"].append("Explicit panel pin/unpin is independent of following")
         for path in paths: path.unlink(missing_ok=True)
         time.sleep(.7)
+        # Capture a 20fps compositor recording while driving list/detail navigation with real pointer clicks.
         call("agentList"); call("openCategory", "agents")
         snapshot = settled()
         record_geometry = geometry(snapshot)
@@ -220,6 +234,7 @@ PanelWindow {
         report["recording"] = "agents-redesign-navigation.mp4"
         report["limitations"].append("Recording uses real compositor frames at 20fps with actual pointer navigation; rapid interruption, focus restoration and hidden loops are additionally covered by Qt tests.")
     finally:
+        # Tear down probe/recorder, delete synthetic fixtures, restore island state/preferences/pointer, and save report.
         stop.set()
         if probe:
             probe.terminate(); probe.wait()

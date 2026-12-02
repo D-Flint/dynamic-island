@@ -1,8 +1,10 @@
+// Provider badge pairing a harness logo with an activity ring when any session for that provider is working.
 import QtQuick
 import qs.Commons
 
 Item {
   id: icon
+  // Provider identity, active-session lookup, fixed badge bounds, and accessibility metadata.
   required property string provider
   property var agents: []
   property bool motion: true
@@ -13,6 +15,7 @@ Item {
   width: 38; height: 18
   Accessible.role: Accessible.Graphic; Accessible.name: provider
 
+  // Bundled provider mark resolved by provider slug.
   Image {
     objectName: "providerLogo"
     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
@@ -29,6 +32,7 @@ Item {
       }
     }
   }
+  // Secondary spinner shown beside the logo while at least one provider session is working.
   AgentActivityRing {
     id: activityRing
     objectName: "activityRing"

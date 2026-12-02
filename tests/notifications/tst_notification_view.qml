@@ -1,3 +1,4 @@
+// Qt Quick test suite for NotificationView filtering, app group disclosure, keyboard navigation, and inline feedback.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -13,6 +14,7 @@ TestCase {
   property var view: null
   property double baseTs: 0
 
+  // Hub stub and component factories for isolated NotificationState and NotificationView testing.
   QtObject {
     id: testHub
     property var notificationState: test.notifications
@@ -58,6 +60,7 @@ TestCase {
     }
   }
 
+  // Helpers for seeding daemon history, locating buttons/targets, and toggling app groups via keyboard.
   function seedHistory(rows, quiet) {
     notifications.queue = []
     test.daemonRows = rows
@@ -79,6 +82,7 @@ TestCase {
     keyClick(Qt.Key_Return)
   }
 
+  // Instantiate NotificationState and NotificationView with a two-row default history fixture.
   function init() {
     baseTs = Date.now() / 1000
     testHub.opened = ""
@@ -96,11 +100,13 @@ TestCase {
     wait(50)
   }
 
+  // Tear down view before state to avoid dangling bindings.
   function cleanup() {
     if (view) { view.destroy(); view = null; wait(0) }
     if (notifications) { notifications.destroy(); notifications = null }
   }
 
+  // Verify urgent/unread filter counts, mark-all-read action, and focus fallback when unread becomes empty.
   function test_filters_and_mark_all() {
     compare(view.rows.length, 2)
     mouseClick(target("filter.urgent")); compare(view.rows.length, 1)
@@ -118,6 +124,7 @@ TestCase {
     mouseClick(target("filter.urgent")); compare(view.rows.length, 1)
   }
 
+  // Verify app source groups start collapsed with accurate summary badges and toggle independently.
   function test_app_groups_start_collapsed_and_open_independently() {
     seedHistory([
       {key: "normal", app: "Example", summary: "First", read: false, ts: baseTs + 3},
@@ -140,6 +147,7 @@ TestCase {
     verify(!target("row.normal")); verify(!target("row.urgent"))
   }
 
+  // Verify manually expanded source groups stay open across filter changes and history toggles.
   function test_manual_open_survives_filter_and_history_changes() {
     toggleSource("Example")
     mouseClick(target("filter.urgent"))
@@ -153,6 +161,7 @@ TestCase {
     verify(target("source.Example").Accessible.checked)
   }
 
+  // Verify source grouping keys use raw app names safely, including empty strings and "__proto__".
   function test_source_identity_uses_the_raw_app() {
     // An app named like the fallback still needs its own group. Object keys are valid app labels.
     seedHistory([
@@ -168,6 +177,7 @@ TestCase {
     verify(!target("row.named"))
   }
 
+  // Verify focus falls back to the unread filter button if the focused source group disappears.
   function test_source_disappears_while_focused() {
     mouseClick(target("filter.unread"))
     target("source.Example").forceActiveFocus()
@@ -176,6 +186,7 @@ TestCase {
     verify(target("filter.unread").activeFocus)
   }
 
+  // Verify opening a notice delegates to IPC and acknowledging a critical notice clears transient state.
   function test_acknowledge_and_open() {
     toggleSource("Example")
     waitForRendering(target("row.normal"))
@@ -201,6 +212,7 @@ TestCase {
     mouseClick(target("filter.urgent")); compare(view.rows.length, 0)
   }
 
+  // Verify incoming rows keep an expanded disclosure row, its controls, and active focus intact.
   function test_keyboard_disclosure_survives_incoming_rows() {
     toggleSource("Example")
     const row = target("row.normal")
@@ -226,6 +238,7 @@ TestCase {
     verify(!notifications.queue.find(n => n.key === "normal").read)
   }
 
+  // Verify marking the last unread item read under the unread filter returns focus to the filter tab.
   function test_mark_read_from_unread_returns_focus_to_filter() {
     mouseClick(target("filter.unread"))
     toggleSource("Example")
@@ -239,6 +252,7 @@ TestCase {
     verify(target("filter.unread").activeFocus)
   }
 
+  // Verify critical alerts respect collapsed groups and avoid hijacking expanded row disclosures.
   function test_urgent_alert_respects_manual_group_disclosure() {
     // Urgent arrivals show on the header until the user opens its group.
     verify(notifications.ingest({key: "urgent", app: "Example", summary: "Needs attention", priority: "critical", ts: baseTs - 1}))
@@ -274,6 +288,7 @@ TestCase {
     verify(target("body.normal").visible)
   }
 
+  // Verify compact mode renders only the active notice acknowledge action without history controls.
   function test_compact_notice() {
     verify(notifications.ingest({key: "urgent", app: "Example", summary: "Needs attention", priority: "critical", ts: baseTs - 1}))
     view.compact = true
@@ -286,6 +301,7 @@ TestCase {
     verify(notifications.queue.find(n => n.key === "urgent").acknowledged)
   }
 
+  // Verify inline checkmark receipts for single-row read and markAllRead reset when new unread mail arrives.
   function test_inlineStatusFeedbackForReadAndMarkAll() {
     toggleSource("Example")
     waitForRendering(target("row.normal"))

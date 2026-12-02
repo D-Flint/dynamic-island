@@ -1,3 +1,4 @@
+// Test stub replacing Quickshell.Io.FileView with in-memory text storage and signal hooks.
 import QtQuick
 QtObject {
   objectName: "testFile"
@@ -15,5 +16,6 @@ QtObject {
   function setText(value) { content = value; saved() }
   // Simulate reloading updated disk content for watchChanges tests.
   function reload() { loaded() }
+  // Emit loadFailed on startup by default so tests start from clean defaults until seeded.
   Component.onCompleted: loadFailed()
 }

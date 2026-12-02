@@ -1,8 +1,10 @@
+// Compact-bar media title that centers when it fits and loops as a marquee when wider than targetWidth.
 import QtQuick
 import qs.Commons
 
 Item {
   id: root
+  // Text styling, motion gating, overflow measurement, and continuous scroll distance.
   property alias text: title.text
   property alias font: title.font
   property alias color: title.color
@@ -18,6 +20,7 @@ Item {
   implicitHeight: title.implicitHeight
   clip: true
 
+  // Reset and restart the marquee loop whenever text, overflow, or active scrolling changes.
   function resetScroll() {
     travel.stop()
     offset = 0
@@ -27,6 +30,7 @@ Item {
   onOverflowChanged: resetScroll()
   onScrollingChanged: resetScroll()
 
+  // Text measurement, primary and trailing duplicate labels for seamless wrap, and constant-speed loop animation.
   TextMetrics { id: measure; text: title.text; font: title.font }
   Text {
     id: title

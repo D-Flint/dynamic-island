@@ -5,9 +5,9 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
-// The clock's calendar popup: a month grid with ISO week numbers, built to
-// sit beside the weather panel — same hero-over-detail composition, same
-// spacing scale, same small-caps labels.
+// Dynamic Island clock-host calendar popup: a month grid with ISO week numbers,
+// built to sit beside the weather panel — same hero-over-detail composition,
+// same spacing scale, same small-caps labels.
 //
 // The grid is a read-out rather than a picker: today is the only marked
 // day, and the only thing that moves is which month is on screen —
@@ -86,12 +86,14 @@ Panel {
   readonly property color contentForeground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
 
+  // Grid layout geometry shared between the column headers, day cells, and gutter hairline.
   readonly property int cellWidth: Style.space(52)
   readonly property int cellHeight: Style.space(34)
   readonly property int cellSpacing: Style.space(2)
   readonly property int weekColumnWidth: Style.space(32)
   readonly property int gutterWidth: Style.space(14)
 
+  // ---- Panel lifecycle and popout coordination ----
   function open() {
     refresh()
     root.controller.show()
@@ -133,6 +135,7 @@ Panel {
       root.bar.centerHoverRevealSuppressed = value
   }
 
+  // ---- Calendar date and month-navigation state ----
   function refresh() {
     root.today = new Date()
     root.goToToday()
@@ -176,6 +179,8 @@ Panel {
     persistSettings({ weekStartDay: Model.weekStartSettingName(next) })
   }
 
+  // ---- Memento-mori inline editing ----
+  // Toggle into the two numeric fields and hand focus back to the panel key catcher on exit.
   function startEditingLife() {
     root.editingLife = true
     Qt.callLater(function() {
@@ -240,6 +245,8 @@ Panel {
     return String(labelLocale.dayName(weekday, Locale.ShortFormat)).toUpperCase()
   }
 
+  // Keep today's highlight accurate across midnight, advancing the visible month
+  // only when the user was already viewing the current month.
   WallClock {
     id: clock
     onDateChanged: {
@@ -250,6 +257,9 @@ Panel {
     }
   }
 
+  // Popout panel container and keyboard navigation handler (arrows/brackets step
+  // months and years; Enter/'t' resets to today; 'w' toggles week start), paused
+  // while the user is typing in the memento-mori fields.
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
@@ -383,6 +393,7 @@ Panel {
                 onDoubleTapped: root.startEditingLife()
               }
 
+              // Inline birth-year / life-expectancy editor shown over the year bar on double-tap.
               Row {
                 visible: root.editingLife
                 anchors.horizontalCenter: parent.horizontalCenter

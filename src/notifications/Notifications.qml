@@ -1,5 +1,8 @@
 // The notification daemon: Quickshell's NotificationServer owns
 // org.freedesktop.Notifications. docs/notifications.md describes the system.
+// For Dynamic Island, this patched service also pushes admitted live previews
+// and serves redacted 24-hour history snapshots over IPC while keeping desktop
+// quiet/DND and security rules authoritative.
 //
 // The engine began as Omapager, Copyright (c) 2026 Neil Jagdish Patel, under
 // the MIT License (https://github.com/omacom/omapager).
@@ -51,6 +54,7 @@ Item {
   // ------------------------------------------------------------- quiet
   //
   property bool doNotDisturb: false
+  // Mirror quiet state changes immediately so Dynamic Island suppresses or resumes banners.
   onDoNotDisturbChanged: IpcRegistry.call("island", "setNotificationQuiet", [doNotDisturb ? "on" : "off"])
   function setDoNotDisturb(value) {
     var on = !!value
@@ -830,6 +834,8 @@ Item {
     departures = stay
   }
 
+  // Finalize a closed card after its exit animation or immediate dismissal: drop
+  // live tracking, release/notify the sender, and move persisted rows to history.
   function finishClose(key, reason) {
     unmarkLeaving(key)
     var at = rowIndexFor(key)
@@ -1233,6 +1239,8 @@ Item {
     IpcRegistry.call("island", "refreshNotificationHistory", [])
   }
 
+  // Return a cached JSON payload of redacted live + 24-hour history entries and
+  // the DND flag for Dynamic Island, invalidated on store changes or retention expiry.
   function islandHistoryPayload() {
     var now = Date.now() / 1000
     var cache = islandHistoryCache
@@ -1294,6 +1302,8 @@ Item {
     }
   }
 
+  // Hydrate persisted live, history, and quiet state once on startup and notify
+  // Dynamic Island so restored or DND-held entries sync immediately.
   function loadLive(text) {
     if (liveLoaded) return
     var stored = Store.parseLive(text)
@@ -1444,6 +1454,7 @@ Item {
     id: ipcHandler
     target: "notifications"
 
+    // Dynamic Island IPC endpoint returning the redacted 24-hour snapshot and DND flag.
     function islandHistory(): string {
       return service.islandHistoryPayload()
     }
@@ -1688,6 +1699,8 @@ Item {
             }
           }
 
+          // Render each live notification card bound to the shared scene-clock placements
+          // and exit keyboard mode whenever the user interacts with a card by pointer.
           Repeater {
             model: toasts
 

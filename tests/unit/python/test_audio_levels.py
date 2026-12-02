@@ -1,4 +1,4 @@
-"""Exercise audio analysis and monitor cleanup with synthetic PCM frames."""
+"""Tests AudioLevels PCM spectrum analysis, band mapping, and monitor subprocess cleanup."""
 import contextlib
 import io
 import json
@@ -11,7 +11,10 @@ import AudioLevels
 
 
 class AudioLevelsTests(unittest.TestCase):
+    """Unit tests for AudioLevels.main() using mocked PipeWire/PulseAudio subprocesses."""
+
     def run_frames(self, data):
+        """Feed synthetic PCM bytes to AudioLevels.main() and verify monitor setup and cleanup."""
         process = mock.Mock()
         process.stdout = io.BytesIO(data)
         output = io.StringIO()
@@ -25,10 +28,12 @@ class AudioLevelsTests(unittest.TestCase):
         return [json.loads(line) for line in output.getvalue().splitlines()]
 
     def test_silence_and_incomplete_frame(self):
+        """Verify zeroed PCM emits a single all-zero band row and drops trailing partial frames."""
         rows = self.run_frames(bytes(1024) + b"\0" * 100)
         self.assertEqual(rows, [[0, 0, 0, 0, 0]])
 
     def test_tone_activates_matching_band(self):
+        """Verify a 500 Hz sine wave peaks in the expected frequency band with normalized [0, 1] levels."""
         samples = [round(10000 * math.sin(2 * math.pi * 500 * n / 8000)) for n in range(512)]
         rows = self.run_frames(struct.pack("<512h", *samples))
         self.assertEqual(len(rows), 1)
@@ -37,6 +42,7 @@ class AudioLevelsTests(unittest.TestCase):
         self.assertTrue(all(0 <= value <= 1 for value in rows[0]))
 
     def test_no_default_sink_does_not_start_monitor(self):
+        """Verify AudioLevels exits cleanly without spawning parec when no default sink exists."""
         with mock.patch.object(AudioLevels.subprocess, "check_output", return_value="\n"), \
              mock.patch.object(AudioLevels.subprocess, "Popen") as spawn:
             AudioLevels.main()

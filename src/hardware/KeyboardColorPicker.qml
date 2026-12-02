@@ -3,8 +3,11 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import qs.Commons
 
+// Compact keyboard RGB color picker combining quick-select preset swatches
+// with an expandable saturation/value plane, hue slider, and hex input.
 Column {
   id: picker
+  // ---- Color state & HSV synchronization ----
   required property var hub
   required property color selectedColor
   readonly property string hexCode: selectedColor.toString().toUpperCase()
@@ -30,6 +33,7 @@ Column {
   }
   onSelectedColorChanged: syncColor()
   Component.onCompleted: syncColor()
+  // ---- Quick-select preset color swatches ----
   Flow {
     id: presets
     width: parent.width; spacing: 6
@@ -73,6 +77,7 @@ Column {
     }
   }
 
+  // ---- Expandable 2D saturation/value plane (mouse drag and arrow keys) ----
   Item {
     width: parent.width; height: 120; visible: picker.expanded
     Rectangle {
@@ -129,6 +134,7 @@ Column {
     }
   }
 
+  // ---- Hue spectrum slider (0-360 degrees, fixed LTR coordinates) ----
   Controls.Slider {
     id: hueSlider
     objectName: picker.objectName + ".hue"
@@ -170,6 +176,7 @@ Column {
     }
   }
 
+  // ---- Direct #RRGGBB hex input with commit-on-finish and Escape revert ----
   RowLayout {
     width: parent.width; spacing: 8; visible: picker.expanded
     Text {

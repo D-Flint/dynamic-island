@@ -1,3 +1,4 @@
+// Test stub replacing Quickshell.Io.Process so tests can inspect commands and drive exit signals.
 import QtQuick
 QtObject {
   objectName: "testProcess"

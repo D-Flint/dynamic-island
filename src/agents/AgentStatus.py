@@ -1,4 +1,9 @@
-"""Local harness status bridge and follower. No model calls or transcript discovery."""
+"""Local harness status bridge and follower for Dynamic Island.
+
+Publishes per-session status records from hooks and CLI reporters, discovers
+native local sessions (Codex and Hermes), and exposes bounded snapshots and
+active-session selection without model calls or transcript discovery.
+"""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -14,6 +19,7 @@ from CodexStatus import CodexFollower
 from HermesStatus import HermesFollower
 
 
+# Bridge schema bounds, provider display labels, and Antigravity fallback TTL.
 PHASES = {"working", "waiting", "ready", "interrupted", "error", "inactive", "offline"}
 LABELS = {"codex": "Codex", "opencode": "OpenCode", "commandcode": "Command Code",
           "antigravity": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI", "hermes": "Hermes"}
@@ -31,6 +37,7 @@ def plain(value, limit=180):
 
 
 def percent(value):
+    """Return a finite percentage in [0, 100], or None for invalid values."""
     return value if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 100 else None
 
 
@@ -42,11 +49,13 @@ def metadata(value):
     """
     if not isinstance(value, dict):
         return {}
+    # Extract bounded opt-in display labels and optional activity state.
     result = {k: plain(value.get(k), limit) for k, limit in
               (("name", 60), ("model", 80), ("project", 100), ("action", 160),
                ("tool", 60), ("context", 160)) if plain(value.get(k), limit)}
     if value.get("activity") in ("thinking", "executing"):
         result["activity"] = value["activity"]
+    # Normalize attributed quota/rate-limit entries and UTC timestamps.
     limits = []
     rows = value.get("limits", [])
     for row in rows[:16] if isinstance(rows, list) else []:
@@ -82,10 +91,12 @@ def metadata(value):
 
 
 def state_directory():
+    """Return the XDG state directory holding per-session agent status files."""
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/island-agents"
 
 
 def validate_identity(provider, session_id):
+    """Validate provider slug format and bounded session identifier length."""
     if not isinstance(provider, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", provider):
         raise ValueError("Invalid provider")
     if not isinstance(session_id, str) or not 0 < len(session_id) <= 256:
@@ -93,12 +104,14 @@ def validate_identity(provider, session_id):
 
 
 def record_path(directory, provider, session_id):
+    """Compute the deterministic hashed snapshot path for a provider session."""
     validate_identity(provider, session_id)
     key = hashlib.sha256((provider + "\0" + session_id).encode()).hexdigest()
     return directory / (key + ".json")
 
 
 def read_json(path):
+    """Read and parse a size-bounded JSON object from a local status file."""
     with path.open("rb") as stream:
         raw = stream.read(16385)
     if len(raw) > 16384:
@@ -110,6 +123,7 @@ def read_json(path):
 
 
 def publish(directory, provider, session_id, phase, title="", owner_pid=None, ttl=90, display=None):
+    """Validate status inputs and atomically write a session snapshot to disk."""
     target = record_path(directory, provider, session_id)
     if phase not in PHASES:
         raise ValueError("Invalid phase")
@@ -119,6 +133,7 @@ def publish(directory, provider, session_id, phase, title="", owner_pid=None, tt
     if owner_pid is not None and (type(owner_pid) is not int or owner_pid <= 0):
         raise ValueError("Invalid process")
     clean = metadata(display)
+    # Preserve changedAt when re-reporting or heartbeating the same phase.
     changed = now
     try:
         previous = read_json(target)
@@ -141,6 +156,7 @@ def publish(directory, provider, session_id, phase, title="", owner_pid=None, tt
 
 
 def normalize(record, now):
+    """Validate snapshot timestamps/PID liveness and build a normalized status row."""
     provider, session_id = record["provider"], record["sessionId"]
     validate_identity(provider, session_id)
     phase = record["phase"]
@@ -152,6 +168,7 @@ def normalize(record, now):
         raise ValueError("Invalid timestamps")
     if min(updated, changed) < 0 or updated > now + 5 or changed > updated + 5:
         raise ValueError("Future status")
+    # Verify optional owner process liveness and apply TTL expiration rules.
     pid = record.get("ownerPid")
     dead = False
     if pid is not None:
@@ -176,13 +193,17 @@ def normalize(record, now):
 
 
 class AgentFollower:
+    """Aggregate bridge files and native providers into deduplicated session snapshots."""
+
     def __init__(self, directory, binding, selection, *, providers=None):
+        """Initialize state paths, provider followers, and per-session timeline cache."""
         self.directory, self.binding, self.selection = directory, binding, selection
         # Allow tests to inject isolated provider readers while defaulting to local discovery.
         self.providers = tuple(providers) if providers is not None else (HermesFollower(), CodexFollower(binding))
         self.observed = {}
 
     def snapshots(self, now=None):
+        """Collect normalized bridge and native snapshots and append recent timeline transitions."""
         now = time.time() if now is None else now
         snapshots = []
         # Bound local scanning and output independently of malformed reporters.
@@ -200,6 +221,7 @@ class AgentFollower:
         # One identity per session across bridge records and native providers.
         unique = {(s["provider"], s["sessionId"]): s for s in snapshots if s.get("sessionId")}
         rows = list(unique.values())
+        # Record up to 12 observed phase/action/tool transitions per live session.
         for row in rows:
             key = (row["provider"], row["sessionId"])
             signature = (row["phase"], row.get("metadata", {}).get("action", ""), row.get("metadata", {}).get("tool", ""))
@@ -214,6 +236,7 @@ class AgentFollower:
         return rows
 
     def poll(self, now=None, include_snapshots=False):
+        """Resolve the active session (manual pin or automatic priority) and return its payload."""
         now = time.time() if now is None else now
         snapshots = self.snapshots(now)
         mode = "manual"
@@ -271,6 +294,8 @@ def hook_status(provider, event, payload):
 
 
 def main():
+    """CLI entry point for following, selecting, listing, and reporting agent status."""
+    # Define subcommands for polling (`follow`), selection (`select`, `auto`), and reporting (`list`, `report`, `hook`).
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=state_directory())
     commands = parser.add_subparsers(dest="command", required=True)
@@ -298,6 +323,7 @@ def main():
         else:
             sub.add_argument("--event", required=True)
     args = parser.parse_args()
+    # Dispatch the requested bridge operation.
     if args.command == "follow":
         follower, previous = AgentFollower(args.directory, args.binding, args.selection or args.directory / "selection"), None
         while True:

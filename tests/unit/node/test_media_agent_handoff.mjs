@@ -1,3 +1,5 @@
+// Verifies compact layout handoff between active media playback and agent sessions,
+// ensuring music stays visible with agent indicator width unless attention, preference, or timers preempt.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const model = createRequire(import.meta.url)("../../../src/shell/IslandModel.js");
@@ -16,6 +18,7 @@ for (const phase of ["working", "ready", "inactive", "interrupted", "offline"]) 
   assert.deepEqual(layout.overflow, phase === "working" ? ["agents"] : []);
   assert.equal(layout.width, phase === "working" ? 354 : 300);
 }
+// Verify attention, explicit preference, paused playback, notifications, events, and timer recency overrides.
 const playback = {music: {active: true}, agents: {total: 1, activeCount: 1}, recency: {music: 10, agents: 100}};
 assert.deepEqual(model.compactLayout({...playback, agents: {total: 1, attentionCount: 1}}).visible, ["agents"], "attention still takes priority");
 assert.deepEqual(model.compactLayout({...playback, preferredCategory: "agents"}).visible, ["agents"], "explicit preference still applies");

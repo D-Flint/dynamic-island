@@ -1,13 +1,17 @@
+// Command Code ModApi lifecycle adapter for Dynamic Island agent status reporting.
 import { createReporter } from "../Reporter.mjs"
 
 // Command Code ModApi observer. No hooks, tools, prompts or policy mutations.
 export default function (cmd) {
+  // Use Command Code's managed clock for heartbeats and close snapshots on session end.
   const reporter = createReporter("commandcode", false)
   cmd.clock.every(15000, reporter.heartbeat)
   cmd.hooks({ onSessionEnd: () => reporter.close() })
+  // Track current session ID, latched terminal outcome, and nested user-interaction depth.
   let sessionId
   let terminal
   let waiting = 0
+  // Map run execution and user-interaction events into working/waiting phases.
   cmd.on("run_start", (event) => {
     sessionId = event.sessionId
     terminal = undefined
@@ -22,6 +26,7 @@ export default function (cmd) {
     waiting = Math.max(0, waiting - 1)
     if (!terminal) reporter.report(sessionId, waiting ? "waiting" : "working")
   })
+  // Latch explicit interrupts/errors, translate run_end stop reasons, and close on shutdown.
   cmd.on("interrupted", () => { terminal = "interrupted"; reporter.report(sessionId, terminal) })
   cmd.on("run_error", () => { terminal = "error"; reporter.report(sessionId, terminal) })
   cmd.on("run_end", (event) => {

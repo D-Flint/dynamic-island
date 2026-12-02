@@ -1,4 +1,9 @@
-"""Install or update the Dynamic Island Omarchy plugins with reversible backups."""
+"""Install or update the Dynamic Island Omarchy plugins with reversible backups.
+
+Stages Hyprland glass and display hooks, bootstraps or updates the cloned OSD,
+notification, clock, and bar-widget host plugins, reloads shell configuration,
+and rolls back to a timestamped backup if reload verification fails.
+"""
 from datetime import datetime
 import argparse
 import json
@@ -13,6 +18,7 @@ from tools.display_install import restore_display_hook, with_display_hook
 from src.display.DisplayController import atomic_write
 from tools.layout import CLOCK_HOST, GLASS_RULE, NOTIFICATION_SERVICE, PLUGIN_FILES, ROOT, copy_plugin
 
+# Target plugin IDs, built-in Omarchy sources, and the UI revision expected after reload.
 OSD_PLUGIN_ID = "d-flint.osd"
 OSD_BUILTIN_ID = "omarchy.osd"
 NOTIFICATIONS_PLUGIN_ID = "d-flint.notifications"
@@ -22,6 +28,7 @@ EXPECTED_UI_REVISION = 44
 
 
 def replace_panel_entries(layout):
+    """Rewrite built-in bar widget IDs in layout to island-aware hosts and return used mappings."""
     replacements = {
         "omarchy.elsewhen": "d-flint.island-elsewhen",
         "omarchy.weather": "d-flint.island-weather",
@@ -44,6 +51,7 @@ def replace_panel_entries(layout):
 
 
 def prepare_panel_host(builtin, target, replacement, island_dir):
+    """Wrap a built-in bar widget with HideOnIslandScreen so it hides on the island's monitor."""
     manifest = json.loads(Path(builtin["manifestPath"]).read_text())
     entry = Path(manifest["entryPoints"]["barWidget"])
     shutil.copytree(builtin["sourceDir"], target)
@@ -159,6 +167,7 @@ def install_island(
     sleep=time.sleep,
 ):
     """Install Dynamic Island plugins, bar widgets, and Hyprland hooks with rollback."""
+    # Resolve target config/plugin paths and snapshot current island state and display hooks.
     home = Path(home) if home is not None else Path.home()
     backup_root = Path(backup_root) if backup_root is not None else ROOT / "backups"
 
@@ -191,6 +200,7 @@ def install_island(
     notifications_service_existed = notification_service.exists()
     need_notifications_bootstrap = (not notifications_manifest_existed) or (not notifications_service_existed)
 
+    # Load or initialize shell.json, enable cloned plugins, and migrate bar widget entries.
     shell_config_existed = shell_config.exists()
     if shell_config_existed:
         config = json.loads(shell_config.read_text())
@@ -232,6 +242,7 @@ def install_island(
                 "Missing built-in Omarchy plugin(s) in catalog: " + ", ".join(missing_builtins)
             )
 
+    # Snapshot existing plugin files, Hyprland configs, shell.json, and panel hosts before writing.
     backup = _create_backup_dir(backup_root)
     if osd_existed:
         for name in PLUGIN_FILES:
@@ -257,6 +268,7 @@ def install_island(
             shutil.copytree(host, backup / replacement)
 
     def rollback(*, reload_shell=False):
+        """Restore backed-up configs/plugins, remove newly created files, and reload Hyprland/shell."""
         if shell_config_existed:
             shutil.copy2(backup / "shell.json", shell_config)
         else:
@@ -305,6 +317,7 @@ def install_island(
             runner(["omarchy-shell", "shell", "reloadConfig"], check=False)
             runner(["omarchy-shell", "shell", "rescanPlugins"], check=False)
 
+    # Prepare the glass rule block in looknfeel.lua before staging plugins and Hyprland hooks.
     plugins_dir.mkdir(parents=True, exist_ok=True)
 
     begin = "-- BEGIN dynamic-island glass"
@@ -318,6 +331,7 @@ def install_island(
     else:
         text = text.rstrip() + "\n\n" + block + "\n"
 
+    # Phase 1: Bootstrap missing plugin clones and apply Hyprland glass/display hooks.
     try:
         if need_osd_bootstrap:
             bootstrap_plugin(
@@ -351,6 +365,7 @@ def install_island(
         rollback(reload_shell=False)
         raise
 
+    # Phase 2: Copy Dynamic Island sources, panel wrappers, and updated shell.json, then reload.
     try:
         # Supporting files first; QML is copied last and hot-reloads the plugin.
         copy_plugin(plugin)
@@ -374,6 +389,7 @@ def install_island(
         rollback(reload_shell=True)
         raise
 
+    # Phase 3: Poll until the reloaded plugin reports EXPECTED_UI_REVISION, then restore style.
     for _attempt in range(30):
         sleep(0.25)
         state = runner(["omarchy-shell", "island", "state"], capture_output=True, text=True)
@@ -405,6 +421,7 @@ def install_island(
 
 
 def main(argv=None):
+    """Parse CLI arguments and run the Dynamic Island installer."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--restart-shell", action="store_true")
     parser.add_argument("--clock-format", help="Set the clock host format")

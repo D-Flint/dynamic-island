@@ -1,4 +1,4 @@
-"""Read Hermes Agent's Linux runtime records without importing or starting Hermes."""
+"""Read Hermes Agent's Linux runtime records for Dynamic Island without importing or starting Hermes."""
 
 import json
 import math
@@ -7,6 +7,7 @@ from pathlib import Path
 
 
 def read_runtime(path):
+    """Read and parse a bounded JSON object from a Hermes runtime file, returning {} on error."""
     try:
         with path.open("rb") as stream:
             data = stream.read(262145)
@@ -20,6 +21,7 @@ def read_runtime(path):
 
 
 def process_start_ticks(proc, pid):
+    """Return the process start time in clock ticks from /proc/<pid>/stat, or None if unavailable."""
     if type(pid) is not int or pid <= 0:
         return None
     try:
@@ -33,6 +35,7 @@ def process_start_ticks(proc, pid):
 
 
 def boot_time(proc):
+    """Return the Linux system boot time (btime) in epoch seconds from /proc/stat, or None."""
     try:
         with (proc / "stat").open("rb") as stream:
             for line in stream:
@@ -44,12 +47,17 @@ def boot_time(proc):
 
 
 class HermesFollower:
+    """Discover live Hermes sessions and aggregate gateway work from local runtime files."""
+
     def __init__(self, home=None, proc=Path("/proc")):
+        """Configure the Hermes home directory, /proc root, and gateway transition cache."""
         self.home = home if home is not None else Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
         self.proc = proc
         self.gateway_changed = None
 
     def snapshots(self, now, limit):
+        """Yield normalized snapshots for live Hermes sessions and active gateway work."""
+        # Scan registered active sessions and verify process birth times to reject recycled PIDs.
         registry = read_runtime(self.home / "runtime/active_sessions.json")
         entries = registry.get("entries")
         if isinstance(entries, list) and entries:
@@ -74,6 +82,7 @@ class HermesFollower:
                                                           rel_tol=0, abs_tol=0.001):
                         yield self.row(session, "ready", started, "Hermes open session")
 
+        # Inspect gateway runtime state and emit an aggregate working row when agents are active.
         gateway = read_runtime(self.home / "gateway_state.json")
         active = gateway.get("active_agents")
         born = gateway.get("start_time")
@@ -91,5 +100,6 @@ class HermesFollower:
 
     @staticmethod
     def row(session, phase, changed, source, title=""):
+        """Construct a normalized Hermes snapshot dictionary for AgentStatus."""
         return dict(provider="hermes", providerLabel="Hermes", sessionId=session, threadId=session,
                     phase=phase, title=title, changedAt=changed, metadata={}, source=source, disconnected="")

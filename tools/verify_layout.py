@@ -9,23 +9,28 @@ import subprocess
 import time
 import tempfile
 
+# Repository root and review output directory for layout screenshots and verification JSON.
 BASE = Path(__file__).resolve().parents[1]
 EVIDENCE = BASE / 'review-assets'
 
 
 def run(*args):
+    """Execute a command and return stripped stdout."""
     return subprocess.check_output(args, text=True).strip()
 
 
 def ipc(*args):
+    """Invoke an `omarchy-shell island` IPC subcommand."""
     return run('omarchy-shell', 'island', *args)
 
 
 def state():
+    """Return the parsed JSON snapshot from `omarchy-shell island state`."""
     return json.loads(ipc('state'))
 
 
 def wait_for(predicate, timeout=3):
+    """Poll island state until predicate passes or raise AssertionError with layout fields."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         current = state()
@@ -36,24 +41,29 @@ def wait_for(predicate, timeout=3):
 
 
 def settled():
+    """Wait until the island is fully expanded and its morph animation reaches 1."""
     return wait_for(lambda s: s['expanded'] and abs(s['width'] - s['targetWidth']) < .1 and abs(s['height'] - s['targetHeight']) < .1 and s['morph'] == 1)
 
 
 def layer():
+    """Locate the `dynamic-island` layer surface from `hyprctl layers -j`."""
     layers = json.loads(run('hyprctl', 'layers', '-j'))
     return next(l for d in layers.values() for v in d['levels'].values() for l in v if l['namespace'] == 'dynamic-island')
 
 
+# Active virtual Wayland pointer subprocess handle initialized in main().
 POINTER = None
 
 
 def pointer_command(command):
+    """Send a move/button command to the virtual Wayland pointer and wait for `ok`."""
     POINTER.stdin.write(command + "\n"); POINTER.stdin.flush()
     assert POINTER.stdout.readline().strip() == "ok"
     time.sleep(.04)
 
 
 def move(x, y):
+    """Move the pointer via the virtual Wayland pointer helper or Hyprland cursor dispatch."""
     if POINTER:
         pointer_command(f"m {int(x)} {int(y)}")
     else:
@@ -62,10 +72,12 @@ def move(x, y):
 
 
 def button(down):
+    """Press or release the primary pointer button through the virtual pointer."""
     pointer_command("b " + ("1" if down else "0"))
 
 
 def click(x, y):
+    """Move to (x, y) and perform a primary mouse click."""
     move(x, y)
     button(True)
     button(False)
@@ -73,11 +85,13 @@ def click(x, y):
 
 
 def key(*args):
+    """Send a synthetic key event via `wtype` and pause briefly for shell processing."""
     run('wtype', *args)
     time.sleep(.12)
 
 
 def capture(name):
+    """Capture a padded screenshot of the active compact cluster or expanded panel."""
     current, rect = state(), layer()
     x = current['panelX'] if current['expanded'] else current['clusterX']
     y = current['panelY'] if current['expanded'] else current['clusterY']
@@ -86,11 +100,13 @@ def capture(name):
 
 
 def layout(**options):
+    """Apply layout options via `setLayout` IPC and wait for state propagation."""
     assert ipc('setLayout', json.dumps(options)) == 'ok'
     time.sleep(.15)
 
 
 def compact_point(kind, offset=None):
+    """Wait for the compact cluster to settle and return screen coordinates for a pill kind."""
     def compact_settled(s):
         target = 8 if s['placement'] == 'left' else s['surfaceWidth'] - s['clusterWidth'] - 8 if s['placement'] == 'right' else (s['surfaceWidth'] - s['clusterWidth']) / 2
         return not s['expanded'] and s['morph'] == 0 and abs(s['clusterX'] - target) < .1
@@ -101,6 +117,8 @@ def compact_point(kind, offset=None):
 
 
 def main():
+    """Run live layout, pointer, keyboard, reduced-motion, multi-display, and shortcut checks."""
+    # Compile virtual Wayland pointer and snapshot preferences, bindings, cursor, focus, and DND.
     global POINTER
     build = tempfile.TemporaryDirectory(prefix="island-pointer-")
     directory = Path(build.name)
@@ -122,6 +140,7 @@ def main():
     dnd = run('omarchy-shell', 'notifications', 'isDnd')
     report = {'uiRevision': original['uiRevision'], 'checks': [], 'displays': []}
     try:
+        # Verify compact width cap, hover-only emphasis, click expansion, and outside-click collapse.
         ipc('collapse')
         layout(reduceMotion=False, placement='center', compactWidth=700, preferredCategory='music', categoryOrder=['music', 'agents', 'timer'], userOrdered=True)
         time.sleep(.3)
@@ -202,6 +221,7 @@ def main():
         wait_for(lambda s: not s['expanded'] and not s['keyboardMode'])
         report['checks'].extend(['keyboard open is immediate', 'Tab/Enter category activation', 'Left/Right category navigation', 'Escape closes and releases focus'])
 
+        # Verify reduced-motion snapping and rapid collapse/switch retargeting keep surface fixed.
         # Reduced motion: geometry goes straight to its target.
         layout(reduceMotion=True)
         ipc('openCategory', 'music')
@@ -241,6 +261,7 @@ def main():
         capture('layout-session-notch')
         ipc('collapse')
         report['checks'].extend(['all connected displays', 'left/center/right stay in bounds', 'bar remains accessible', 'both appearances'])
+        # Verify shortcut toggle/restore via UI helper and confirm DND remained untouched.
         ipc('setShortcut', 'off')
         wait_for(lambda s: s['shortcut'] == 'off')
         binds = json.loads(run('hyprctl', 'binds', '-j'))
@@ -251,6 +272,7 @@ def main():
         assert run('omarchy-shell', 'notifications', 'isDnd') == dnd
         report['checks'].append('DND preserved; no playback or notification delivery commands')
     finally:
+        # Restore Hyprland bindings, preferences, monitor focus, cursor, virtual pointer, and write report.
         ipc('collapse')
         if bindings_path.read_text() != original_bindings:
             bindings_path.write_text(original_bindings)

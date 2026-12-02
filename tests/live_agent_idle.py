@@ -14,6 +14,9 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='island-idle-preview-') as tmp:
+    # Stage the installed plugin with redirected state files, disabled live
+    # popup/history hooks, isolated reduceMotion preferences, and a sleeping
+    # AgentStatus stub.
     base = Path(tmp)
     shell = Path('/usr/share/omarchy/shell')
     for item in shell.iterdir():
@@ -33,6 +36,8 @@ with tempfile.TemporaryDirectory(prefix='island-idle-preview-') as tmp:
     (base / 'state').mkdir()
     (base / 'state/island.json').write_text(json.dumps({'style':'island','display':'follow','reduceMotion':True,'preferredCategory':'auto','placement':'left'}))
     (plugin / 'AgentStatus.py').write_text('import time\ntime.sleep(120)\n')
+    # Write a wrapper ShellRoot with a probe IPC handler to inject synthetic
+    # agentSnapshots phases and switch between island and notch styles.
     (base / 'shell.qml').write_text('''import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -50,6 +55,7 @@ ShellRoot {
   }
 }''')
     log = (base / 'log').open('w+')
+    # Launch the temporary preview Quickshell and poll until its IPC responds.
     process = subprocess.Popen(['qs', '-p', str(base / 'shell.qml'), '--no-color'], stdout=log, stderr=subprocess.STDOUT)
     def ipc(method, *args):
         return subprocess.check_output(['qs','ipc','-p',str(base/'shell.qml'),'call','probe',method,*args], stderr=subprocess.DEVNULL, text=True).strip()
@@ -66,6 +72,8 @@ ShellRoot {
             except subprocess.CalledProcessError:
                 pass
         for appearance in ('island','notch'):
+            # Step through active and idle agent phases in both appearances,
+            # asserting clock fallback on idle and capturing grim screenshots.
             ipc('style',appearance)
             for phase in ('working','ready','working','waiting','ready','error','interrupted','inactive'):
                 ipc('phase',phase)
@@ -86,6 +94,7 @@ ShellRoot {
         (ROOT/'review-assets/idle-clock-verification.json').write_text(json.dumps({'checks':checks,'synthetic':True,'limitations':['Separate Quickshell renders installed plugin with isolated preferences and synthetic lifecycle; production Codex is working during verification.']},indent=2)+'\n')
         print('PASS: installed QML renders clock for open idle sessions and resumes work/attention in both appearances')
     finally:
+        # Always terminate the preview shell and report any logged QML errors.
         process.terminate()
         process.wait(timeout=5)
         log.seek(0)

@@ -14,6 +14,8 @@ import Hardware
 
 
 def main():
+    """Verify fan curve UI edits, clipboard/preset transfers, and zero ASUS writes."""
+    # Snapshot island, ASUS hardware, monitor bounding box, preset file, and clipboard.
     original = state()
     before = Hardware.status()
     monitors = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j']))
@@ -38,6 +40,7 @@ def main():
     pointer = None
     results = {}
     try:
+        # Build and spawn the scroll-capable Wayland virtual pointer helper.
         with tempfile.TemporaryDirectory(prefix='island-hardware-pointer-') as tmp:
             directory = Path(tmp)
             xml = ROOT / 'tests/layout/virtual-pointer.xml'
@@ -50,6 +53,7 @@ def main():
             pointer = subprocess.Popen([str(directory / 'pointer'), str(width), str(height)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
             def send(command):
+                """Send one pointer command (adjusting moves by min_x/min_y) and await ok."""
                 if command.startswith('m '):
                     _, x, y = command.split()
                     command = f'm {int(x) - min_x} {int(y) - min_y}'
@@ -57,12 +61,15 @@ def main():
                 assert pointer.stdout.readline().strip() == 'ok'
 
             def hw():
+                """Return the current hardware sub-object from island IPC state."""
                 return state()['hardware']
 
             def ready():
+                """Report whether the hardware bridge is loaded and idle."""
                 return hw()['ready'] and not hw()['busy']
 
             def reveal(name):
+                """Scroll until target control is inside the panel viewport and return it."""
                 wait_for(ready, 'Hardware bridge busy')
                 time.sleep(.5)
                 for attempt in range(15):
@@ -79,9 +86,11 @@ def main():
                 return s, target
 
             def move(x, y):
+                """Move the virtual pointer to monitor-local coordinates (x, y)."""
                 send(f'm {monitor["x"] + round(x)} {monitor["y"] + round(y)}')
 
             def click(name):
+                """Reveal, hover-settle, re-resolve, and click the named control."""
                 s, target = reveal(name)
                 print('CLICK', name, target, 'panel', s['panelX'], s['panelY'], s['height'], 'expanded', s['expanded'], flush=True)
                 move(target['x'], target['y'])
@@ -93,16 +102,19 @@ def main():
                 send('b 1'); time.sleep(.05); send('b 0'); time.sleep(.15)
 
             def field(name, value):
+                """Focus a numeric field, replace its text via wtype, and Tab out."""
                 click(name + '.input')
                 subprocess.run(['wtype', '-M', 'ctrl', '-k', 'a', '-m', 'ctrl', str(value), '-k', 'Tab'], check=True)
                 time.sleep(.15)
 
             def capture(name):
+                """Capture a grim screenshot of the expanded island panel into review-assets."""
                 time.sleep(.4)
                 s = state()
                 geometry = f'{monitor["x"] + math.floor(s["panelX"])},{monitor["y"] + math.floor(s["panelY"])} {math.ceil(s["targetWidth"])}x{math.ceil(s["height"])}'
                 subprocess.run(['grim', '-g', geometry, str(ROOT / 'review-assets' / name)], check=True)
 
+            # Phase 1: open CPU curve, verify clean point pick, Copy, and Save preset.
             ipc('island', 'openCategory', 'hardware')
             wait_for(ready, 'Hardware did not load')
             time.sleep(1.5)
@@ -124,6 +136,8 @@ def main():
             assert json.loads(preset.read_text()) == document
             # Use a known draft so factory curves with coincident handles or
             # flat segments cannot make the movement assertions ambiguous.
+            # Phase 2: paste a synthetic 8-point fixture, verify all 8 point selections,
+            # and verify held pointer dragging clamps coordinates against neighbors.
             points = [{'temp': 25 + 10 * i, 'pwm': 24 + 28 * i} for i in range(8)]
             subprocess.run(['wl-copy', '--', json.dumps(dict(document, points=points))], check=True)
             click('hardware.paste')
@@ -162,6 +176,8 @@ def main():
             assert hw()['points'] == clamped and hw()['curveDirty'], 'Release lost the fan draft'
             results['dragUpdatesDraftAndClampsToNeighbor'] = True
 
+            # Phase 3: verify numeric fine-tuning preserves raw PWM on Tab-only focus,
+            # updates temp/duty independently, and capture island/notch views.
             click('hardware.paste')
             wait_for(lambda: ready() and hw()['points'] == points, 'Fixture reload failed')
             click('hardware.point.3')
@@ -183,6 +199,8 @@ def main():
                 reveal('hardware.graph')
                 capture('hardware-fan-curve-' + style + '.png')
 
+            # Phase 4: verify pointer click cycling and keyboard Tab/Arrow handling
+            # when two curve handles share the same coordinates.
             coincident = list(points)
             coincident[4] = dict(points[3])
             subprocess.run(['wl-copy', '--', json.dumps(dict(document, points=coincident))], check=True)
@@ -209,6 +227,8 @@ def main():
             wait_for(lambda: hw()['selectedPoint'] == 3, 'Shift+Tab did not return to the earlier point')
             results['keyboardReachesAndEditsCoincidentPoints'] = True
 
+            # Phase 5: verify preset Load round-trip, cross-fan paste into GPU,
+            # invalid clipboard rejection, error clearing, and zero hardware writes.
             # Restore the original draft coordinates with the saved preset.
             click('hardware.load')
             wait_for(lambda: ready() and hw()['receipt'].startswith('Curve loaded'), 'Load failed')
@@ -242,6 +262,7 @@ def main():
         capture('hardware-fan-curve-failure.png')
         raise
     finally:
+        # Restore saved preset file, clipboard contents, style/collapse, cursor, and focus.
         if saved_preset is None:
             preset.unlink(missing_ok=True)
         else:

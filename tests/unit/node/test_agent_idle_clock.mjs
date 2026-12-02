@@ -1,7 +1,10 @@
+// Verifies that idle agent sessions yield the compact island back to the clock
+// (or higher-priority music/timers) while remaining inspectable and preserving follower selection.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const model = createRequire(import.meta.url)("../../../src/shell/IslandModel.js");
 
+// Synthetic agent session and compactLayout helper matching shell indicator width rules.
 const session = (phase, provider = "codex") => ({provider, sessionId: provider, phase});
 function layout(agents, extra = {}) {
   const providers = model.agentProviders(model.compactAgents(agents.agents));
@@ -29,6 +32,7 @@ for (const phase of ["inactive", "working", "ready", "working", "waiting", "read
   }
 }
 
+// Multiple idle sessions return compact view to clock, while another working provider still surfaces unless preempted.
 const idle = model.consolidateAgents([session("ready"), session("inactive", "opencode")]);
 assert.equal(idle.total, 2);
 assert.deepEqual(layout(idle).visible, ["clock"], "multiple open idle providers return to clock");

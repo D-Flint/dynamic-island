@@ -1,3 +1,4 @@
+// EasyEffects output preset carousel view for switching and reporting local presets in the audio panel.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
@@ -9,6 +10,7 @@ Column {
   required property var hub
   spacing: 4
 
+  // Preset list, active selection, async helper operation state, and status message selection.
   property var presets: []
   property string activePreset: ""
   property string operation: ""
@@ -23,6 +25,7 @@ Column {
     : operation === "status" ? "audioLoading"
     : applyError || statusError || (presets.length === 0 ? "audioEmpty" : "")
 
+  // Serialize status readbacks and preset switch requests to the EasyEffects helper process.
   function send(action, name) {
     operation = action
     const helper = decodeURIComponent(Qt.resolvedUrl("EasyEffectsPresets.py").toString().replace(/^file:\/\//, ""))
@@ -77,6 +80,7 @@ Column {
     Qt.callLater(flushRequests)
   }
 
+  // Refresh presets on reveal, stop carousel motion when hidden, and delay the "applying" label.
   onMotionActiveChanged: if (!motionActive) {
     audioMessageReveal.stop()
     audioPresetsMessage.opacity = 1
@@ -100,6 +104,7 @@ Column {
     ready = true
     if (visible) refresh()
   }
+  // Subprocess running EasyEffectsPresets.py and parsing its JSON response into view state.
   Process {
     id: request
     objectName: "audioPresetsRequest"
@@ -111,6 +116,7 @@ Column {
     }
   }
 
+  // Section heading for the output presets carousel.
   Text {
     width: parent.width
     bottomPadding: 4
@@ -122,12 +128,14 @@ Column {
     font.bold: true
     wrapMode: Text.Wrap
   }
+  // Wrapping three-slot horizontal preset carousel supporting drag, wheel, and keyboard selection.
   Item {
     id: presetStrip
     objectName: "audioPresetStrip"
     width: view.width
     height: 32
     visible: view.presets.length > 0
+    // Carousel scroll position, drag/wheel tracking, and slot-width geometry.
     property real position: 0
     property real lastDragX: 0
     property real wheelTarget: NaN
@@ -140,6 +148,7 @@ Column {
     readonly property bool canSelect: visible && !view.refreshPending
       && view.operation !== "status" && view.statusError !== "audioMissing"
 
+    // Circular slot wrapping, snap animation targets, and drag/wheel settling logic.
     function wrap(value) {
       return ((value % cycleLength) + cycleLength) % cycleLength
     }
@@ -204,6 +213,7 @@ Column {
       }
     }
 
+    // Snap animation, reduced-motion completion, horizontal drag, and wheel/trackpad scrolling.
     Timer {
       id: wheelSettle
       interval: 140
@@ -258,6 +268,7 @@ Column {
         presetStrip.scrollByWheel(wheelTick ? 0 : pixelDelta, angleDelta)
       }
     }
+    // Soft horizontal edge fade and virtualized preset buttons (with a mirror item when only two presets exist).
     Rectangle {
       id: edgeMask
       anchors.fill: stripContent
@@ -319,6 +330,7 @@ Column {
         }
       }
     }
+    // Left/right scroll chevrons shown when more than one preset is available.
     ScrollHint {
       objectName: "audioPresetScrollLeft"
       anchors.left: parent.left
@@ -330,6 +342,7 @@ Column {
       text: "›"
     }
   }
+  // Status and error feedback line below the carousel with a subtle reveal fade.
   Text {
     id: audioPresetsMessage
     objectName: "audioPresetsMessage"
@@ -349,6 +362,7 @@ Column {
     }
   }
 
+  // Decorative chevron hint component positioned beside the preset strip.
   component ScrollHint: Text {
     // The strip handles wheel and drag even when the pointer is over a chevron.
     anchors.verticalCenter: parent.verticalCenter
@@ -362,6 +376,7 @@ Column {
     Accessible.ignored: true
   }
 
+  // Individual preset pill positioned along the carousel curve with edge opacity fade.
   component CarouselButton: IslandButton {
     id: presetButton
     required property Item host

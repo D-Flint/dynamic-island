@@ -1,5 +1,15 @@
 # Dynamic Island changelog
 
+## 2026-12-02 — Add block-level comments and docstrings across Dynamic Island codebase
+
+Added purposeful top-of-file descriptions, Python module/function/class docstrings, and block-level comments explaining what each code block does and why it exists across all 145 active source, clock-host, installer, tooling, unit-test, Qt Quick test, runtime-fixture, and live-check files in `dynamic-island/` (leaving archived baselines under `review-assets/` untouched):
+
+- **Source & clock-host (51 files)**: Documented all modules across [src/shell/](../src/shell/), [src/bar-state/](../src/bar-state/), [src/agents/](../src/agents/), [src/audio/](../src/audio/), [src/music/](../src/music/), [src/timer/](../src/timer/), [src/display/](../src/display/), [src/settings/](../src/settings/), [src/hardware/](../src/hardware/), [src/notifications/](../src/notifications/), and [clock-host/](../clock-host/), preserving all existing upstream comments and runtime-patched strings.
+- **Installers & tools (16 files)**: Documented [install.py](../install.py), [install_harnesses.py](../install_harnesses.py), and all manifest, verification, check, and preview-capture scripts under [tools/](../tools/).
+- **Tests & fixtures (78 files)**: Documented all Python and Node unit tests under [tests/unit/](../tests/unit/) and [notification_policy.mjs](../tests/notification_policy.mjs), all 9 Qt Quick test suites and mock QML/C helpers under [tests/](../tests/), all isolated runtime fixtures (`display_runtime`, `mpris_runtime`, `notifications_runtime`, `timer_runtime`, `compact_runtime.py`), and all 19 desktop checks (`tests/live_*.py`).
+
+Verified with zero non-comment changes: executable token-equivalence audit against `HEAD` across all 145 active files (0 files with executable token diffs, 0 files with zero comments, 0 files >50 lines under 3% comment density, and `review-assets/` untouched), `python3 -m py_compile` on all 65 Python files, `node --check` on all 14 `.mjs` files, `luac -p` on both Lua files, `python tools/check.py python` (111 passed), `python tools/check.py node` (13 passed), and `python tools/check.py qml` (all 9 suites passed: 22 agents, 16 audio, 9 display, 28 hardware, 26 layout, 35 music, 25 notifications, 15 settings, 13 timer). Not reinstalled on the live desktop because executable behavior is unchanged.
+
 ## 2026-12-02 — Deepen HubTransitions to own canonical view routing and close protection
 
 Consolidated hub lifetime, canonical active view routing, latched hover occupancy, and close-protection enforcement into [HubTransitions.qml](../src/shell/HubTransitions.qml) and removed overlapping view/hover state from [Osd.qml](../src/shell/Osd.qml):

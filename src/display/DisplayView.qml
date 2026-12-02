@@ -4,8 +4,12 @@ import QtQuick.Layouts
 import qs.Commons
 import "DisplayArrangement.js" as Arrangement
 
+// Display arrangement and output configuration view: lets users select
+// monitors, drag or nudge tiles on an arrangement map, toggle outputs,
+// change rotation/refresh rate, and preview/confirm/revert layout edits.
 ColumnLayout {
   id: view
+  // ---- Inputs, draft state, and derived output model ----
   required property var hub
   required property var status
   property string error: ""
@@ -33,6 +37,9 @@ ColumnLayout {
   signal request(string action, var fields)
   spacing: 8
 
+  // ---- Sync, confirmation focus, and status-banner timers ----
+  // Resets draft state when backend generation changes or a preview starts,
+  // and keeps the Keep Changes button focused during live confirmation.
   function sync() {
     if (status.generation !== generation || pending) {
       generation = status.generation || ""
@@ -85,6 +92,8 @@ ColumnLayout {
     }
   }
 
+  // ---- Draft mutation and arrangement helpers ----
+  // Updates staged per-output edits while pruning values matching live state.
   function change(name, fields) {
     const base = status.displays.find(row => row.name === name)
     if (!base || locked) return
@@ -103,6 +112,8 @@ ColumnLayout {
     edits = updated
   }
 
+  // Enables or disables the selected display, auto-placing re-enabled tiles
+  // outside existing outputs if their previous coordinates overlap.
   function toggle() {
     if (!selected) return
     const fields = {enabled: !selected.enabled}
@@ -119,6 +130,7 @@ ColumnLayout {
     change(selectedName, fields)
   }
 
+  // Refresh-rate matching and display formatting helpers.
   function sameRate(left, right) {
     return Math.abs(Number((left || "").split("@")[1]) - Number((right || "").split("@")[1])) <= 0.011
   }
@@ -129,6 +141,7 @@ ColumnLayout {
       : hub.tr("displayRateUnknown")
   }
 
+  // Keyboard nudging and pointer drag tracking against a frozen map viewport.
   function nudge(name, dx, dy, modifiers) {
     const row = rows.find(output => output.name === name)
     if (!row || !row.enabled || row.mirror) return
@@ -150,6 +163,7 @@ ColumnLayout {
     change(row.name, Arrangement.snap(row, rows, x, y, Math.min(100, 6 / drag.scale)))
   }
 
+  // ---- Shared caption primitive & section title ----
   component Caption: Text {
     Layout.fillWidth: true
     color: view.hub.mutedInk
@@ -166,6 +180,7 @@ ColumnLayout {
     font.bold: true
   }
 
+  // ---- Output selector list ----
   ColumnLayout {
     Layout.fillWidth: true
     spacing: 4
@@ -186,6 +201,9 @@ ColumnLayout {
     }
   }
 
+  // ---- Interactive 2D display arrangement map ----
+  // Scales active non-mirrored displays into a fixed-height canvas supporting
+  // pointer drag-and-snap as well as arrow-key nudging (Shift for 1px steps).
   Rectangle {
     id: map
     objectName: "displayArrangementMap"
@@ -271,6 +289,7 @@ ColumnLayout {
     text: view.hub.tr("displayMapHelp")
   }
 
+  // ---- Selected display controls: power toggle & coordinates ----
   RowLayout {
     Layout.fillWidth: true
     visible: !!view.selected && !view.pending
@@ -287,6 +306,7 @@ ColumnLayout {
     }
   }
 
+  // ---- Selected display rotation selector ----
   RowLayout {
     Layout.fillWidth: true
     visible: !!view.selected && !view.selected.mirror && !view.pending
@@ -309,6 +329,7 @@ ColumnLayout {
     }
   }
 
+  // ---- Selected display refresh rate selector & inline picker ----
   RowLayout {
     Layout.fillWidth: true
     visible: !!view.selected && view.selected.enabled && !view.selected.mirror && !view.pending
@@ -357,6 +378,7 @@ ColumnLayout {
     }
   }
 
+  // ---- Mirror / lid-closed notice & semantic status banner ----
   Caption {
     visible: !!view.selected && !view.pending && (!!view.selected.mirror || (view.selected.internal && !!view.status.lidClosed))
     text: !view.selected ? "" : view.selected.mirror ? view.hub.tr("displayMirror").arg(view.selected.mirror)
@@ -390,6 +412,7 @@ ColumnLayout {
     }
   }
 
+  // ---- Draft action bar (Reset / Apply) ----
   RowLayout {
     visible: !view.pending
     Item { Layout.fillWidth: true }
@@ -414,6 +437,7 @@ ColumnLayout {
     }
   }
 
+  // ---- Live preview confirmation bar (Revert / Keep changes) ----
   RowLayout {
     visible: !!view.pending
     Item { Layout.fillWidth: true }

@@ -1,3 +1,4 @@
+// Qt Quick test suite for NotificationState ingestion, priority preemption, grouping, history sync, and expiry.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -12,6 +13,7 @@ TestCase {
   property var openedKeys: []
   property var state: null
 
+  // Factory creating NotificationState with controllable clockNow and mock IPC history/open hooks.
   Component {
     id: stateComponent
     Island.NotificationState {
@@ -28,6 +30,7 @@ TestCase {
 
   SignalSpy { id: persistentSpy; target: test.state; signalName: "persistentRequested" }
 
+  // Reset clock, mock IPC responses, and NotificationState instance before each test.
   function init() {
     test.fakeNowMs = 1700000000000
     test.historyReply = { ran: false, output: "" }
@@ -38,6 +41,7 @@ TestCase {
     persistentSpy.clear()
   }
 
+  // Destroy NotificationState cleanly between tests.
   function cleanup() {
     if (state) {
       state.destroy()
@@ -45,6 +49,7 @@ TestCase {
     }
   }
 
+  // Verify priority/urgency normalization, bidi/control sanitization, length clamping, and invalid input guards.
   function test_normalization_priorities_and_gates() {
     const now = test.fakeNowMs / 1000
     const severities = ["silent", "informational", "important", "action", "critical"]
@@ -89,6 +94,7 @@ TestCase {
     compare(state.queue.length, countBefore)
   }
 
+  // Verify 40-row queue cap, timestamp sorting, stale pruning, and in-place key replacement.
   function test_queue_bounds_replacement_and_pruning() {
     const now = test.fakeNowMs / 1000
     verify(state.ingest({ key: "stale", summary: "Old", ts: now - 86401 }))
@@ -115,6 +121,7 @@ TestCase {
     compare(state.queue[0].acknowledged, false)
   }
 
+  // Verify notifications sharing a groupKey within 4 seconds merge and increment count up to 99.
   function test_four_second_live_grouping() {
     const now = test.fakeNowMs / 1000
     verify(state.ingest({ key: "g1", app: "Build", groupKey: "build", summary: "One", ts: now }))
@@ -138,6 +145,7 @@ TestCase {
     compare(state.activeNotice.count, 99)
   }
 
+  // Verify priority preemption order, pending queue promotion, and read vs acknowledge transitions.
   function test_priority_preemption_pending_order_and_acknowledge() {
     const now = test.fakeNowMs / 1000
     state.transientBlocked = true
@@ -186,6 +194,7 @@ TestCase {
     verify(state.transientActive)
   }
 
+  // Verify identical live re-deliveries are suppressed while changed content or restored history previews once.
   function test_duplicate_live_presentation_suppression() {
     const now = test.fakeNowMs / 1000
     verify(state.ingest({ key: "dup", app: "Build", summary: "Same", detail: "Body", ts: now }))
@@ -225,6 +234,7 @@ TestCase {
     verify(!state.transientActive)
   }
 
+  // Verify active agent-detail suppression matches exact provider+sessionId without suppressing by app name.
   function test_agent_detail_suppression() {
     const now = test.fakeNowMs / 1000
     state.suppressedAgentKey = "codex\0sess-1"
@@ -246,6 +256,7 @@ TestCase {
     compare(state.transientKey, "ag3")
   }
 
+  // Verify transientBlocked and enabled=false pause the auto-dismiss timer without losing remaining time.
   function test_transient_pause_and_resume() {
     const now = test.fakeNowMs / 1000
     verify(state.ingest({ key: "timed", app: "Timer", summary: "Short notice", urgency: 1, ts: now }))
@@ -273,6 +284,7 @@ TestCase {
     compare(state.transientKey, "")
   }
 
+  // Verify daemon history reconciliation, openFromIsland delegation, and startup retry timer behavior.
   function test_history_reconciliation_ipc_and_startup_retry() {
     const now = test.fakeNowMs / 1000
     // Local transient preview survives daemon history reconciliation.
@@ -339,6 +351,7 @@ TestCase {
     verify(!state.transientActive)
   }
 
+  // Verify read/ack edits before disk FileView load merge cleanly once persisted read-state arrives.
   function test_startup_read_state_load_and_dirty_race() {
     const now = test.fakeNowMs / 1000
     const file = findChild(state, "testFile")
@@ -383,6 +396,7 @@ TestCase {
     verify(state.readStateReady)
   }
 
+  // Verify 24-hour retention expiry timer fires on cutoff and handles backward wall-clock jumps safely.
   function test_twenty_four_hour_expiry_scheduling() {
     const now = test.fakeNowMs / 1000
     state.historyEnabled = true

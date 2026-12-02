@@ -10,15 +10,18 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+# Cap API response reads and LRC text slicing at 512 KB to bound memory and disk usage.
 MAX_BYTES = 512_000
 
 
 def normalize(value):
+    """Normalize track or artist strings with NFKC and casefolding for tolerant matching."""
     value = unicodedata.normalize('NFKC', str(value))
     return re.sub(r'[^\w]+', ' ', value.casefold()).strip()
 
 
 def song_info(title, artist):
+    """Strip common video/channel tags and extract clean (title, artist) strings for search."""
     title = re.sub(r'\s*[\[(](?:official|lyric|music video|audio|visualizer)[^\])]*[\])]', '', title, flags=re.I).strip()
     # Liner can append a video description after a pipe, rather than a track name.
     parts = re.split(r'\s+\|\s+', title, maxsplit=1)
@@ -33,6 +36,7 @@ def song_info(title, artist):
 
 
 def parse_lrc(raw):
+    """Parse timestamped LRC lines into sorted [seconds, text] pairs, applying any [offset:ms] tag."""
     entries = []
     offset = re.search(r'\[offset:([+-]?\d+)\]', raw, re.I)
     shift = int(offset.group(1)) / 1000 if offset else 0
@@ -46,6 +50,7 @@ def parse_lrc(raw):
 
 
 def fetch(params):
+    """Query the LRCLIB search API with strict host, size, and timeout bounds."""
     url = 'https://lrclib.net/api/search?' + urllib.parse.urlencode(params)
     request = urllib.request.Request(url, headers={'User-Agent': 'OmarchyDynamicIsland/1.0 (desktop synced lyrics)', 'Accept': 'application/json'})
     with urllib.request.urlopen(request, timeout=8) as response:
@@ -61,6 +66,7 @@ def fetch(params):
 
 
 def choose(rows, title, artist, duration):
+    """Pick the closest-duration synced lyrics matching normalized title and artist."""
     matches = []
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get('syncedLyrics'), str):
@@ -92,6 +98,7 @@ def choose(rows, title, artist, duration):
 
 
 def lookup(title, artist, duration):
+    """Return cached or freshly fetched synced lyrics, caching hits for 30 days and misses for 1 hour."""
     title, artist = song_info(title, artist)
     if not title or not artist:
         return {'status': 'unavailable', 'lines': []}
@@ -115,6 +122,7 @@ def lookup(title, artist, duration):
     return {'status': 'ready' if lines else 'unavailable', 'lines': lines}
 
 
+# Parse the JSON query argument from QML and emit a single JSON payload on stdout.
 if __name__ == '__main__':
     key = sys.argv[1] if len(sys.argv) > 1 else ''
     try:

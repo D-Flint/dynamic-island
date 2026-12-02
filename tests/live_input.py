@@ -9,6 +9,7 @@ import time
 
 from live_bar_controls import ROOT, focus, ipc, panel_screens, state, wait_for
 
+# Disposable Quickshell layer placed underneath the island to count click-throughs.
 PROBE = '''import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -36,9 +37,11 @@ ShellRoot {
 
 
 def main():
+    """Run Wayland hover, click-through, header nav, and relocation checks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path, default=ROOT / 'review-assets/island-input-verification.json')
     args = parser.parse_args()
+    # Snapshot initial island state and require an idle unpinned collapsed baseline.
     original = state()
     if original['expanded'] or original['pinned'] or not original['islandEnabled'] or panel_screens():
         raise SystemExit('Requires an enabled collapsed island, with no pinned or open panels')
@@ -56,6 +59,7 @@ def main():
     report = []
     explicit_open = output_relocation = display_changed = False
     try:
+        # Compile the Wayland virtual pointer and launch both pointer and QML probe.
         with tempfile.TemporaryDirectory(prefix='island-input-') as tmp:
             directory = Path(tmp)
             config = directory / 'shell.qml'
@@ -68,30 +72,36 @@ def main():
                 pointer = subprocess.Popen([str(directory / 'pointer'), str(width), str(height)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
                 def count():
+                    """Query the click counter from the disposable QML probe over IPC."""
                     result = subprocess.run(['quickshell', 'ipc', '-p', str(config), 'call', 'probe', 'count'], capture_output=True, text=True)
                     return int(result.stdout.strip()) if result.returncode == 0 else -1
 
                 def send(command):
+                    """Send one virtual-pointer command and wait for its ok reply."""
                     pointer.stdin.write(command + '\n')
                     pointer.stdin.flush()
                     assert pointer.stdout.readline().strip() == 'ok'
 
                 def move_global(x, y):
+                    """Move the virtual pointer using global layout-offset coordinates."""
                     send(f'm {round(x - left)} {round(y - top)}')
 
                 wait_for(lambda: count() >= 0, 'Probe did not start: ' + (directory / 'probe.log').read_text())
 
                 def move(x, y):
+                    """Move the pointer to monitor-local (x, y) and allow hover state to settle."""
                     move_global(monitor['x'] + x, monitor['y'] + y)
                     time.sleep(.15)
 
                 def hover_pill():
+                    """Move the pointer onto the compact pill center."""
                     # Aim inside the pill even while its compact width is changing.
                     compact = state()
                     move(compact['clusterX'] + compact['width'] / 2,
                          compact['clusterY'] + compact['compactHeight'] / 2)
 
                 def click_through(x, y):
+                    """Click at (x, y) and assert the underlying probe window receives it."""
                     before = count()
                     move(x, y)
                     send('b 1')
@@ -99,6 +109,7 @@ def main():
                     send('b 0')
                     wait_for(lambda: count() == before + 1, 'Transparent island area blocked the underlying click')
 
+                # Exercise click-through, hover expansion, and header nav in both styles.
                 for style in ('island', 'notch'):
                     ipc('island', 'setStyle', style)
                     move(20, 300)
@@ -168,6 +179,7 @@ def main():
                     output_relocation = True
                     print('PASS: hover exit during output relocation', flush=True)
     finally:
+        # Stop probe/pointer, restore cursor, focus, display, style, and write report.
         if probe:
             probe.terminate()
             probe.wait(timeout=5)

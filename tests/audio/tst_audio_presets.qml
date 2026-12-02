@@ -1,3 +1,4 @@
+// Qt Quick test suite for AudioPresetView carousel geometry, preset switching, wheel/drag queuing, and feedback states.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -10,6 +11,7 @@ TestCase {
 
   property var view
   property var request
+  // Minimal hub stub, adjacent tab control, and AudioPresetView factory for focus/motion isolation.
   QtObject {
     id: testHub
     property color ink: "#f6f6f6"
@@ -27,6 +29,7 @@ TestCase {
     Island.AudioPresetView { width: 416; x: 12; y: 44; hub: testHub }
   }
 
+  // Create a fresh AudioPresetView and verify it opens with an initial status query.
   function init() {
     testHub.motionEnabled = false
     view = createTemporaryObject(fixture, test)
@@ -36,6 +39,7 @@ TestCase {
     verify(request.running)
     compare(request.command[2], "status")
   }
+  // Strip geometry helpers, wheel simulation, and mock Process stdout delivery.
   function row(index) { return findChild(view, "audioPreset." + index) }
   function strip() { return findChild(view, "audioPresetStrip") }
   function midpoint(index) {
@@ -67,6 +71,7 @@ TestCase {
     wait(0)
   }
 
+  // Verify keyboard tabbing and preset activation await helper confirmation while preserving focus and plain text.
   function test_keyboard_switch_waits_for_confirmation_and_keeps_focus() {
     const markup = "<b>Clear Bass"
     reply({presets: [markup, "Warm"], active: "Warm"})
@@ -77,6 +82,7 @@ TestCase {
     verify(second.selected)
 
     audioTab.forceActiveFocus()
+    // Confirming the pending apply updates selection without stealing focus from the next tabbed preset.
     keyClick(Qt.Key_Tab)
     tryCompare(first, "activeFocus", true)
     compare(testHub.revealedItem, first)
@@ -86,6 +92,7 @@ TestCase {
     verify(second.selected)
     verify(!first.selected)
 
+    // Confirming the pending apply updates selection without stealing focus from the next tabbed preset.
     keyClick(Qt.Key_Tab)
     tryCompare(second, "activeFocus", true)
     compare(request.command[4], markup)
@@ -101,6 +108,7 @@ TestCase {
     verify(second.selected)
   }
 
+  // Verify hiding and reopening the view triggers a fresh status read and updates presets.
   function test_reopen_refreshes_list_and_uses_new_readback() {
     reply({presets: ["Clear Bass", "Warm"], active: "Warm"})
     view.visible = false
@@ -112,6 +120,7 @@ TestCase {
     verify(row(1).selected)
   }
 
+  // Verify carousel centers the active preset, keeps a single tab stop per preset, and avoids redundant apply calls.
   function test_carousel_centers_selection_and_keeps_one_tab_stop_per_preset() {
     const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
     reply({presets: presets, active: "Warm Voice"})
@@ -122,6 +131,7 @@ TestCase {
     verify(!request.running)
 
     audioTab.forceActiveFocus()
+    // Confirming the pending apply updates selection without stealing focus from the next tabbed preset.
     keyClick(Qt.Key_Tab)
     tryCompare(first, "activeFocus", true)
     verifyCentered(0)
@@ -130,10 +140,12 @@ TestCase {
     verifyCentered(presets.length - 1)
     keyClick(Qt.Key_Return)
     verify(!request.running)
+    // Confirming the pending apply updates selection without stealing focus from the next tabbed preset.
     keyClick(Qt.Key_Tab)
     tryCompare(audioTab, "activeFocus", true)
   }
 
+  // Verify the three-slot carousel fades outer items across the wrap seam and remains centered on resize.
   function test_three_slot_window_fades_each_side_across_the_seam() {
     const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
     reply({presets: presets, active: presets[0]})
@@ -161,6 +173,7 @@ TestCase {
     compare(visiblePresets(), presets.slice(0, 3))
   }
 
+  // Verify 1- and 2-item preset lists populate only needed slots without exposing duplicate clones to tab focus.
   function test_short_lists_fill_only_the_available_slots() {
     reply({presets: ["Clear Bass", "Warm"], active: "Warm"})
     verifyCentered(1)
@@ -177,6 +190,7 @@ TestCase {
     verify(!findChild(view, "audioPresetCopy.0"))
   }
 
+  // Verify scroll hint chevrons appear only with multiple presets and pass wheel/click input to the carousel.
   function test_scroll_hints_only_show_for_multiple_presets_and_pass_input() {
     const left = findChild(view, "audioPresetScrollLeft")
     const right = findChild(view, "audioPresetScrollRight")
@@ -206,6 +220,7 @@ TestCase {
     reply({active: "Warm"})
   }
 
+  // Verify wheel gestures wrap across both ends and commit only the final settled preset.
   function test_wheel_wraps_both_ways_and_commits_only_after_settling() {
     const presets = ["Clear Bass", "Clear Music", "G14 Speaker Trial", "Laptop", "Warm", "Warm Voice"]
     reply({presets: presets, active: presets[0]})
@@ -234,6 +249,7 @@ TestCase {
     verify(!request.running)
   }
 
+  // Verify horizontal drag applies the nearest slot and clicking a neighbor centers and applies it.
   function test_drag_applies_nearest_preset_and_click_centers_a_neighbor() {
     const presets = ["Preset 1", "Preset 2", "Preset 3"]
     reply({presets: presets, active: presets[0]})
@@ -253,6 +269,7 @@ TestCase {
     reply({active: presets[0]})
   }
 
+  // Verify queued preset changes while an apply is in flight coalesce to only the latest settled preset.
   function test_slow_apply_only_sends_the_latest_settled_preset() {
     const presets = ["Preset 1", "Preset 2", "Preset 3", "Preset 4"]
     reply({presets: presets, active: presets[0]})
@@ -272,6 +289,7 @@ TestCase {
     reply({active: presets[3]})
   }
 
+  // Verify failed apply responses revert selection to the last confirmed preset and display the error key.
   function test_apply_error_reselects_the_confirmed_preset() {
     reply({presets: ["Preset 1", "Preset 2"], active: "Preset 1"})
     verifyCentered(0)
@@ -284,6 +302,7 @@ TestCase {
     verify(row(0).selected)
   }
 
+  // Verify a wheel gesture interrupts an in-progress click snap before the clicked preset is applied.
   function test_wheel_interrupts_an_in_progress_click_snap() {
     testHub.motionEnabled = true
     const presets = ["Preset 1", "Preset 2", "Preset 3", "Preset 4"]
@@ -303,6 +322,7 @@ TestCase {
     reply({active: presets[3]})
   }
 
+  // Verify animated wheel ticks accumulate smoothly and slow-apply feedback never shifts the strip position.
   function test_animated_wheel_accumulates_ticks_and_keeps_feedback_below_the_strip() {
     testHub.motionEnabled = true
     const presets = ["Preset 1", "Preset 2", "Preset 3", "Preset 4"]
@@ -334,6 +354,7 @@ TestCase {
     compare(area.y, stripY)
   }
 
+  // Verify closing and reopening during an in-flight apply queues a follow-up status check and keeps error feedback.
   function test_reopen_during_switch_queues_status_and_preserves_feedback() {
     reply({presets: ["Clear Bass", "Warm"], active: "Warm"})
     row(0).forceActiveFocus()
@@ -349,6 +370,7 @@ TestCase {
     verify(row(1).selected)
   }
 
+  // Verify empty list, missing backend, and applyFailed states disable interaction or surface appropriate error keys.
   function test_empty_missing_and_failed_feedback() {
     reply({presets: [], active: ""})
     compare(view.messageKey, "audioEmpty")

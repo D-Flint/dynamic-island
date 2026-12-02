@@ -1,3 +1,4 @@
+// Test stub replacing qs.Commons.Style with configurable reduced-motion timing.
 pragma Singleton
 import QtQuick
 QtObject {

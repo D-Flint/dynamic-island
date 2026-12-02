@@ -66,6 +66,7 @@ Item {
   }
 
   // ---- Validation and normalization helpers ----
+  // Interpolates %1 placeholders using the caller-provided translation lookup.
   function translate(key, arg) {
     var text = typeof tr === "function" ? tr(key) : key
     if (arg !== undefined && typeof text === "string" && text.indexOf("%1") >= 0)
@@ -108,6 +109,7 @@ Item {
       : ({})
   }
 
+  // Parses island.json text, normalizes every known preference, and marks ready.
   function applyText(rawText) {
     var parsed
     try { parsed = JSON.parse(rawText) } catch (e) { parsed = {} }
@@ -132,6 +134,7 @@ Item {
     ready = true
   }
 
+  // Merges validated state back onto internal.raw so unknown keys survive saves.
   function save() {
     if (!ready) return
     var saved = Object.assign({}, internal.raw)
@@ -243,6 +246,7 @@ Item {
   }
 
   // ---- Backing file & shortcut process ----
+  // Watches and atomically persists island.json under XDG state.
   FileView {
     id: preferencesFile
     objectName: "preferences.file"
@@ -255,6 +259,7 @@ Item {
     onLoadFailed: prefs.ready = true
   }
 
+  // Runs ConfigureShortcut.py and commits shortcut changes only after reload succeeds.
   Process {
     id: shortcutProcess
     objectName: "preferences.shortcutProcess"

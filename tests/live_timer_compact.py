@@ -5,19 +5,23 @@ import subprocess
 import tempfile
 import time
 
+# Test root and persistent timer state file expected absent before/after test.
 BASE = Path(__file__).resolve().parent
 TIMER_FILE = Path.home() / ".local/state/omarchy/island-timer.json"
 
 
 def call(*args):
+    """Run an island IPC subcommand and return trimmed stdout."""
     return subprocess.check_output(["omarchy-shell", "island", *args], text=True).strip()
 
 
 def state():
+    """Fetch and decode the live island JSON state."""
     return json.loads(call("state"))
 
 
 def wait_for(predicate, timeout=5):
+    """Poll island state until predicate returns truthy or time out."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         snapshot = state()
@@ -27,6 +31,7 @@ def wait_for(predicate, timeout=5):
     raise AssertionError("Timer state did not reach expected condition")
 
 
+# Snapshot island, monitor geometry, and cursor; require idle state and no timer file.
 original = state()
 if (original["expanded"] or not original["islandEnabled"]
         or original["timer"]["phase"] != "idle" or TIMER_FILE.exists()):
@@ -42,6 +47,7 @@ height = max(m["y"] + round((m["width"] if m["transform"] % 2 else m["height"]) 
 pointer = None
 started = False
 try:
+    # Build and launch the Wayland virtual pointer helper for real compact clicks.
     with tempfile.TemporaryDirectory(prefix="island-timer-pointer-") as tmp:
         directory = Path(tmp)
         xml = BASE / "layout/virtual-pointer.xml"
@@ -51,14 +57,17 @@ try:
         pointer = subprocess.Popen([str(directory / "pointer"), str(width), str(height)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
         def send(command):
+            """Send one virtual-pointer command and wait for its ack."""
             pointer.stdin.write(command + "\n"); pointer.stdin.flush()
             assert pointer.stdout.readline().strip() == "ok"
 
         def click(x, y):
+            """Click at monitor-local (x, y), then park cursor back to avoid hover."""
             send(f"m {int(monitor['x'] + x)} {int(monitor['y'] + y)}")
             send("b 1"); send("b 0")
             send(f"m {cursor['x']} {cursor['y']}")
 
+        # Start a timer via setup view, collapse, and locate the compact pause/resume button.
         call("timerSetup")
         setup = wait_for(lambda s: s["timerSetupOpen"] and abs(s["height"] - s["targetHeight"]) < .1)
         click(setup["panelX"] + setup["width"] / 2, setup["panelY"] + setup["height"] - 111)
@@ -71,6 +80,7 @@ try:
         indicator = count * 38 + max(0, count - 1) * 8 + (26 if len(providers) > 3 else 0) + 16 if count else 0
         x = compact["clusterX"] + compact["clusterWidth"] - 22 - indicator
         y = compact["clusterY"] + compact["compactHeight"] / 2
+        # Click compact timer button to pause, verify countdown halts, then click to resume.
         click(x, y)
         paused = wait_for(lambda s: s["timer"]["phase"] == "paused")
         remaining = paused["timer"]["remainingSeconds"]
@@ -80,6 +90,7 @@ try:
         wait_for(lambda s: s["timer"]["phase"] == "running")
         print("PASS: compact timer pauses and resumes the real countdown")
 finally:
+    # Stop the active timer, close the pointer, remove idle timer state, and restore recency.
     if pointer and started and state()["timer"]["active"]:
         call("openCategory", "timer")
         expanded = wait_for(lambda s: s["expanded"] and s["expandedCategory"] == "timer" and abs(s["height"] - s["targetHeight"]) < .1)

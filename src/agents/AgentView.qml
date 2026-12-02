@@ -1,3 +1,4 @@
+// Agents panel view displaying provider capacity summaries, live agent sessions, and a per-session detail inspector.
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
@@ -5,6 +6,7 @@ import "IslandModel.js" as Island
 
 Column {
   id: view
+  // Layout height budgets, active detail/capacity lookups, list restoration state, and follow-confirmation timer.
   required property var hub
   property real availableHeight: 360
   readonly property real listBudget: Math.max(164, availableHeight - 90)
@@ -26,6 +28,7 @@ Column {
   // Identity-only ListModel keeps delegates, focus and scroll alive on telemetry.
   ListModel { id: identities }
   ListModel { id: providerIdentities }
+  // Reconcile provider and session identity lists in place without reordering rows while the user interacts.
   function key(row) { return row.provider + "\0" + row.sessionId }
   function syncRows() {
     var providers = hub.agentCluster.capacities.map(function(p) { return p.provider })
@@ -48,6 +51,7 @@ Column {
       else if (found !== n) identities.move(found, n, 1)
     }
   }
+  // Keep identity models synced with hub updates and clear stale follow-confirmation badges.
   Connections {
     target: view.hub
     function onAgentClusterChanged() { view.syncRows() }
@@ -60,6 +64,7 @@ Column {
   }
   Component.onCompleted: syncRows()
   onInteractingChanged: if (!interacting) syncRows()
+  // Pointer-driven opacity reveal animation and visibility/motion cleanup guards.
   function reveal(pointer) {
     var running = entrance.running
     entrance.stop()
@@ -70,11 +75,13 @@ Column {
   NumberAnimation { id: entrance; target: view; property: "opacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
   onVisibleChanged: if (!visible) { entrance.stop(); opacity = 1; followConfirmTimer.stop(); followedConfirmKey = "" }
   Connections { target: view.hub; function onMotionEnabledChanged() { if (!view.hub.motionEnabled) { entrance.stop(); view.opacity = 1 } } }
+  // Navigate into a session's detail inspector while recording list origin for back restoration.
   function inspect(row, pointer) {
     originKey = key(row); originScroll = sessions.contentY; historyOpen = false
     hub.selectAgent(row.provider, row.sessionId)
     reveal(pointer)
   }
+  // Expose clickable/keyboard navigation targets and restore list focus/scroll when leaving detail view.
   function navigationTargets() {
     var targets = []
     if (detailing) {
@@ -115,9 +122,11 @@ Column {
       overviewTitle.forceActiveFocus(); view.restoringList = false
     })
   }
+  // Keyboard back-navigation shortcuts (Escape, Back, Backspace) while in detail mode.
   Keys.onEscapePressed: function(event) { if (detailing) returnToList(false, ""); else event.accepted = false }
   Keys.onBackPressed: if (detailing) returnToList(false, "")
   Keys.onPressed: function(event) { if (event.key === Qt.Key_Backspace && detailing) { returnToList(false, ""); event.accepted = true } }
+  // Display formatting helpers for agent phases, session labels, quota windows, and relative reset times.
   function phaseText(row) { return hub.tr("agent." + (row ? row.phase : "offline")) }
   function label(row) { return Island.sessionLabel(row, hub.agentCluster.agents) }
   function limitTitle(row) { return row.window === "5h" ? hub.tr("quotaWindow5h") : row.window === "weekly" ? hub.tr("quotaWeekly") : row.window === "unknown" ? hub.tr("quotaUnspecified") : row.window }
@@ -142,6 +151,7 @@ Column {
     var minutes = Math.max(0, Math.ceil((Date.parse(row.resetAt) - now) / 60000))
     return row.status === "awaiting" ? hub.tr("quotaResetPassed") : minutes < 60 ? hub.tr("quotaResetMinutes").arg(minutes) : minutes < 1440 ? hub.tr("quotaResetHours").arg(Math.ceil(minutes / 60)) : hub.tr("quotaResetDays").arg(Math.ceil(minutes / 1440))
   }
+  // Local reusable text, hairline divider, and pointer/keyboard-aware action button components.
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
     font.pixelSize: 12; color: view.hub.ink
@@ -159,15 +169,18 @@ Column {
     Accessible.onPressAction: { pointerActivation = false; clicked() }
   }
 
+  // Overview mode: header summary, provider quota meters, live session list, and panel actions.
   Column {
     id: overview
     width: parent.width; spacing: 10; visible: !view.detailing
+    // Overview header showing title and live/attention session counts.
     Row {
       width: parent.width; spacing: 8
       Caption { id: overviewTitle; width: parent.width * 0.3; text: view.hub.tr("agents"); font.pixelSize: 17; font.bold: true }
       Caption { width: parent.width * 0.7 - 8; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
         text: view.hub.tr("agentsLive").arg(view.hub.agentCluster.total) + (view.hub.agentCluster.attentionCount ? " · " + view.hub.tr("agentAttention").arg(view.hub.agentCluster.attentionCount) : ""); color: view.hub.mutedInk }
     }
+    // Scrollable provider capacity section with keyboard scrolling and per-window remaining meters.
     Flickable {
       id: capacities; objectName: "providerCapacity"
       width: parent.width; height: Math.min(capacityContent.implicitHeight, Math.max(100, view.listBudget - view.sessionBudget))
@@ -217,11 +230,13 @@ Column {
         }
       }
     }
+    // Compact scrollbar indicator for provider capacities.
     Rectangle {
       width: parent.width; height: 2; visible: capacities.contentHeight > capacities.height; color: "#333333"
       Rectangle { x: (parent.width - width) * capacities.contentY / Math.max(1, capacities.contentHeight - capacities.height); width: parent.width * capacities.height / Math.max(1, capacities.contentHeight); height: 2; color: "#999999" }
     }
     Divider { visible: view.hub.agentCluster.total > 0 }
+    // Live agent sessions list with identity-stable delegates and empty-state prompt.
     Caption { width: parent.width; text: view.hub.tr("agentSessions"); font.bold: true }
     Caption { width: parent.width; visible: view.hub.agentCluster.total === 0; text: view.hub.tr("noLiveAgents"); color: view.hub.mutedInk }
     Flickable {
@@ -277,19 +292,23 @@ Column {
         }
       }
     }
+    // Overview footer actions: inspect disconnected follow target, pin panel, or return to auto-follow.
     NavButton { objectName: "selectedDisconnected"; width: parent.width; visible: !!view.detail && view.detail.phase === "offline"; text: hub.tr("inspectDisconnected"); onClicked: { hub.agentsView = "detail"; view.focusDetail(); view.reveal(pointerActivation); pointerActivation = false } }
     NavButton { objectName: "pinAgents"; width: parent.width; visible: !view.pinnedPanel && typeof hub.pinCategory === "function"; text: hub.tr("pinPanel"); onClicked: hub.pinCategory("agents") }
     NavButton { objectName: "agentsAutomatic"; width: parent.width; visible: !!hub.effectiveFollowedAgentKey; text: hub.tr("followAutomatically"); onClicked: hub.followAutomatically() }
   }
 
+  // Detail mode: session metadata, follow pinning, shared provider capacity summary, and observed timeline.
   Column {
     id: detailContent
     visible: view.detailing; width: parent.width; spacing: 10
+    // Detail navigation bar with back-to-list and optional pin-panel controls.
     Row {
       width: parent.width; spacing: 8
       NavButton { id: backButton; objectName: "agentsBack"; width: Math.min(140, parent.width - 80); text: hub.tr("allAgents"); onClicked: { view.returnToList(pointerActivation, ""); pointerActivation = false } }
       NavButton { width: parent.width - backButton.width - 8; visible: !view.pinnedPanel && typeof hub.pinCategory === "function"; text: hub.tr("pinPanel"); onClicked: hub.pinCategory("agents") }
     }
+    // Session title, current phase badge, and opt-in metadata lines (action, project, model, tool, context).
     Caption { width: parent.width; text: view.detail ? (view.detail.name ? view.detail.providerLabel + " / " : "") + view.label(view.detail) : ""; font.pixelSize: 17; font.bold: true }
     Row {
       width: parent.width; spacing: 8
@@ -304,6 +323,7 @@ Column {
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.tool; text: view.hub.tr("agentTool").arg(view.detail ? view.detail.tool : "") }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.context; text: view.detail ? view.detail.context : ""; color: view.hub.mutedInk }
     Caption { width: parent.width; visible: !!view.detail && !!view.detail.title; text: view.detail ? view.detail.title : ""; color: view.hub.mutedInk }
+    // Follow-pinning actions for locking the Island onto this session or returning to automatic selection.
     NavButton {
       objectName: "followSession"
       width: parent.width
@@ -320,10 +340,12 @@ Column {
     }
     NavButton { width: parent.width; visible: !!hub.effectiveFollowedAgentKey; text: hub.tr("followAutomatically"); onClicked: hub.followAutomatically() }
     Divider {}
+    // Shared provider capacity summary and deep-link back to the provider's capacity section.
     Caption { width: parent.width; text: view.hub.tr("capacityShared").arg(view.detail ? view.detail.providerLabel : ""); font.bold: true }
     Caption { objectName: "sharedCapacitySummary"; width: parent.width; color: view.hub.mutedInk; text: view.capacity && Island.overviewWindows(view.capacity.windows).length ? Island.overviewWindows(view.capacity.windows).map(function(q) { return (q.window === "5h" || q.window.endsWith("-5h") ? view.hub.tr("quotaWindow5h") : view.hub.tr("quotaWeekly")) + " · " + view.overviewValue(q) + " · " + view.resetText(q) }).join("; ") : view.hub.tr("quotaUnavailable") }
     NavButton { objectName: "showProviderCapacity"; width: parent.width; enabled: !!view.capacity; text: hub.tr("showProviderCapacity"); onClicked: { view.returnToList(pointerActivation, view.detail.provider); pointerActivation = false } }
     Divider {}
+    // Collapsible observed timeline of recent phase/action transitions and telemetry source footer.
     NavButton { objectName: "historyToggle"; width: parent.width; checkable: true; selected: view.historyOpen; text: hub.tr("observedTimeline") + (view.historyOpen ? " −" : " +"); onClicked: view.historyOpen = !view.historyOpen }
     Column {
       visible: view.historyOpen; width: parent.width; spacing: 6

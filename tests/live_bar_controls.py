@@ -14,25 +14,30 @@ TARGETS = ('omarchy.clock', 'omarchy.elsewhen', 'omarchy.weather')
 
 
 def ipc(*args):
+    """Run an `omarchy-shell` IPC command and return trimmed stdout."""
     return subprocess.check_output(['omarchy-shell', *args], text=True).strip()
 
 
 def state():
+    """Return the parsed JSON snapshot from `omarchy-shell island state`."""
     return json.loads(ipc('island', 'state'))
 
 
 def panel_screens():
+    """Return output names currently hosting an `omarchy-keyboard-panel` layer."""
     data = json.loads(subprocess.check_output(['hyprctl', 'layers', '-j']))
     return [name for name, display in data.items() for level in display['levels'].values()
             for layer in level if layer['namespace'] == 'omarchy-keyboard-panel']
 
 
 def focus(name):
+    """Move Hyprland monitor focus to the named output."""
     subprocess.run(['hyprctl', 'dispatch', 'hl.dsp.focus({monitor = ' + json.dumps(name) + '})'],
                    check=True, capture_output=True)
 
 
 def wait_for(predicate, message):
+    """Poll `predicate()` up to 6 seconds, raising `message` on timeout."""
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline:
         result = predicate()
@@ -43,6 +48,8 @@ def wait_for(predicate, message):
 
 
 def main():
+    """Exercise hover-open and header control clicks across monitors and appearances."""
+    # Verify preconditions and snapshot monitors, focus, cursor, and desktop bounds.
     original = state()
     if panel_screens() or original['expanded'] or original['pinned'] or not original['islandEnabled']:
         raise SystemExit('Requires an enabled, collapsed island and no pinned or open panels')
@@ -55,6 +62,8 @@ def main():
     results = []
     try:
         with tempfile.TemporaryDirectory(prefix='island-bar-pointer-') as tmp:
+            # Generate and compile the Wayland virtual-pointer helper so synthetic
+            # hover and left-click events target exact logical coordinates.
             directory = Path(tmp)
             xml = ROOT / 'tests/layout/virtual-pointer.xml'
             subprocess.run(['wayland-scanner', 'client-header', str(xml), str(directory / 'pointer-protocol.h')], check=True)
@@ -70,6 +79,9 @@ def main():
             # Start with the reported failing output when it is connected.
             monitors.sort(key=lambda m: m['name'] != 'HDMI-A-1')
             for monitor in monitors:
+                # Move the island to each output and test Clock/Elsewhen/Weather
+                # header clicks in both island and notch styles, verifying the
+                # resulting panel opens on that output and releases island focus.
                 name = monitor['name']
                 focus(name)
                 assert ipc('island', 'setDisplay', name) == 'ok'
@@ -110,6 +122,8 @@ def main():
                         ipc('shell', 'hide', 'd-flint.island-clock' if target == 'omarchy.clock' else target)
                         wait_for(lambda: not panel_screens(), target + ' did not close')
     finally:
+        # Close any open panels on every monitor, restore display/appearance,
+        # cursor, monitor focus, and category, and write verification evidence.
         # Shell hide routes to the focused bar; clean each tested output.
         for monitor in monitors:
             focus(monitor['name'])

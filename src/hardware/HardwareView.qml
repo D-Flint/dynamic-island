@@ -4,6 +4,8 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import qs.Commons
 
+// Hardware tab view inside Dynamic Island: exposes ASUS keyboard RGB/effects,
+// lid Slash lighting, and per-profile 8-point fan curve editing with live telemetry.
 Column {
   id: view
   required property var hub
@@ -16,6 +18,7 @@ Column {
   }
   property var client: defaultClient
 
+  // Activate bridge polling only while visible and stream telemetry only in Fans.
   Binding {
     target: view.client
     property: "active"
@@ -29,6 +32,7 @@ Column {
     when: !!view.client
   }
 
+  // Keep local draft points, Slash slider bindings, and color pickers synced with client events.
   Connections {
     target: view.client
     function onCurveReloaded() { view.syncCurveFromSnapshot() }
@@ -78,6 +82,7 @@ Column {
   }
   onCurveDirtyChanged: if (curveDirty && client) client.clearConfirmation()
 
+  // ---- Fan curve draft loading and point-clamping helpers ----
   function loadCurve(clearConfirm) {
     var curve = snapshot.profiles && snapshot.profiles[profile] ? snapshot.profiles[profile][fan] : null
     points = curve ? curve.points.map(function(p) { return {temp: p.temp, pwm: p.pwm} }) : []
@@ -98,6 +103,7 @@ Column {
   Component.onCompleted: syncCurveFromSnapshot()
   onClientChanged: syncCurveFromSnapshot()
 
+  // Enforce monotonic temperature (20-100 C) and PWM (0-255) bounds against neighbors.
   function pointBound(index, key, direction) {
     var neighbor = points[index + direction]
     if (neighbor) return neighbor[key]
@@ -141,6 +147,7 @@ Column {
     client.transferCurve(action, profile, fan, points, curveEnabled)
   }
 
+  // Expose visible named control geometry and state for automated navigation tests.
   function navigationTargets() {
     var origin = view.mapToItem(null, 0, 0)
     var targets = {}
@@ -160,6 +167,7 @@ Column {
       origin: {x: origin.x, y: origin.y}, targets: targets}
   }
 
+  // Collapse open disclosures and clear transient banners when switching sections or hiding.
   onSectionChanged: {
     effectChoicesOpen = false
     openColorPicker = -1
@@ -177,6 +185,7 @@ Column {
     }
   }
 
+  // ---- Local reusable controls (text, validated integer field, slider, section tab) ----
   component Caption: Text {
     color: view.hub.ink; font.family: Style.font.family; font.pixelSize: 12
     textFormat: Text.PlainText
@@ -240,6 +249,7 @@ Column {
     checkable: true
   }
 
+  // ---- Header, Reload trigger, section tabs, and status/receipt banners ----
   Row {
     width: parent.width; spacing: 8
     Caption { width: parent.width - 100; text: view.hub.tr("hardware"); font.pixelSize: 18; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
@@ -296,6 +306,7 @@ Column {
     }
   }
 
+  // ---- Keyboard lighting section (effect, brightness, speed, and RGB pickers) ----
   Column {
     width: parent.width; spacing: 12; visible: view.ready && view.section === "keyboard"
     // Keep pointer capture and keyboard editing alive during RGB writes.
@@ -359,6 +370,7 @@ Column {
         }
       }
     }
+    // Static mode uses continuous percentage scaling (0-100%) and 20% preset steps.
     Column {
       width: parent.width; spacing: 6; visible: view.effect === "Static"
       RowLayout {
@@ -396,6 +408,7 @@ Column {
         }
       }
     }
+    // Animated effects use hardware 0-3 brightness levels and Low/Med/High speeds.
     RowLayout {
       width: parent.width; spacing: 8; visible: view.effect !== "Static"
       Caption {
@@ -440,6 +453,7 @@ Column {
         }
       }
     }
+    // Primary (Static/Pulse/Breathe) and secondary (Breathe) RGB color editors.
     Repeater {
       model: view.effect === "Breathe" ? 2 : view.effect === "Static" || view.effect === "Pulse" ? 1 : 0
       delegate: Column {
@@ -521,6 +535,7 @@ Column {
         }
       }
     }
+    // Retry button shown only when a keyboard write fails.
     IslandButton {
       objectName: "hardware.applyRgb"
       hub: view.hub; width: parent.width; primary: true
@@ -532,6 +547,7 @@ Column {
     }
   }
 
+  // ---- Slash lid light section (power toggle, brightness slider, animation mode) ----
   Column {
     width: parent.width; spacing: 8; visible: view.ready && view.section === "slash"
     Caption {
@@ -594,6 +610,7 @@ Column {
           }
         }
       }
+      // Slash animation mode selector disclosure and inline mode grid.
       Column {
         width: parent.width; spacing: 6
         Keys.onEscapePressed: function(event) {
@@ -655,6 +672,7 @@ Column {
     }
   }
 
+  // ---- Fan curves and live hwmon telemetry section ----
   Column {
     width: parent.width; spacing: 8; visible: view.ready && view.section === "fans"
     Caption { width: parent.width; text: view.hub.tr("hardwareActiveProfile").arg(view.snapshot.activeProfile || "—"); color: view.hub.mutedInk }
@@ -688,6 +706,7 @@ Column {
         }
       }
     }
+    // Interactive 8-point fan curve graph (Canvas grid/polyline, draggable handles, and arrow-key stepping).
     Item {
       id: curveGraph
       objectName: "hardware.graph"
@@ -697,6 +716,7 @@ Column {
       enabled: !view.busy
       Accessible.role: Accessible.Grouping
       Accessible.name: view.hub.tr("hardwareGraph")
+      // Plot margins and coordinate/hit-testing helpers (14 px grab radius + coincident point cycling).
       readonly property int plotLeft: 39
       readonly property int plotRight: width - 16
       readonly property int plotTop: 14
@@ -732,6 +752,7 @@ Column {
         return index
       }
 
+      // 2D Canvas gridlines and fan curve polyline plus Y (%) and X (C) axis tick labels.
       Canvas {
         anchors.fill: parent
         property var curve: view.points
@@ -789,6 +810,7 @@ Column {
           color: view.hub.mutedInk
         }
       }
+      // Keyboard-focusable curve point handles supporting 1 C / 1% arrow-key adjustments.
       Repeater {
         id: handles
         model: view.points.length
@@ -846,6 +868,7 @@ Column {
           }
         }
       }
+      // Pointer drag handler (3 px drag threshold; clicking an already-selected point cycles overlapping handles).
       MouseArea {
         id: pointer
         anchors.fill: parent
@@ -898,6 +921,7 @@ Column {
         onCanceled: draggedPoint = -1
       }
     }
+    // Numeric temperature/duty inspector for the currently selected curve point.
     Row {
       id: pointInspector
       width: parent.width
@@ -955,6 +979,7 @@ Column {
         }
       }
     }
+    // Curve status help, custom-curve toggle, Apply/Discard actions, and BIOS restore.
     Caption { width: parent.width; text: view.hub.tr(view.curveHasEdits ? "hardwareUnsaved" : "hardwareFanHelp"); wrapMode: Text.Wrap; color: view.hub.mutedInk }
     IslandButton { objectName: "hardware.enableCurve"; hub: view.hub; width: parent.width; text: view.hub.tr(view.curveEnabled ? "hardwareCustomOn" : "hardwareCustomOff"); selected: view.curveEnabled; checkable: true; enabled: !view.busy
       onClicked: { view.commitPointFields(); view.curveEnabled = !view.curveEnabled; view.curveDirty = true }

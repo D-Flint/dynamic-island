@@ -1,3 +1,4 @@
+// Qt Quick test suite for HardwareClient IPC lifecycle, RGB throttling, snapshot merging, receipts, and telemetry polling.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -17,6 +18,7 @@ TestCase {
   property var importedCurves: []
   property int slashSettledCount: 0
 
+  // Factory instantiating HardwareClient with short test intervals and signal counters.
   Component {
     id: clientComponent
     Island.HardwareClient {
@@ -43,12 +45,14 @@ TestCase {
     }
   }
 
+  // Helper builders and mock Process completion drivers for deterministic client testing.
   function makePoints(baseTemp) {
     const out = []
     for (let i = 0; i < 8; i++) out.push({temp: baseTemp + i * 8, pwm: 20 + i * 30})
     return out
   }
 
+  // Create a fresh client instance with default ASUS hardware fixture state before each test.
   function init() {
     curveReloadCount = 0
     importedCurves = []
@@ -85,6 +89,7 @@ TestCase {
     verify(!telemetryTimer.running)
   }
 
+  // Tear down the HardwareClient instance cleanly after each test.
   function cleanup() {
     if (client) {
       client.destroy()
@@ -116,6 +121,7 @@ TestCase {
     compare(client.busy, false)
   }
 
+  // Verify inactive guard, initial status read, reopen queueing, and stale brightness clearing.
   function test_initial_status_and_reopen_lifecycle() {
     // Inactive client starts no process; activation starts silent status read.
     compare(client.ready, false)
@@ -173,6 +179,7 @@ TestCase {
     compare(client.staticBrightness, 67)
   }
 
+  // Verify RGB channel edits coalesce, preserve in-flight drafts, and support retry after write failures.
   function test_rgb_throttle_queueing_and_retry() {
     activateAndSeed()
     compare(client.keyboardControlsEnabled, true)
@@ -220,6 +227,7 @@ TestCase {
     compare(client.canRetryKeyboard, false)
   }
 
+  // Verify brightness percent mapping between Static lighting and native animated effect levels.
   function test_static_to_animated_brightness_transitions() {
     activateAndSeed({
       effect: "Static",
@@ -278,6 +286,7 @@ TestCase {
     compare(client.staticBrightness, 33)
   }
 
+  // Verify partial RGB, Slash, curve, and import replies update only their owned snapshot slices.
   function test_partial_snapshot_merging() {
     activateAndSeed({
       effect: "Static",
@@ -338,6 +347,7 @@ TestCase {
     compare(client.snapshot.activeProfile, "Balanced")
   }
 
+  // Verify submitState transitions, confirmation timeouts, receipts, and error/deactivation cancellation.
   function test_unified_receipt_lifecycle_and_cancellation() {
     // Verify production confirmation durations.
     compare(client.confirmDuration("curve"), 1800)
@@ -425,6 +435,7 @@ TestCase {
     compare(client.error, "Bridge failed")
   }
 
+  // Verify fan telemetry polling only runs when active, ready, and demanded by the fans view.
   function test_telemetry_demand_gating() {
     // Telemetry stays off while inactive or before ready, even if telemetryDemand is true.
     client.telemetryDemand = true

@@ -1,7 +1,7 @@
-// Pure date and format math for the clock widget and its calendar panel.
-// Everything here is locale- and Qt-free so it can be unit tested under node
-// (test/shell.d/clock-test.sh); the QML owns month/weekday naming through
-// Qt.locale().
+// Pure date and format math for Dynamic Island's clock-host bar widget and
+// calendar panel. Everything here is locale- and Qt-free so it can be unit
+// tested under node (test/shell.d/clock-test.sh); the QML owns month/weekday
+// naming through Qt.locale().
 
 var MS_PER_DAY = 86400000
 
@@ -99,6 +99,8 @@ function keyForDate(date) {
   return dateKey(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
+// Parse numeric indices, full/3-letter weekday names, or numeric strings modulo 7
+// before falling back to the locale's first day of the week.
 function coerceWeekStart(value) {
   if (value === undefined || value === null) return null
   if (typeof value === "number")
@@ -151,6 +153,7 @@ function isoWeek(year, month, day) {
   return Math.ceil(((date.getTime() - yearStart.getTime()) / MS_PER_DAY + 1) / 7)
 }
 
+// 1-based UTC day index and total days in the year (handling leap years via Dec 31).
 function dayOfYear(year, month, day) {
   return Math.round((Date.UTC(year, month, day) - Date.UTC(year, 0, 1)) / MS_PER_DAY) + 1
 }
@@ -294,6 +297,7 @@ function stepMonth(year, month, delta) {
   return { year: target.getUTCFullYear(), month: target.getUTCMonth() }
 }
 
+// Export helpers for Node unit tests while remaining directly usable from QML JS modules.
 if (typeof module !== "undefined") {
   module.exports = {
     msUntilNextTick: msUntilNextTick,

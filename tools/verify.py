@@ -5,14 +5,17 @@ import time
 
 
 def ipc(*args):
+    """Invoke an `omarchy-shell` IPC command and return stripped stdout."""
     return subprocess.check_output(['omarchy-shell', *args], text=True).strip()
 
 
 def state():
+    """Return the parsed JSON snapshot from `omarchy-shell island state`."""
     return json.loads(ipc('island', 'state'))
 
 
 def wait_for(check, timeout=5):
+    """Poll island state until check(state) is truthy or raise AssertionError on timeout."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         value = state()
@@ -23,6 +26,7 @@ def wait_for(check, timeout=5):
 
 
 def verify_motion(action):
+    """Assert fixed Wayland layer geometry and monotonic width during expand or collapse."""
     ipc('island', action)
     end = time.monotonic() + .65
     surfaces = set()
@@ -46,11 +50,14 @@ def verify_motion(action):
     assert state()['height'] == expected
 
 
+# Snapshot current DND/style state and run live style, motion, OSD, and notification checks.
 original_dnd = ipc('notifications', 'isDnd')
 original_style = state()['style']
 try:
+    # Collapse to compact baseline before testing style switching and expansion motion.
     ipc('island', 'collapse')
     wait_for(lambda s: not s['expanded'] and s['height'] == s['compactHeight'])
+    # Verify island/notch style switching, persistence, motion, and invalid style rejection.
     for appearance in ('island', 'notch'):
         assert ipc('island', 'setStyle', appearance) == 'ok'
         wait_for(lambda s: s['style'] == appearance and
@@ -65,10 +72,12 @@ try:
         assert saved['style'] == appearance
     assert ipc('island', 'setStyle', 'unknown') != 'ok'
     assert state()['style'] == 'notch'
+    # Verify volume/brightness OSD events display and auto-expire back to compact state.
     for icon in ('volume-high', 'brightness'):
         ipc('osd', 'show', json.dumps({'icon': icon, 'value': '62', 'duration': '1400'}))
         wait_for(lambda s: s['event'] and s['message'] == '62%')
         wait_for(lambda s: not s['event'] and not s['expanded'])
+    # Verify DND suppresses notifications and plain text (no HTML interpretation) renders safely.
     ipc('notifications', 'setDnd', 'on')
     subprocess.run(['notify-send', '-a', 'Island verification', 'Island quiet test'], check=True)
     time.sleep(.6)
@@ -80,6 +89,7 @@ try:
     ipc('notifications', 'dismiss', title)
     print('PASS: both styles, saved preference, invalid style rejected, fixed Wayland surface, monotonic expansion/collapse, OSDs, expiry, DND, plain notification text')
 finally:
+    # Restore original DND mode, dismiss test notifications, collapse, and restore style.
     ipc('notifications', 'setDnd', original_dnd)
     ipc('notifications', 'dismiss', 'Island quiet test')
     ipc('island', 'collapse')

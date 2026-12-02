@@ -1,3 +1,4 @@
+// Qt Quick test suite for MusicView transport controls, seek scrubbing, playback wave, timed lyrics, and layout.
 import QtQuick
 import QtTest
 import Quickshell.Services.Mpris
@@ -11,6 +12,7 @@ TestCase {
   when: windowShown
   visible: true
 
+  // Mock MPRIS player, preferences, and hub stubs driving MusicView without an external media session.
   QtObject {
     id: fakePlayer
     property string uniqueId: "synthetic-track"
@@ -68,12 +70,14 @@ TestCase {
     function formatTime(seconds) { return String(seconds) }
   }
   property bool hasPlayer: true
+  // Host backdrop container and MusicView instance under test.
   Rectangle {
     id: scene
     width: 450; height: view.implicitHeight + 32
     color: "#08090B"
     Island.MusicView { id: view; hub: hub; width: 418; x: 16; y: 16 }
   }
+  // Lookup helper and per-test reset restoring default player, lyric, and motion state.
   function button(name) { return findChild(view, name) }
   function init() {
     hasPlayer = true
@@ -90,6 +94,7 @@ TestCase {
     mouseMove(scene, 4, 4)
     wait(0)
   }
+  // Verify hover/active borders, primary button transparency, and shuffle/repeat mode cycling.
   function test_transport_and_modes() {
     const playPause = button("playPause")
     const previous = button("previous")
@@ -115,6 +120,7 @@ TestCase {
     mouseClick(button("repeat")); compare(fakePlayer.loopState, MprisLoopState.Track)
     mouseClick(button("repeat")); compare(fakePlayer.loopState, MprisLoopState.None)
   }
+  // Verify player capability flags and disconnect state disable or hide unsupported controls.
   function test_capability_and_disconnect() {
     fakePlayer.shuffleSupported = false; fakePlayer.loopSupported = false; fakePlayer.canSeek = false
     compare(button("shuffle").visible, false); compare(button("repeat").visible, false)
@@ -126,6 +132,7 @@ TestCase {
     compare(button("rewind10").enabled, false); compare(button("forward10").enabled, false)
     compare(fakePlayer.toggles, 0)
   }
+  // Verify 10-second rewind/forward jumps clamp to track bounds, preview while lagging, and disable when unsupported.
   function test_ten_second_jumps() {
     const rewind = button("rewind10")
     const forward = button("forward10")
@@ -155,6 +162,7 @@ TestCase {
     hub.mediaLength = -1
     compare(rewind.enabled, false); compare(forward.enabled, false)
   }
+  // Verify clicking the seek bar jumps to the clicked position and Left/Right keys step by 5 seconds.
   function test_pointer_and_keyboard_seek() {
     var slider = button("seek")
     mouseClick(slider, slider.width / 2, slider.height / 2)
@@ -163,6 +171,7 @@ TestCase {
     keyClick(Qt.Key_Right); compare(fakePlayer.position, 95)
     keyClick(Qt.Key_Left); compare(fakePlayer.position, 90)
   }
+  // Verify pointer scrubbing tracks preview position without committing until release.
   function test_pointer_scrub() {
     var slider = button("seek")
     var thumb = button("seekThumb")
@@ -188,6 +197,7 @@ TestCase {
     compare(slider.previewPosition, -1)
     compare(thumb.x + thumb.width / 2, 130)
   }
+  // Verify changing tracks mid-scrub cancels the gesture without seeking the new track.
   function test_scrub_cancels_on_track_change() {
     var slider = button("seek")
     Style.reducedMotion = true
@@ -201,6 +211,7 @@ TestCase {
     mouseRelease(slider, 250, slider.height / 2)
     compare(fakePlayer.position, 30)
   }
+  // Verify seek bar hover reveals the thumb and thickens the track unless seeking is disabled.
   function test_seek_hover() {
     var slider = button("seek")
     var trackScale = button("seekTrack").transform[0]
@@ -222,6 +233,7 @@ TestCase {
     compare(thumb.opacity, 0)
     compare(trackScale.yScale, 1)
   }
+  // Verify playback progress smoothing vs immediate snapping on track changes, pause, or reduced motion.
   function test_playback_progress() {
     var slider = button("seek")
     compare(slider.shownFraction, 30 / 180)
@@ -251,6 +263,7 @@ TestCase {
     Style.reducedMotion = true
     compare(slider.shownFraction, 3.2 / 180)
   }
+  // Verify playback wave animates only while playing, visible, non-scrubbing, and motion is enabled.
   function test_playback_wave() {
     const slider = button("seek")
     const wave = button("seekWave")
@@ -291,6 +304,7 @@ TestCase {
     tryCompare(wave, "visible", true)
     compare(slider.displayedFraction, 1)
   }
+  // Verify lyrics toggle persists preference and unavailable/untimed lyric states display fallback labels.
   function test_lyrics_visibility_and_unavailable() {
     mouseClick(button("lyricsToggle")); compare(fakePreferences.lyricsVisible, false); compare(hub.saves, 1)
     button("lyricsToggle").forceActiveFocus()
@@ -301,6 +315,7 @@ TestCase {
     compare(button("currentLyric").text, "lyricsTimingUnavailable")
     compare(button("currentLyric").visible, true)
   }
+  // Verify Accessible descriptions, range actions, and checkable toggle states on music controls.
   function test_accessibility() {
     compare(button("seek").Accessible.description, "30 of 180")
     button("seek").Accessible.increaseAction(); compare(fakePlayer.position, 35)
@@ -309,6 +324,7 @@ TestCase {
     button("shuffle").Accessible.pressAction(); verify(button("shuffle").Accessible.checked)
     verify(button("lyricsToggle").Accessible.checked)
   }
+  // Verify timed lyrics list scrolls active lines to the top and honors instant motion overrides.
   function test_timed_lyric_scroll() {
     var list = button("timedLyrics")
     compare(list.currentIndex, 1)
@@ -332,6 +348,7 @@ TestCase {
     Style.reducedMotion = true
     compare(list.highlightMoveDuration, 0)
   }
+  // Verify long timed lyrics wrap without truncation and resize list height cleanly across widths.
   function test_timed_lyric_wraps() {
     const list = button("timedLyrics")
     const original = hub.lyricLines
@@ -373,6 +390,7 @@ TestCase {
       view.width = 418
     }
   }
+  // Verify MusicView fits within the expanded island height budget and keeps transport buttons aligned at narrow width.
   function test_layout() {
     // Leave 90 px for the shell's header, tabs and insets inside a 460 px panel.
     verify(view.implicitHeight + 90 <= 460, String(view.implicitHeight))
@@ -390,6 +408,7 @@ TestCase {
     verify(right <= view.width + 0.5)
     view.width = 418
   }
+  // Render a visual review snapshot of the populated MusicView session.
   function test_render_fixture() {
     waitForRendering(scene)
     grabImage(scene).save(Qt.resolvedUrl("../../review-assets/music-session-fixture.png").toString().replace(/^file:\/\//, ""))

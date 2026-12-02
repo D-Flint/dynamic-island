@@ -6,20 +6,24 @@ import time
 
 
 def ipc(*args):
+    """Invoke an `omarchy-shell` IPC subcommand and return stripped stdout."""
     return subprocess.check_output(["omarchy-shell", *args], text=True).strip()
 
 
 def state():
+    """Return the parsed JSON snapshot from `omarchy-shell island state`."""
     return json.loads(ipc("island", "state"))
 
 
 def surface():
+    """Return the `dynamic-island` Hyprland layer surface geometry dict."""
     layers = json.loads(subprocess.check_output(["hyprctl", "layers", "-j"], text=True))
     return next(layer for display in layers.values() for level in display["levels"].values()
                 for layer in level if layer["namespace"] == "dynamic-island")
 
 
 def capture(name):
+    """Capture a screenshot cropped to the island's height and panelY offset."""
     layer, snapshot = surface(), state()
     path = (Path(__file__).resolve().parents[1] / "review-assets") / name
     geometry = f"{layer['x']},{layer['y']} {layer['w']}x{int(snapshot['height'] + snapshot.get('panelY', 0)) + 8}"
@@ -27,16 +31,20 @@ def capture(name):
 
 
 def main():
+    """Verify compact/expanded music panel geometry, notch style, keyboard Escape, and DND preservation."""
+    # Snapshot initial state and DND setting before modifying island appearance.
     original = state()
     original_dnd = ipc("notifications", "isDnd")
     result = {}
     try:
+        # Verify compact 60px pill height and capture the compact music cluster.
         ipc("island", "collapse")
         time.sleep(.4)
         compact = state()
         assert compact["uiRevision"] >= 17
         assert compact["height"] == compact["compactHeight"] == 60
         capture("music-session-compact.png")
+        # Expand the music panel and verify width, height bounds, and fixed Wayland surface.
         before = surface()
         ipc("island", "openCategory", "music")
         ipc("island", "expand")
@@ -53,6 +61,7 @@ def main():
         result["music"] = {k: expanded[k] for k in (
             "width", "height", "musicPanelHeight", "lyricsVisible", "lyricsStatus", "canSeek",
             "shuffleSupported", "repeatSupported", "uiRevision")}
+        # Verify notch style, keyboard Escape dismissal, DND preservation, and write JSON report.
         ipc("island", "setStyle", "notch")
         time.sleep(.25)
         assert state()["topRadius"] == 0
@@ -71,6 +80,7 @@ def main():
             json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
     finally:
+        # Collapse the island and restore the initial style preference.
         ipc("island", "collapse")
         ipc("island", "setStyle", original["style"])
 

@@ -11,6 +11,7 @@ import tempfile
 from layout import ROOT, SOURCE, copy_plugin
 
 
+# Test directories and supported Qt Quick test suite names.
 TESTS = ROOT / "tests"
 PYTHON_TESTS = TESTS / "unit/python"
 NODE_TESTS = TESTS / "unit/node"
@@ -18,6 +19,7 @@ QML_SUITES = ("agents", "audio", "display", "hardware", "layout", "music", "noti
 
 
 def run_python(modules):
+    """Run Python unittest discovery or targeted modules with feature directories on PYTHONPATH."""
     # Display and other helpers also run as standalone scripts in the installed plugin.
     paths = [ROOT, PYTHON_TESTS, *(SOURCE / name for name in ("agents", "audio", "display", "hardware", "music", "settings"))]
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, paths)))
@@ -26,6 +28,7 @@ def run_python(modules):
 
 
 def run_qml(suites, runner):
+    """Stage a helper-free plugin fixture and run Qt Quick tests offscreen with stub imports."""
     env = os.environ.copy()
     # The shell's GTK theme and Wayland platform require a live display.
     env["QT_QPA_PLATFORM"] = "offscreen"
@@ -53,6 +56,7 @@ def run_qml(suites, runner):
 
 
 def main():
+    """Dispatch CLI selection to the Python, Node, or QML test runner."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=("python", "node", "qml"))
     parser.add_argument("targets", nargs="*", help="Python modules, Node filenames, or QML suite names")

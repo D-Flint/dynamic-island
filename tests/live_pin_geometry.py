@@ -6,19 +6,23 @@ import subprocess
 import tempfile
 import time
 
+# Test root and persisted island preferences path for exact pin-geometry restore.
 BASE = Path(__file__).resolve().parent
 PREFS = Path.home() / ".local/state/omarchy/island.json"
 
 
 def call(*args):
+    """Run an island IPC subcommand and return trimmed stdout."""
     return subprocess.check_output(["omarchy-shell", "island", *args], text=True).strip()
 
 
 def state():
+    """Fetch and decode the live island JSON state."""
     return json.loads(call("state"))
 
 
 def wait_for(predicate):
+    """Poll island state until predicate returns truthy or time out."""
     end = time.monotonic() + 5
     while time.monotonic() < end:
         snapshot = state()
@@ -28,6 +32,7 @@ def wait_for(predicate):
     raise AssertionError("Pinned panel did not reach expected geometry")
 
 
+# Snapshot initial island state, saved Agents pin config, monitors, and cursor.
 original = state()
 saved_pin = original["pinnedPanels"].get("agents")
 if (original["expanded"] or original["pinned"] or not original["islandEnabled"] or not saved_pin
@@ -41,6 +46,7 @@ height = max(m["y"] + round((m["width"] if m["transform"] % 2 else m["height"]) 
 pointer = None
 modified = False
 try:
+    # Compile and launch the Wayland virtual pointer helper for drag/click gestures.
     with tempfile.TemporaryDirectory(prefix="island-pointer-") as tmp:
         directory = Path(tmp)
         xml = BASE / "layout/virtual-pointer.xml"
@@ -50,22 +56,27 @@ try:
         pointer = subprocess.Popen([str(directory / "pointer"), str(width), str(height)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
         def send(command):
+            """Send one pointer command, await acknowledgement, and allow UI settle."""
             pointer.stdin.write(command + "\n"); pointer.stdin.flush()
             assert pointer.stdout.readline().strip() == "ok"
             time.sleep(.08)
 
         def move(x, y):
+            """Move the virtual pointer to monitor-local coordinates (x, y)."""
             send(f"m {int(monitor['x'] + x)} {int(monitor['y'] + y)}")
 
         def drag(x, y, dx, dy):
+            """Press, step across 5 segments by (dx, dy), and release."""
             move(x, y); send("b 1")
             for i in range(1, 6):
                 move(x + dx * i / 5, y + dy * i / 5)
             send("b 0")
 
         def click(x, y):
+            """Click at monitor-local coordinates (x, y)."""
             move(x, y); send("b 1"); send("b 0")
 
+        # Phase 1: pin Agents, drag titlebar to move, and drag corner handle to shrink.
         modified = True
         assert call("pinCategory", "agents") == "ok"
         geometry = wait_for(lambda s: s["pinnedGeometry"]["agents"]["shown"])["pinnedGeometry"]["agents"]
@@ -75,6 +86,7 @@ try:
         drag(moved["x"] + moved["width"] - 15, moved["y"] + moved["height"] - 15, -60, -60)
         resized = wait_for(lambda s: s["pinnedGeometry"]["agents"]["width"] < moved["width"] - 30)["pinnedGeometry"]["agents"]
         assert resized["height"] < moved["height"] - 30
+        # Phase 2: cycle dock-left, dock-right, and free-float toolbar buttons.
         click(resized["x"] + 40, resized["y"] + 64)
         left = wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "left" and s["pinnedGeometry"]["agents"]["x"] == 8)["pinnedGeometry"]["agents"]
         button_width = (left["width"] - 44) / 4
@@ -84,6 +96,7 @@ try:
         assert abs(right["x"] + right["width"] - (screen_width - 8)) < 1
         click(right["x"] + 16 + (button_width + 4) + button_width / 2, right["y"] + 64)
         floating = wait_for(lambda s: s["pinnedGeometry"]["agents"]["dock"] == "free")["pinnedGeometry"]["agents"]
+        # Phase 3: focus panel for keyboard move/resize, then switch display if >1 exist.
         call("openCategory", "agents")
         time.sleep(.4)
         subprocess.run(["wtype", "-k", "Left"], check=True)
@@ -102,6 +115,7 @@ try:
         print("PASS: pinned Agents panel drag, resize, docking, float, keyboard move/resize and display selection" if others else
               "PASS: pinned Agents panel drag, resize, docking, float and keyboard move/resize; display selection skipped (one display)")
 finally:
+    # Restore cursor, unpin/collapse, atomically restore saved pin prefs, and restore recency.
     if pointer:
         try:
             pointer.stdin.write(f"m {cursor['x']} {cursor['y']}\n"); pointer.stdin.flush(); pointer.stdout.readline()

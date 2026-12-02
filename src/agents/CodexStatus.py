@@ -32,11 +32,13 @@ def _read_binding(path):
 
 
 def _valid_session_id(value):
+    """Return True if value is a non-empty, bounded session identifier without NUL bytes."""
     return isinstance(value, str) and 0 < len(value) <= 256 and "\0" not in value
 
 
 def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path("/proc"), home=None):
     """Read bound liveness and discoverable rollout paths in one process traversal."""
+    # Resolve the discoverable rollout root and optional bound rollout stat before scanning /proc.
     sessions = ((Path(home) if home is not None else Path.home()) / ".codex" / "sessions").resolve() if discover else None
     target = None
     if bound_path is not None:
@@ -52,6 +54,7 @@ def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path("/proc
         processes = list(proc_root.iterdir())
     except OSError:
         return bound_open, found
+    # Inspect open file descriptors across running Codex processes for bound liveness and live logs.
     for process in processes:
         if not process.name.isdecimal():
             continue
@@ -83,7 +86,10 @@ def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path("/proc
 
 
 class SessionFollower:
+    """Incrementally tail a Codex rollout JSONL file and track its phase and rate limits."""
+
     def __init__(self, thread_id, path):
+        """Initialize incremental file identity, byte offset, phase, and limit state."""
         self.thread_id = thread_id
         self.path = Path(path)
         self.identity = None
@@ -94,9 +100,11 @@ class SessionFollower:
         self.limits = []
 
     def apply(self, event):
+        """Apply a single parsed Codex rollout event to the follower's phase and limits."""
         payload = event.get("payload") or {}
         kind = payload.get("type")
         if event.get("type") == "event_msg":
+            # Parse rate-limit snapshots and turn lifecycle transitions from event messages.
             if kind == "token_count" and isinstance(payload.get("rate_limits"), dict):
                 limits = []
                 for key in ("primary", "secondary"):
@@ -150,10 +158,12 @@ class SessionFollower:
                 self.waiting.discard(payload.get("call_id"))
 
     def poll(self):
+        """Tail newly appended complete lines from the rollout log and return the current phase."""
         stat = self.path.stat()
         identity = (stat.st_dev, stat.st_ino)
         if identity == self.identity and stat.st_size == self.offset:
             return "waiting" if self.waiting and self.phase == "working" else self.phase
+        # Reset tracked state when the rollout file is rotated or truncated.
         if identity != self.identity or stat.st_size < self.offset:
             self.offset = 0
             self.phase = "inactive"
@@ -187,6 +197,7 @@ class CodexFollower:
     """Track an optional bound Codex session and live open Codex rollout logs."""
 
     def __init__(self, binding, proc_root=Path("/proc"), home=None):
+        """Configure the optional session binding file, /proc root, and follower caches."""
         self.binding = Path(binding) if binding is not None else None
         self.proc_root = Path(proc_root)
         self.home = Path(home) if home is not None else None
@@ -196,6 +207,8 @@ class CodexFollower:
         self.live = {}
 
     def snapshots(self, now, limit):
+        """Return normalized snapshots for the bound session and live open Codex logs."""
+        # Poll the optional bound Codex session binding if present and valid.
         session_id = ""
         title = ""
         bound_path = None
@@ -226,6 +239,7 @@ class CodexFollower:
             bound_path, discover=True, proc_root=self.proc_root, home=self.home
         )
 
+        # Build the bound session snapshot when a bound thread ID is configured.
         bound_snapshot = None
         if session_id:
             if self.bound is not None:
@@ -262,6 +276,7 @@ class CodexFollower:
                 disconnected=disconnected,
             )
 
+        # Poll discovered live rollout logs, skipping guardian subagents, idle subagents, and bound duplicates.
         live = {}
         rows = []
         for path in sorted(open_logs)[:max(0, limit)]:

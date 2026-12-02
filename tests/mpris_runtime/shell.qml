@@ -1,8 +1,12 @@
+// QML runtime harness that drives MusicView controls against the mock MPRIS
+// player on a private session bus and signals MPRIS_RUNTIME_PASS on completion.
 import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
 
 ShellRoot {
+  // Minimal hub adapter exposing synthetic track progress, theme colors, and
+  // no-op preference/i18n hooks needed to mount MusicView standalone.
   QtObject {
     id: testHub
     property var player: Mpris.players.values.length ? Mpris.players.values[0] : null
@@ -26,6 +30,8 @@ ShellRoot {
     function savePreferences() {}
   }
   MusicView { id: musicView; hub: testHub; width: 420 }
+  // Recursively locate a child control by objectName so the timer can invoke
+  // its real click, activate, or Accessible action handlers.
   function findItem(item, name) {
     if (item.objectName === name) return item
     for (let child of item.children || []) {
@@ -35,6 +41,8 @@ ShellRoot {
     return null
   }
   id: root
+  // Wait for the private Synthetic Track player to appear, run paused seek
+  // jumps first, then exercise playback, seek, shuffle, and repeat controls.
   Timer {
     interval: 250; repeat: true; running: true
     property int ticks: 0

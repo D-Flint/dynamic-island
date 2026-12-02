@@ -1,3 +1,5 @@
+// QML driver for TimerState lifecycle and storage-failure runtime checks.
+// Driven across isolated Quickshell restarts via ISLAND_TIMER_TEST_STAGE.
 import QtQuick
 import Quickshell
 
@@ -5,8 +7,10 @@ ShellRoot {
   id: root
   property int step: 0
   property string stage: Quickshell.env("ISLAND_TIMER_TEST_STAGE")
+  // Minimal hub providing locale and the unique test title for completion notices.
   QtObject { id: fakeHub; property string timerLocale: "en_US"; function tr(key) { return key === "timerFinished" ? Quickshell.env("ISLAND_TIMER_TEST_TITLE") : key } }
   TimerState { id: timer; hub: fakeHub }
+  // Execute the requested test stage once TimerState finishes initial file load.
   Timer {
     interval: 350; repeat: true; running: true
     onTriggered: {

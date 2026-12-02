@@ -1,3 +1,4 @@
+// Qt Quick test suite for SettingsView preference controls, category reordering, shortcut submit states, and Saved badge.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -14,6 +15,7 @@ TestCase {
   property var process: null
   property int closeCalls: 0
 
+  // Preferences instance and hub stub wired to SettingsView for isolated UI interaction tests.
   Island.IslandPreferences {
     id: prefs
     connectedScreens: [{name: "eDP-2"}, {name: "DP-3"}]
@@ -62,6 +64,7 @@ TestCase {
     hub: testHub
   }
 
+  // Locate the mock FileView and shortcut Process handles once preferences finish initializing.
   function initTestCase() {
     file = findChild(prefs, "preferences.file")
     process = findChild(prefs, "preferences.shortcutProcess")
@@ -69,6 +72,7 @@ TestCase {
     tryCompare(prefs, "ready", true)
   }
 
+  // Reset view visibility, motion state, shortcut status, and persisted config before each test.
   function init() {
     closeCalls = 0
     settings.visible = false
@@ -83,6 +87,7 @@ TestCase {
     waitForRendering(settings)
   }
 
+  // Verify manual category reordering reveals move controls, retains focus across moves, and persists order.
   function test_manualOrderKeepsFocusAndRemembersOrder() {
     const manual = findChild(settings, "settings.order.manual")
     const recent = findChild(settings, "settings.order.recent")
@@ -108,6 +113,7 @@ TestCase {
     compare(prefs.categoryOrder, ["agents", "timer", "music"])
   }
 
+  // Verify the reduceMotion switch toggles preference state, writes JSON, and updates on external reload.
   function test_motionSwitchTracksPreference() {
     const toggle = findChild(settings, "settings.reduceMotion")
     verify(!toggle.checked)
@@ -122,6 +128,7 @@ TestCase {
     verify(toggle.checked)
   }
 
+  // Verify switch thumb motion behavior and shortcut choice submitState transitions.
   function test_switchThumbAndShortcutSubmitStates() {
     const toggle = findChild(settings, "settings.reduceMotion")
     const thumb = findChild(settings, "settings.reduceMotion.thumb")
@@ -161,6 +168,7 @@ TestCase {
     compare(JSON.parse(file.content).shortcut, "SUPER + CTRL + I")
   }
 
+  // Verify ready gating, Saved badge receipts across pointer/keyboard edits, rapid repeats, and hide reset.
   function test_saveSettingsBadgeAndRapidRepeats() {
     const savedBadge = findChild(settings, "settings.savedBadge")
     const savedLabel = findChild(settings, "settings.savedBadge.label")

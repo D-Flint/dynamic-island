@@ -1,3 +1,4 @@
+// Expanded music panel showing track metadata, animated seek bar, transport controls, and synced lyrics.
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.Mpris
@@ -12,6 +13,7 @@ Column {
   property color accent: "#909090"
   readonly property bool scrubbing: seek.scrubbing
   readonly property bool timedLyrics: !!hub.player && hub.player.positionSupported && hub.lyricStatus === "ready" && hub.lyricLines.length > 0
+  // Shared text styling and flexible-width transport button defaults.
   component Caption: Text {
     textFormat: Text.PlainText; font.family: Style.font.family
     font.pixelSize: 12; color: view.hub.ink
@@ -21,6 +23,7 @@ Column {
     // Let the transport row fit narrower panels while keeping the same order.
     Layout.fillWidth: true
   }
+  // Album artwork (local file URLs only) alongside track title, artist, and playback state.
   Row {
     width: parent.width; spacing: 18
     Rectangle {
@@ -41,6 +44,7 @@ Column {
       Caption { width: parent.width; text: view.hub.tr(view.hub.playing ? "nowPlaying" : "paused"); color: view.accent; font.pixelSize: 11 }
     }
   }
+  // Interactive seek bar with smooth playback interpolation, animated waveform, and time labels.
   Column {
     width: parent.width; spacing: 0
     Item {
@@ -48,6 +52,7 @@ Column {
       objectName: "seek"
       width: parent.width; height: 24
       activeFocusOnTab: enabled; enabled: view.hub.hasMediaProgress && !!view.hub.player && view.hub.player.canSeek
+      // Playback progress, scrub preview state, and waveform animation flags.
       readonly property bool motionEnabled: view.hub.motionEnabled && Style.duration(1) > 0
       readonly property bool smoothPlayback: visible && motionEnabled && view.hub.playing && view.hub.hasMediaProgress
       readonly property real position: view.hub.mediaPosition
@@ -62,6 +67,7 @@ Column {
       property real previousPosition: position
       property real shownFraction: 0
 
+      // Scrub preview tracking, MPRIS seek dispatch, and smooth progress interpolation.
       function previewAt(x) {
         const candidate = Music.seekPosition(x / width, view.hub.mediaLength)
         previewPosition = candidate === null ? -1 : candidate
@@ -122,12 +128,14 @@ Column {
       // Keep the released position visible until MPRIS reports it or times out.
       Timer { id: seekConfirmation; interval: 1000; onTriggered: seek.clearPreview() }
 
+      // Screen-reader slider actions and left/right arrow 5-second keyboard seeking.
       Accessible.role: Accessible.Slider; Accessible.name: view.hub.tr("seek")
       Accessible.description: view.hub.hasMediaProgress ? view.hub.tr("playbackPosition").arg(view.hub.formatTime(view.hub.mediaPosition)).arg(view.hub.formatTime(view.hub.mediaLength)) : view.hub.tr("positionUnavailable")
       Accessible.onIncreaseAction: if (enabled) view.hub.player.seek(5)
       Accessible.onDecreaseAction: if (enabled) view.hub.player.seek(-5)
       Keys.onLeftPressed: view.hub.player.seek(-5)
       Keys.onRightPressed: view.hub.player.seek(5)
+      // Progress track that expands on hover/scrub and renders an animated sine wave while playing.
       Rectangle {
         id: track
         objectName: "seekTrack"
@@ -194,6 +202,7 @@ Column {
           }
         }
       }
+      // Draggable seek thumb, keyboard focus outline, and pointer scrubbing handlers.
       Rectangle {
         objectName: "seekThumb"
         width: 12; height: width; radius: width / 2
@@ -229,12 +238,14 @@ Column {
         onCanceled: seek.clearPreview()
       }
     }
+    // Elapsed and total track duration labels using tabular numerals.
     Row {
       width: parent.width
       Caption { width: parent.width / 2; text: view.hub.hasMediaProgress ? view.hub.formatTime(seek.previewPosition >= 0 ? seek.previewPosition : seek.position) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
       Caption { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: view.hub.hasMediaProgress ? view.hub.formatTime(view.hub.mediaLength) : "—"; color: view.hub.mutedInk; font.pixelSize: 10; font.features: { "tnum": 1 } }
     }
   }
+  // MPRIS playback controls: shuffle, previous, -10s, play/pause, +10s, next, and repeat.
   RowLayout {
     anchors.horizontalCenter: parent.horizontalCenter
     width: Math.min(view.width, implicitWidth); spacing: 8
@@ -258,11 +269,13 @@ Column {
     TransportButton { objectName: "next"; text: "󰒭"; accessibleName: hub.tr("next"); enabled: !!hub.player && hub.player.canGoNext; onClicked: hub.player.next() }
     TransportButton { objectName: "repeat"; checkable: true; text: hub.player && hub.player.loopState === MprisLoopState.Track ? "󰑘" : "󰑖"; accessibleName: hub.tr(!hub.player || hub.player.loopState === MprisLoopState.None ? "repeatOff" : hub.player.loopState === MprisLoopState.Playlist ? "repeatPlaylist" : "repeatTrack"); visible: !!hub.player && hub.player.loopSupported; enabled: !!hub.player && hub.player.canControl; selected: !!hub.player && hub.player.loopState !== MprisLoopState.None; accent: view.accent; onClicked: hub.player.loopState = hub.player.loopState === MprisLoopState.None ? MprisLoopState.Playlist : hub.player.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None }
   }
+  // Header row for toggling the synced lyrics display preference.
   Row {
     width: parent.width
     Caption { width: parent.width - 100; anchors.verticalCenter: parent.verticalCenter; text: view.hub.tr("syncedLyrics"); color: view.hub.mutedInk; font.pixelSize: 11 }
     IslandButton { objectName: "lyricsToggle"; checkable: true; hub: view.hub; width: 100; height: 28; text: hub.tr(view.prefs.lyricsVisible ? "hideLyrics" : "showLyrics"); selected: view.prefs.lyricsVisible; accent: view.accent; onClicked: view.prefs.setLyricsVisible(!view.prefs.lyricsVisible) }
   }
+  // Auto-scrolling synced lyrics list with a fallback status caption when lyrics are unavailable.
   Item {
     visible: view.prefs.lyricsVisible; width: parent.width
     height: view.timedLyrics ? 2 * lyrics.rowHeight + (lyrics.currentItem ? lyrics.currentItem.height : lyrics.rowHeight) : 44

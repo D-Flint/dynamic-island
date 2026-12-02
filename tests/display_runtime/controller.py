@@ -1,4 +1,8 @@
-"""Check the real Lua hook and controller on a private nested Hyprland instance."""
+"""Check the real Lua hook and controller on a private nested Hyprland instance.
+
+Exercises temporary-output fallback recovery, monitor reconnection, pending
+preview cancellation on topology changes, and fresh-session restoration.
+"""
 
 from contextlib import contextmanager
 import json
@@ -14,6 +18,7 @@ DISPLAY = Path(__file__).resolve().parents[2] / "src/display"
 
 
 def wait_for(read, predicate):
+    """Poll `read()` until `predicate(value)` holds or a 10s deadline expires."""
     deadline = time.monotonic() + 10
     value = None
     while time.monotonic() < deadline:
@@ -26,6 +31,7 @@ def wait_for(read, predicate):
 
 @contextmanager
 def session(directory, config, base_env):
+    """Run an isolated nested Hyprland session and yield `(command, request)` helpers."""
     # Give the compositor its own Wayland socket, IPC and user state. The
     # short directory keeps the Hyprland IPC paths within Unix socket limits.
     directory.mkdir(mode=0o700)
@@ -56,14 +62,18 @@ def session(directory, config, base_env):
 
 
 def enabled(state):
+    """Return the names of currently enabled displays from a controller snapshot."""
     return [row["name"] for row in state.get("displays", []) if row["enabled"]]
 
 
 def main():
+    """Run two nested Hyprland sessions covering display recovery and persistence."""
     env = os.environ.copy()
     env["WAYLAND_DISPLAY"] = str(Path(env["XDG_RUNTIME_DIR"]) / env["WAYLAND_DISPLAY"])
     env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
     with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
+        # Prepare isolated controller state and a Hyprland Lua config hooking
+        # DisplayRules.lua and DisplayController.py with headless test outputs.
         root = Path(temporary)
         env["XDG_STATE_HOME"] = str(root / "state")
         config = root / "hyprland.lua"
@@ -76,6 +86,7 @@ hl.monitor({{output = "DP-test", transform = 1}})
 finish("{DISPLAY}/DisplayController.py")
 ''')
 
+        # Helpers for driving headless compositor outputs and preview transactions.
         def add(command, name):
             assert command("hyprctl", "output", "create", "headless", name) == "ok"
 
@@ -89,6 +100,9 @@ finish("{DISPLAY}/DisplayController.py")
             return state
 
         with session(root / "a", config, env) as (command, request):
+            # Session A: switch exclusively to DP-test, verify fallback to eDP-test
+            # on disconnect, verify rule re-application on reconnect, and confirm
+            # an unconfirmed preview cancels when another output connects.
             add(command, "eDP-test")
             add(command, "DP-test")
             initial = wait_for(request, lambda state: len(enabled(state)) >= 3)
@@ -116,6 +130,8 @@ finish("{DISPLAY}/DisplayController.py")
             assert portrait["transform"] == 1, canceled
 
         with session(root / "b", config, env) as (command, request):
+            # Session B: verify a fresh compositor restores saved state across
+            # incremental headless output connections.
             # A fresh compositor starts without the saved external display.
             assert request()["fallback"]
             add(command, "eDP-test")

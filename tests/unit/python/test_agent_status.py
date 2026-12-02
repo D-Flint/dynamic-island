@@ -1,4 +1,4 @@
-"""Harness integration: isolated local state, no models or real conversations."""
+"""Harness integration tests: verifies AgentStatus, Codex, Hermes, and Antigravity tracking with isolated local state."""
 import json
 import os
 from pathlib import Path
@@ -19,7 +19,10 @@ AGENTS_SOURCE = Path(__file__).resolve().parents[3] / "src/agents"
 
 
 class AgentTests(unittest.TestCase):
+    """Integration tests for AgentFollower polling, pinning, expiry, and harness adapters."""
+
     def setUp(self):
+        """Create an isolated temp directory with synthetic proc, sessions, and providers."""
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
@@ -38,6 +41,7 @@ class AgentTests(unittest.TestCase):
         )
 
     def open_codex_log(self, target, pid="123", fd_name="1"):
+        """Create a fake /proc/<pid>/fd symlink and codex exe link pointing to target."""
         fd_dir = self.proc / str(pid) / "fd"
         fd_dir.mkdir(parents=True, exist_ok=True)
         exe = fd_dir.parent / "exe"
@@ -50,6 +54,7 @@ class AgentTests(unittest.TestCase):
         return link
 
     def test_live_codex_is_discovered_then_removed_on_close(self):
+        """Verify live Codex rollout logs transition working -> ready -> offline on close."""
         log = self.sessions / 'rollout-live.jsonl'
         log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'live-id'}}) + '\n' +
                        json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
@@ -63,12 +68,14 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(self.codex.live)
 
     def test_discovery_ignores_malformed_session_header(self):
+        """Ensure malformed session_meta lines do not create phantom active sessions."""
         log = self.sessions / 'rollout-bad.jsonl'
         log.write_text('{invalid}\n')
         self.open_codex_log(log)
         self.assertEqual(self.follower.poll()['phase'], 'offline')
 
     def test_completed_and_internal_subagents_do_not_remain_as_ready(self):
+        """Verify subagent/guardian rollouts go offline once completed instead of staying ready."""
         log = self.sessions / 'rollout-child.jsonl'
         log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'child', 'source': {'subagent': 'thread'}}}) + '\n' +
                        json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
@@ -83,6 +90,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.poll()['phase'], 'offline')
 
     def test_one_proc_walk_per_poll_checks_bound_and_discovered_sessions(self):
+        """Verify snapshots walk /proc once per poll and handle inode replacement and bad bindings."""
         def session(path, session_id):
             path.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': session_id}}) + '\n' +
                             json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
@@ -119,6 +127,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(phases(), {})
 
     def test_each_provider_and_session_is_isolated_and_pinning_survives(self):
+        """Verify provider/session namespaces stay separate and explicit pinning survives new sessions."""
         publish(self.directory, "opencode", "same", "working")
         publish(self.directory, "commandcode", "same", "waiting")
         self.assertEqual(self.follower.poll()["provider"], "commandcode")
@@ -131,11 +140,13 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.poll()["sessionId"], "missing")
 
     def test_invalid_pin_does_not_silently_follow_other_sessions(self):
+        """Ensure corrupt selection JSON yields offline rather than auto-switching."""
         publish(self.directory, "opencode", "a", "working")
         self.selection.write_text("[")
         self.assertEqual(self.follower.poll()["phase"], "offline")
 
     def test_stale_or_dead_reporter_is_unavailable_not_ready(self):
+        """Verify expired TTL or dead ownerPid normalizes to offline."""
         publish(self.directory, "opencode", "a", "working", ttl=30)
         record = read_json(record_path(self.directory, "opencode", "a"))
         self.assertEqual(normalize(record, record["updatedAt"] + 31)["phase"], "offline")
@@ -144,6 +155,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(normalize(record, time.time())["phase"], "offline")
 
     def test_malformed_partial_future_and_oversized_records_do_not_hide_work(self):
+        """Verify corrupt, NaN, oversized, or future-dated state files do not mask healthy sessions."""
         publish(self.directory, "opencode", "a", "working")
         (self.directory / "broken.json").write_text('{"phase":')
         publish(self.directory, "commandcode", "b", "waiting")
@@ -159,12 +171,14 @@ class AgentTests(unittest.TestCase):
             normalize(record, time.time())
 
     def test_identifiers_cannot_escape_state_directory(self):
+        """Ensure path traversal in session or provider names cannot escape the state directory."""
         path = record_path(self.directory, "custom-agent", "../../outside")
         self.assertEqual(path.parent, self.directory)
         with self.assertRaises(ValueError):
             publish(self.directory, "../outside", "a", "working")
 
     def test_codex_bootstrap_continues_and_returns_after_other_harness_finishes(self):
+        """Verify bound Codex outranks duplicate bridge records and resumes focus when other work finishes."""
         log = self.directory / "rollout"
         log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
                        json.dumps({"type": "event_msg", "payload": {"type": "task_started"}}) + "\n")
@@ -180,6 +194,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.poll()["provider"], "codex")
 
     def test_codex_limits_are_attributed_and_expire_at_reset(self):
+        """Verify Codex rate-limit metadata carries window/source and preserves data past reset."""
         log = self.directory / "rollout"
         log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
                        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
@@ -192,6 +207,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.snapshots(2000000001)[0]["metadata"]["limits"], limits)  # UI marks expired reports as awaiting.
 
     def test_codex_closed_and_reopened_session_transitions(self):
+        """Verify bound Codex reports session-closed with cleared metadata and recovers on reopen."""
         log = self.directory / 'rollout'
         log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'codex-id'}}) + '\n' +
                        json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
@@ -205,6 +221,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.snapshots(3)[0]['phase'], 'ready')
 
     def test_quota_observation_survives_heartbeat_without_invented_time(self):
+        """Verify valid UTC observedAt is preserved across heartbeats while invalid timestamps are dropped."""
         observed = "2026-11-11T10:00:00Z"
         display = {"limits": [{"source": "Provider", "window": "5h", "usedPercent": 42,
                                "observedAt": observed},
@@ -222,6 +239,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(next(r for r in second if r["sessionId"] == "observed")["metadata"], row["metadata"])
 
     def test_antigravity_background_and_error_are_not_success(self):
+        """Verify Antigravity hook translation maps blocking tools, partial stops, errors, and aborts."""
         def phase(event, **payload):
             return hook_status("antigravity", event, {"conversationId": "a", **payload})[1]
         self.assertEqual(phase("PreInvocation"), "working")
@@ -234,6 +252,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(phase("Stop", terminationReason="max_steps_exceeded"), "interrupted")
 
     def test_antigravity_terminal_hooks_expire_without_a_heartbeat(self):
+        """Verify terminal Antigravity phases expire after 120s while working stays live within TTL."""
         for phase in ("ready", "interrupted", "error", "inactive"):
             publish(self.directory, "antigravity", phase, phase, ttl=3600)
             record = read_json(record_path(self.directory, "antigravity", phase))
@@ -244,6 +263,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(normalize(record, record["updatedAt"] + 121)["phase"], "working")
 
     def test_installed_antigravity_hook_contract_and_private_metadata(self):
+        """Verify hook installation preserves existing gates, is idempotent, and redacts user prompts."""
         home = self.directory / "home"
         existing = home / ".gemini/config/hooks.json"
         existing.parent.mkdir(parents=True)
@@ -272,6 +292,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(json.loads(output)["phase"], "ready")
 
     def test_malformed_hook_fails_open(self):
+        """Verify invalid hook stdin payloads exit zero with an empty JSON object."""
         for raw in ('[]', '{', '{"conversationId":null}', '"bad"'):
             result = subprocess.run([sys.executable, str(AGENTS_SOURCE / "AgentStatus.py"), "--directory", str(self.directory),
                                      "hook", "--provider", "antigravity", "--event", "PreToolUse"],
@@ -280,6 +301,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), {})
 
     def test_custom_harness_cli_reporting_and_persistent_selection(self):
+        """Verify CLI report, select, and auto subcommands control follower focus."""
         command = [sys.executable, str(AGENTS_SOURCE / "AgentStatus.py"), "--directory", str(self.directory)]
         subprocess.run(command + ["report", "--provider", "custom-agent", "--session", "custom-id",
                                   "--phase", "working", "--title", "<b>Plain title</b>"], check=True)
@@ -293,6 +315,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.follower.poll()["provider"], "opencode")
 
     def test_opt_in_metadata_is_bounded_and_limits_are_attributed_not_inferred(self):
+        """Verify metadata strips control chars/private keys, caps context length, and validates limits."""
         clean = metadata({"action": "Running\n tests\x00", "project": "<img src='https://invalid'>",
                           "context": "x" * 1000, "prompt": "PRIVATE", "output": "PRIVATE",
                           "command": "echo PRIVATE", "activity": "made-up",
@@ -312,6 +335,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(metadata(["invalid"]), {})
 
     def test_observed_lifecycle_timeline_and_expiry_clear_private_context_and_usage(self):
+        """Verify timeline deduplicates heartbeats, bounds history to 12 entries, and clears state on expiry."""
         display = {"action": "Running tests", "tool": "unittest", "model": "Reported model",
                    "limits": [{"source": "Fixture", "window": "5h", "usedPercent": 31}]}
         publish(self.directory, "opencode", "a", "working", ttl=30, display=display)
@@ -336,6 +360,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(expired["timeline"][-1]["phase"], "offline")
 
     def test_metadata_cli_and_invalid_inputs_do_not_publish_commands(self):
+        """Verify CLI metadata filtering strips commands and rejects malformed JSON, oversized payloads, and bad TTLs."""
         command = [sys.executable, str(AGENTS_SOURCE / "AgentStatus.py"), "--directory", str(self.directory),
                    "report", "--provider", "custom", "--session", "a", "--phase", "working"]
         subprocess.run(command + ["--metadata-json", '{"action":"Testing","command":"PRIVATE"}'], check=True)
@@ -348,6 +373,7 @@ class AgentTests(unittest.TestCase):
                 publish(self.directory, "custom", "a", "ready", ttl=bad)
 
     def test_session_duplicates_empty_binding_and_snapshot_bound(self):
+        """Verify empty polling returns [] and snapshot lists are capped at 128 entries."""
         self.assertEqual(self.follower.poll(include_snapshots=True)["snapshots"], [])
         for i in range(132):
             publish(self.directory, "custom", str(i), "ready")
@@ -358,7 +384,10 @@ if __name__ == "__main__":
     unittest.main()
 
 class AntigravityCliTests(unittest.TestCase):
+    """Unit tests for Antigravity statusLine translation, hook coexistence, and installer chaining."""
+
     def test_status_line_preserves_distinct_buckets_and_state(self):
+        """Verify translate extracts model, waiting state, and valid non-disabled quota buckets."""
         from AntigravityStatus import translate
         session, phase, data = translate({"conversation_id": "conv", "agent_state": "tool_use",
             "tool_confirmation_pending": True, "model": {"display_name": "Model"},
@@ -372,6 +401,7 @@ class AntigravityCliTests(unittest.TestCase):
         self.assertIsNone(translate({"conversation_id": ""}))
 
     def test_new_cli_snapshot_replaces_quota_without_retaining_old_buckets(self):
+        """Verify newer statusLine publishes overwrite earlier quota snapshots cleanly."""
         from AntigravityStatus import translate
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -383,6 +413,7 @@ class AntigravityCliTests(unittest.TestCase):
             self.assertEqual(row["metadata"]["limits"][0]["remainingPercent"], 40)
 
     def test_hook_preserves_live_cli_quota(self):
+        """Verify hook Stop updates preserve existing ownerPid and live CLI quota metadata."""
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             display = {"limits": [{"window": "gemini-5h", "source": "CLI", "remainingPercent": 30}]}
@@ -397,6 +428,7 @@ class AntigravityCliTests(unittest.TestCase):
             self.assertEqual(row["metadata"]["limits"][0]["remainingPercent"], 30)
 
     def test_install_chains_existing_statusline_and_is_idempotent(self):
+        """Verify installer wraps an existing statusLine command with --delegate without duplicating on rerun."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             settings = home / ".gemini/antigravity-cli/settings.json"

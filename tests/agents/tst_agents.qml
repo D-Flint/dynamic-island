@@ -1,3 +1,4 @@
+// Qt Quick test suite for AgentView session listing, quota display, focus, and detail transitions.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -10,6 +11,7 @@ TestCase {
   when: windowShown
   visible: true
   property var snapshots: []
+  // Synthetic hub stub supplying projection bindings, translation keys, and selection callbacks.
   QtObject {
     id: hub
     property date clock: new Date()
@@ -35,13 +37,16 @@ TestCase {
     function selectAgent(provider, session) { selectedAgentKey = provider + "\0" + session; agentsView = "detail"; view.focusDetail() }
   }
   SignalSpy { id: clusterChanges; target: hub; signalName: "agentClusterChanged" }
+  // Host scene sizing the AgentView inside a dark background container.
   Rectangle {
     id: scene
     width: 500; height: view.implicitHeight + 32; color: "#08090B"
     Island.AgentView { id: view; hub: hub; x: 16; y: 16; width: parent.width - 32 }
   }
+  // Helper accessors and fixture factory for synthetic agent snapshots.
   function child(name) { return findChild(view, name) }
   function live(phase, metadata) { return {provider: "fixture", providerLabel: "Fixture", sessionId: "one", phase: phase, metadata: metadata || {}, source: "Synthetic fixture", timeline: [{phase: phase, at: 1794227400}]} }
+  // Reset view, hub selection, clock, and pointer position before each test case.
   function init() {
     mouseMove(test, test.width - 1, test.height - 1)
     test.forceActiveFocus()
@@ -53,6 +58,7 @@ TestCase {
     child("agentSessions").contentY = 0
     waitForRendering(view)
   }
+  // Verify remaining quota percentages, awaiting/unavailable labels, and meter fill width.
   function test_remaining_quota_labels() {
     compare(view.limitValues({usedPercent: 4}), "quotaRemaining 96")
     compare(view.overviewValue({usedPercent: 4}), "quotaRemaining 96")
@@ -66,6 +72,7 @@ TestCase {
     verify(!!meter)
     compare(meter.width, meter.parent.width * 0.96)
   }
+  // Verify capacity clock ticks update countdown labels without re-emitting clusters until reset boundaries.
   function test_capacity_clock_only_publishes_at_resets() {
     const resetAt = "2026-11-11T13:00:00Z"
     const deadline = Date.parse(resetAt)
@@ -83,6 +90,7 @@ TestCase {
     compare(view.resetText(report), "quotaResetMinutes 1")
     compare(clusterChanges.count, 0)
 
+    // Crossing the reset deadline marks the window awaiting while keeping row delegates intact.
     hub.clock = new Date(deadline)
     compare(hub.agentCluster.capacities[0].windows[0].status, "awaiting")
     compare(view.resetText(hub.agentCluster.capacities[0].windows[0]), "quotaResetPassed")
@@ -90,6 +98,7 @@ TestCase {
     verify(hub.agentCluster.agents === rows)
     compare(child("agentRow-one"), delegate)
 
+    // Stepping past or back across the deadline only publishes on actual status transitions.
     hub.clock = new Date(deadline + 1000)
     compare(clusterChanges.count, 1)
     hub.clock = new Date(deadline - 1000)
@@ -99,11 +108,13 @@ TestCase {
 
     // A newer report and reset replace the projection even if the wall clock
     // hasn't ticked since the earlier window expired.
+    // Crossing the reset deadline marks the window awaiting while keeping row delegates intact.
     hub.clock = new Date(deadline)
     snapshots = [live("working", {limits: [{window: "5h", source: "Fixture", usedPercent: 5, resetAt: "2026-11-11T18:00:00Z"}]})]
     compare(hub.agentCluster.capacities[0].windows[0].status, "available")
     compare(view.overviewValue(hub.agentCluster.capacities[0].windows[0]), "quotaRemaining 95")
   }
+  // Verify keyboard navigation into detail view preserves selection across snapshot updates and returns to list.
   function test_keyboard_selection_and_stability() {
     const row = child("agentRow-one")
     row.forceActiveFocus(); keyClick(Qt.Key_Return)
@@ -113,6 +124,7 @@ TestCase {
     child("agentsBack").forceActiveFocus(); keyClick(Qt.Key_Space)
     compare(hub.agentsView, "list"); compare(hub.selectedAgentKey, "fixture\0one")
   }
+  // Verify detail view handles missing sessions and offline snapshots without showing stale action or quota data.
   function test_exact_missing_and_expired_selection() {
     hub.selectAgent("fixture", "one")
     snapshots = [{provider: "other", sessionId: "two", phase: "working"}]
@@ -123,6 +135,7 @@ TestCase {
     compare(hub.agentCluster.total, 0); compare(view.detail.action, "")
     compare(view.detail.quota.status, "unavailable")
   }
+  // Verify HTML-like action text stays plain text and non-5h quota windows render with distinct titles.
   function test_plain_text_and_window_separation() {
     snapshots = [live("waiting", {action: "<img src='https://invalid'>", model: "Reported model", project: "Fixture", tool: "tests", limits: [
       {window: "weekly", source: "Provider weekly", usedPercent: 72},
@@ -137,6 +150,7 @@ TestCase {
     compare(view.limitTitle(view.detail.limits[1]), "quotaUnspecified")
     verify(!findChild(view, "approve")); verify(!findChild(view, "cancel"))
   }
+  // Standalone AgentIcon fixture and test verifying activity ring rotation under motion and visibility toggles.
   Island.AgentIcon { id: icon; phase: "working"; activity: "executing"; motion: true }
   function test_state_motion_and_reduced_motion() {
     icon.visible = true; icon.phase = "working"; icon.activity = "executing"; icon.motion = true
@@ -154,6 +168,7 @@ TestCase {
     icon.visible = true; compare(icon.rotating, true)
     icon.phase = "ready"
   }
+  // Verify session row status icon tracks hub.motionEnabled and preserves compact row height.
   function test_session_status_motion() {
     hub.motionEnabled = true
     snapshots = [live("working", {activity: "executing"})]
@@ -165,6 +180,7 @@ TestCase {
     snapshots = [live("ready")]
     compare(child("agentRow-one").height, 44)
   }
+  // Verify oversized metadata truncates cleanly within narrow view widths without clipping header controls.
   function test_long_metadata_and_narrow_layout() {
     snapshots = [live("working", {action: "Long action ".repeat(40), project: "<b>".repeat(100), model: "M".repeat(300), tool: "tool ".repeat(40)})]
     hub.selectAgent("fixture", "one")
@@ -174,6 +190,7 @@ TestCase {
     verify(child("agentsBack").x + child("agentsBack").width <= view.width)
     view.width = 468
   }
+  // Verify inspecting a secondary agent leaves followed primary intact until explicitly switched or reset.
   function test_inspection_and_explicit_following() {
     snapshots = [live("working"), {provider: "other", sessionId: "two", phase: "ready"}]
     hub.followAgent("fixture", "one")
@@ -187,6 +204,7 @@ TestCase {
     hub.followAutomatically(); compare(hub.agentCluster.primary.sessionId, "one")
     compare(view.detail.sessionId, "two")
   }
+  // Verify focused list rows retain delegate identity, focus, and scroll position across updates and detail round-trips.
   function test_scroll_focus_and_deferred_ordering() {
     let many = []
     for (let i = 0; i < 12; i++) many.push({provider: "fixture", sessionId: "s" + String(i).padStart(2, "0"), phase: "ready", metadata: {name: "Duplicate"}})
@@ -196,6 +214,7 @@ TestCase {
     const list = child("agentSessions")
     const scroll = list.contentY
     const position = row.y
+    // Reordering phase updates must not displace focus or scroll offset, and detail round-trip restores focus.
     many = many.map((r, i) => Object.assign({}, r, {phase: i === 6 ? "waiting" : "working"}))
     snapshots = many; wait(0)
     compare(child("agentRow-s06"), row); verify(row.activeFocus)
@@ -205,6 +224,7 @@ TestCase {
     compare(child("agentRow-s06"), row); verify(row.activeFocus); compare(list.contentY, scroll)
     keyClick(Qt.Key_Tab); wait(0); verify(!row.activeFocus)
   }
+  // Verify detail-view capacity link, Escape, and Backspace return to list with appropriate focus restoration.
   function test_capacity_link_and_escape() {
     snapshots = [live("working", {limits: [{window: "5h", source: "Fixture", usedPercent: 40}]})]
     view.inspect(hub.agentCluster.agents[0], false)
@@ -216,6 +236,7 @@ TestCase {
     view.inspect(hub.agentCluster.agents[0], false)
     keyClick(Qt.Key_Backspace); compare(hub.agentsView, "list")
   }
+  // Verify pointer reveal transitions and safe settlement when interrupted by collapse, motion disable, or hiding.
   function test_pointer_reveal_and_interruption() {
     hub.motionEnabled = true
     mouseClick(child("agentRow-one"), 20, 20)
@@ -230,6 +251,7 @@ TestCase {
     view.visible = false; compare(view.opacity, 1)
     view.visible = true; hub.motionEnabled = false
   }
+  // Verify empty cluster layout, legacy capacity focus stability, and cancelled pointer activation guard.
   function test_zero_sessions_and_legacy_capacity_focus() {
     snapshots = []; wait(0)
     compare(hub.agentCluster.total, 0); compare(hub.agentCluster.capacities.length, 0)
@@ -249,6 +271,7 @@ TestCase {
     back.forceActiveFocus(); keyClick(Qt.Key_Space)
     compare(hub.agentsView, "list"); compare(view.opacity, 1)
   }
+  // Verify hovering a list row freezes reordering until the pointer exits the list.
   function test_pointer_keeps_rows_still_until_list_exit() {
     snapshots = [live("working"), {provider: "fixture", sessionId: "two", phase: "ready"}]
     waitForRendering(view)
@@ -262,6 +285,7 @@ TestCase {
     mouseMove(test, test.width - 1, test.height - 1)
     tryCompare(second, "y", 0)
   }
+  // Render a populated waiting-agent detail scene to ensure clean visual layout without runtime warnings.
   function test_render_fixture() {
     snapshots = [live("waiting", {name: "Synthetic agent", action: "Approval needed in the agent app", model: "Reported model", project: "Demonstration project", tool: "test runner", limits: [
       {window: "5h", source: "Synthetic provider fixture", usedPercent: 31, remainingPercent: 69, resetAt: "2026-11-09T20:00:00Z"},
@@ -272,6 +296,7 @@ TestCase {
 
   }
 
+  // Verify followSession button shows inline confirmation on activation and resets when auto-follow resumes.
   function test_followSessionInlineConfirmation() {
     snapshots = [live("working"), {provider: "other", sessionId: "two", phase: "ready"}]
     view.inspect(hub.agentCluster.agents[1], false)

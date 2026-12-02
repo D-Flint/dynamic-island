@@ -1,4 +1,9 @@
-"""Check the desktop agent monitor across the Island toggle and retry delay."""
+"""Check the desktop agent monitor across the Island toggle and retry delay.
+
+Exercises the live `omarchy-shell` toggle and installed `AgentStatus.py`
+follower process, verifying automatic restart after SIGTERM, retry
+cancellation when disabled, and restoration of the original enabled state.
+"""
 
 import json
 import os
@@ -13,14 +18,17 @@ FOLLOWER = Path.home() / ".config/omarchy/plugins/d-flint.osd/AgentStatus.py"
 
 
 def island(action):
+    """Send an `omarchy-shell island` IPC action and return trimmed stdout."""
     return subprocess.check_output(["omarchy-shell", "island", action], text=True).strip()
 
 
 def enabled():
+    """Return whether the live island is currently enabled."""
     return json.loads(island("state"))["islandEnabled"]
 
 
 def monitor_pids():
+    """Return PIDs of running `AgentStatus.py follow --snapshots` user processes."""
     pattern = rf"^(/usr/bin/)?python3 -u {re.escape(str(FOLLOWER))} follow --snapshots$"
     result = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", pattern], capture_output=True, text=True)
     if result.returncode != 1:
@@ -29,6 +37,7 @@ def monitor_pids():
 
 
 def wait_for_monitor(expected):
+    """Poll until the running monitor process count matches `expected` (0 or 1)."""
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         pids = monitor_pids()
@@ -39,8 +48,10 @@ def wait_for_monitor(expected):
 
 
 def main():
+    """Verify agent monitor start/stop, crash retry, and pending retry cancellation."""
     original = enabled()
     try:
+        # Confirm initial monitor state matches the toggle, then cycle to enabled.
         wait_for_monitor(original)
         if original:
             island("keyboard")
@@ -54,6 +65,8 @@ def main():
         (second_pid,) = wait_for_monitor(True)
         assert second_pid != first_pid
 
+        # Kill again and immediately disable the island so any queued restart
+        # timer must be canceled rather than reviving the poller while disabled.
         os.kill(second_pid, signal.SIGTERM)
         wait_for_monitor(False)
         island("keyboard")
@@ -67,6 +80,7 @@ def main():
         island("keyboard")
         wait_for_monitor(False)
     finally:
+        # Restore the user's original island toggle state and verify monitor count.
         if enabled() != original:
             island("keyboard")
         wait_for_monitor(original)

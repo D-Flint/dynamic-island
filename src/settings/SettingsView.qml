@@ -5,8 +5,12 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import qs.Commons
 
+// Settings view inside the Dynamic Island hub: manages appearance, target
+// display, activity preference/order, global Hyprland shortcut, reduced
+// motion, and quick access to timer setup.
 Column {
   id: view
+  // ---- Inputs, choice models, and transient feedback state ----
   required property var hub
   readonly property var prefs: hub.preferences
   readonly property int labelWidth: 96
@@ -22,6 +26,7 @@ Column {
   readonly property bool savedBadgeMotion: view.visible && view.motionActive && !view.instantSavedFeedback
   spacing: 12
 
+  // ---- Save confirmation timers, shortcut watcher, and visibility resets ----
   Timer { id: shortcutSuccessTimer; interval: 1600; onTriggered: view.confirmedShortcut = "" }
   // Clear transient Saved receipt without locking repeat settings changes.
   Timer { id: settingsSavedTimer; interval: 1400; onTriggered: { view.settingsSaved = false; view.instantSavedFeedback = false } }
@@ -70,11 +75,13 @@ Column {
     savedBadgeRow.opacity = 1
   }
 
+  // Formats Hyprland binding strings into readable UI labels.
   function shortcutLabel(value) {
     return value === "off" ? hub.tr("off") : value.replace("SUPER", "Super")
       .replace("ALT", "Alt").replace("CTRL", "Ctrl").replace(/\s*\+\s*/g, "+")
   }
 
+  // ---- Reusable typography, layout, and radio-chip primitives ----
   component Caption: Text {
     textFormat: Text.PlainText
     font.family: Style.font.family
@@ -142,6 +149,7 @@ Column {
     }
   }
 
+  // ---- Header with animated Saved confirmation badge ----
   RowLayout {
     width: parent.width
     spacing: 8
@@ -177,6 +185,7 @@ Column {
     }
   }
 
+  // ---- Appearance section: shape, placement, compact width, and display ----
   Column {
     width: parent.width
     spacing: 5
@@ -243,6 +252,7 @@ Column {
 
   Divider {}
 
+  // ---- Activities section: preferred activity and auto/manual ordering ----
   Column {
     width: parent.width
     spacing: 5
@@ -333,6 +343,7 @@ Column {
 
   Divider {}
 
+  // ---- Controls section: global shortcut, reduced motion switch, and timer ----
   Column {
     width: parent.width
     spacing: 5
@@ -377,6 +388,7 @@ Column {
         else { shortcutResultReveal.stop(); opacity = 1 }
       }
     }
+    // Custom switch control with instant keyboard settle and reduced-motion respect.
     Setting {
       title: view.hub.tr("reducedMotion")
       Controls.Switch {

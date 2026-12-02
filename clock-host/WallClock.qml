@@ -1,6 +1,7 @@
 import QtQuick
 import "Model.js" as Model
 
+// Epoch-aligned timer for Dynamic Island's clock-host widget and calendar panel.
 // Stands in for Quickshell's SystemClock, which schedules its next tick from
 // local wall time. In the hour repeated when daylight saving ends, that target
 // resolves to the first pass through the hour, so the delay comes out negative,
@@ -13,6 +14,7 @@ Timer {
   property int step: 60000
   property date date: new Date()
 
+  // Align each timer cycle to the next whole step boundary (1 s or 1 min).
   function arm() {
     interval = Model.msUntilNextTick(Date.now(), step)
     restart()

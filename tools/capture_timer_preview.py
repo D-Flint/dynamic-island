@@ -8,15 +8,18 @@ import time
 
 from layout import PLUGIN_FILES
 
+# Repository root and review-assets directory for timer preview artifacts.
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "review-assets"
 
 
 def ipc(*args):
+    """Invoke an `omarchy-shell island` IPC subcommand and return stripped stdout."""
     return subprocess.check_output(["omarchy-shell", "island", *args], text=True).strip()
 
 
 def capture_layer(namespace, destination):
+    """Capture the full Hyprland layer surface matching namespace with grim."""
     layers = json.loads(subprocess.check_output(["hyprctl", "layers", "-j"], text=True))
     layer = next(layer for monitor in layers.values() for level in monitor["levels"].values()
                  for layer in level if layer["namespace"] == namespace)
@@ -24,12 +27,14 @@ def capture_layer(namespace, destination):
     subprocess.run(["grim", "-g", region, str(destination)], check=True)
 
 
+# Open live timer setup in the installed island and capture the desktop layer.
 ipc("timerSetup")
 time.sleep(0.8)
 snapshot = json.loads(ipc("state"))
 # The installed hub and both existing panels share this 620px-tall desktop region.
 capture_layer("dynamic-island", ASSETS / "timer-session-desktop.png")
 
+# Stage a temporary standalone Quickshell timer sample and capture its preview layer.
 with tempfile.TemporaryDirectory(prefix="island-timer-design-") as directory:
     preview = Path(directory)
     (preview / "shell.qml").write_text((ASSETS / "timer-design/shell.qml").read_text())
@@ -46,6 +51,7 @@ with tempfile.TemporaryDirectory(prefix="island-timer-design-") as directory:
             process.terminate()
             process.wait(timeout=5)
 
+# Write preview metadata summarizing both captures and deferred timer checks.
 record = {
     "status": "design-preview-ready; detailed verification deferred",
     "uiRevision": snapshot["uiRevision"],

@@ -1,9 +1,12 @@
 import QtQuick
 import Quickshell.Io
 
+// IPC bridge to DisplayController.py: polls display inventory, serializes
+// layout actions, queues mutations during reads, and exposes preview state.
 Item {
   id: client
 
+  // ---- Connection & preview state ----
   property bool watching: false
   property bool initialized: false
   property string operation: ""
@@ -14,6 +17,9 @@ Item {
   readonly property bool busy: !!queued || (operation !== "" && operation !== "inventory")
   readonly property bool holding: confirming || busy
 
+  // ---- IPC request dispatch ----
+  // Sends an action to DisplayController.py, queueing non-inventory actions
+  // if a background inventory poll is already in flight.
   function send(action, fields) {
     if (operation) {
       // A user action arriving during a read should run as soon as it ends.
@@ -27,6 +33,7 @@ Item {
     request.running = true
   }
 
+  // ---- Polling & lifecycle ----
   // Keep watching during confirmation even if this window is temporarily
   // unmapped while Wayland removes the output hosting it.
   Timer {
@@ -42,6 +49,7 @@ Item {
     send("inventory")
   }
 
+  // ---- Helper process reply handler ----
   Process {
     id: request
     stdout: StdioCollector {}

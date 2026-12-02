@@ -3,8 +3,11 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 
+// Detached floating overlay window hosting a pinned Music or Agents panel,
+// with pointer/keyboard drag and resize, edge docking, and display routing.
 DisplayWindow {
   id: floating
+  // ---- Inputs, layout bounds, and edit/focus state ----
   required property var hub
   required property string category
   readonly property var prefs: hub.preferences
@@ -33,6 +36,7 @@ DisplayWindow {
   property bool keyboardEngaged: false
   readonly property var geometry: ({shown: shown, display: screen ? screen.name : "", dock: dock,
     x: card.x, y: card.y, width: card.width, height: card.height})
+  // ---- Geometry clamping, drag/resize transactions, and focus routing ----
   function number(value, fallback) { return typeof value === "number" && isFinite(value) ? value : fallback }
   function bounded(value, low, high) { return Math.max(low, Math.min(Math.max(low, high), value)) }
   function beginEdit() {
@@ -54,6 +58,7 @@ DisplayWindow {
   }
   function focusPanel() { keyboardEngaged = true; Qt.callLater(function() { moveHandle.forceActiveFocus() }) }
   function focusDetail() { content.contentY = 0; Qt.callLater(function() { agentView.focusDetail() }) }
+  // Moves the host Flickable so keyboard-focused child controls stay in view.
   function revealFocus(item) {
     if (!shown) return false
     var ancestor = item
@@ -68,6 +73,7 @@ DisplayWindow {
     })
     return true
   }
+  // ---- Layer-shell window configuration & click-through mask ----
   outputScreen: targetScreen
   requestedVisible: shown
   anchors.top: true
@@ -83,6 +89,7 @@ DisplayWindow {
   mask: Region { item: card }
   onVisibleChanged: if (!visible) { keyboardEngaged = false; displayMenu = false }
 
+  // ---- Floating card surface & bounds ----
   component Caption: Text {
     textFormat: Text.PlainText
     font.family: Style.font.family
@@ -108,6 +115,7 @@ DisplayWindow {
     Keys.onEscapePressed: { floating.displayMenu = false; floating.keyboardEngaged = false }
     TapHandler { onPressedChanged: if (pressed) floating.keyboardEngaged = true }
 
+    // ---- Header drag handle & unpin/close actions ----
     Item {
       id: moveHandle
       x: 16; y: 8; width: parent.width - 126; height: 38
@@ -146,6 +154,7 @@ DisplayWindow {
       IslandButton { hub: floating.hub; width: 62; height: 30; text: hub.tr("unpin"); accent: floating.activityAccent; onClicked: hub.unpinCategory(floating.category) }
       IslandButton { hub: floating.hub; width: 28; height: 30; text: "󰅖"; accessibleName: hub.tr("closePinnedPanel"); onClicked: floating.prefs.updatePinnedPanel(floating.category, {enabled: false}) }
     }
+    // ---- Edge-docking & display-picker toolbar ----
     Row {
       x: 16; y: 50; width: parent.width - 32; spacing: 4
       IslandButton { hub: floating.hub; width: (parent.width - 12) / 4; height: 28; text: hub.tr("dockLeft"); selected: floating.dock === "left"; accent: floating.activityAccent; onClicked: floating.dockTo("left") }
@@ -154,6 +163,7 @@ DisplayWindow {
       IslandButton { hub: floating.hub; width: (parent.width - 12) / 4; height: 28; text: hub.tr("display"); selected: floating.displayMenu; accent: floating.activityAccent; onClicked: floating.displayMenu = !floating.displayMenu }
     }
     Rectangle { x: 16; y: 88; width: parent.width - 32; height: 1; color: floating.hub.hairline }
+    // ---- Scrollable activity content & per-panel display submenu ----
     Flickable {
       id: content
       x: 16; y: 104; width: parent.width - 32; height: parent.height - y - 32
@@ -179,6 +189,7 @@ DisplayWindow {
         }
       }
     }
+    // ---- Footer hint, corner resize handle, and custom scroll thumb ----
     Caption { x: 16; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; width: parent.width - 60; text: floating.hub.tr("pinnedPanelHint"); color: floating.hub.mutedInk; font.pixelSize: 10 }
     Item {
       x: parent.width - 30; y: parent.height - 30; width: 30; height: 30

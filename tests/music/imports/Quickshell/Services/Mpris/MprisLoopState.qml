@@ -1,3 +1,4 @@
+// Test stub exposing the Quickshell MprisLoopState enum values for music unit tests.
 pragma Singleton
 import QtQuick
 QtObject {

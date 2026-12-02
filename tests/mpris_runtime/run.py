@@ -1,4 +1,8 @@
-"""Use a private D-Bus session to test real Quickshell MPRIS transport."""
+"""Use a private D-Bus session to test real Quickshell MPRIS transport.
+
+Runs `player.py` and `shell.qml` inside `dbus-run-session` and asserts that
+MusicView controls emit the expected MPRIS method and property sequence.
+"""
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 
 
 def inner(directory):
+    """Stage MusicView QML, start the mock MPRIS service, and assert logged D-Bus calls."""
+    # Copy MusicView and mock Commons imports into an offscreen Quickshell tree.
     root = HERE.parents[1]
     config = Path(directory) / "config"
     config.mkdir()
@@ -22,6 +28,8 @@ def inner(directory):
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR=directory,
                QML_IMPORT_PATH=str(config / "imports"), ISLAND_MPRIS_LOG=str(Path(directory) / "events"))
     env.pop("QT_QPA_PLATFORMTHEME", None)
+    # Start the private MPRIS player, run the QML driver, and verify the logged
+    # D-Bus event sequence before terminating the background service.
     service = subprocess.Popen([sys.executable, str(HERE / "player.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         time.sleep(.4)
@@ -49,6 +57,8 @@ def inner(directory):
 
 
 if __name__ == "__main__":
+    # Outer invocation allocates a private runtime dir and re-executes inside
+    # dbus-run-session; inner invocation runs the test inside that bus.
     if len(sys.argv) > 1:
         inner(sys.argv[1])
     else:

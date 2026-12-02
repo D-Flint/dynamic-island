@@ -1,3 +1,4 @@
+// Qt Quick test suite for HardwareView keyboard lighting controls, color picker, fan curves, and slash feedback.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -12,6 +13,7 @@ TestCase {
   property var fakeClient: null
   property var view: null
 
+  // Hub stub providing theme colors, translation templates, and synchronous panel switches.
   QtObject {
     id: testHub
     property color ink: "#f0f0f0"
@@ -45,6 +47,7 @@ TestCase {
     }
   }
 
+  // Mock HardwareClient recording UI actions and simulating confirmation/snapshot state without processes.
   Component {
     id: fakeClientComponent
     QtObject {
@@ -180,6 +183,7 @@ TestCase {
     }
   }
 
+  // Host container and HardwareView factory wired to the fake client.
   Rectangle {
     id: host
     color: "#161616"
@@ -195,6 +199,7 @@ TestCase {
     }
   }
 
+  // Lookup and input helpers for targeting controls, asserting calls, and typing into fields.
   function target(name) { return findChild(view, "hardware." + name) }
 
   function lastCall() {
@@ -215,6 +220,7 @@ TestCase {
     fakeClient.seed(hardwareState, "status")
   }
 
+  // Seed default hardware state and verify the built-in HardwareClient stays dormant when injected.
   function init() {
     hardwareState = {
       effect: "Breathe",
@@ -237,11 +243,13 @@ TestCase {
     wait(0)
   }
 
+  // Destroy HardwareView before fakeClient to avoid binding warnings during teardown.
   function cleanup() {
     if (view) { view.destroy(); view = null; wait(0) }
     if (fakeClient) { fakeClient.destroy(); fakeClient = null }
   }
 
+  // Verify static brightness presets, exact numeric entry, and out-of-range clamping at 100%.
   function test_static_brightness_presets_and_exact_entry() {
     staticLighting(66)
     verify(!target("brightness.1").visible)
@@ -271,6 +279,7 @@ TestCase {
     compare(fakeClient.calls.length, beforeCount)
   }
 
+  // Verify static brightness arrow steps, pointer drag during busy RGB writes, and retry button recovery.
   function test_static_brightness_drag_arrows_and_retry_button() {
     staticLighting(37)
     const slider = target("brightness.slider")
@@ -299,6 +308,7 @@ TestCase {
     compare(lastCall().action, "applyKeyboard")
   }
 
+  // Verify switching between Static and animated effects updates brightness controls and syncs bindings.
   function test_static_brightness_effect_switch_and_binding() {
     staticLighting(37)
     target("effect").activate()
@@ -317,6 +327,7 @@ TestCase {
     compare(view.staticBrightness, 61)
   }
 
+  // Verify section tabs keep outline-only styling across selection, hover, and focus transitions.
   function test_tabs_keep_their_outline_without_a_fill() {
     const keyboard = target("keyboard")
     const fans = target("fans")
@@ -347,6 +358,7 @@ TestCase {
     compare(keyboard.color.a, 0)
   }
 
+  // Verify telemetryDemand activates only while HardwareView is visible on the fans tab.
   function test_fan_telemetry_demand_follows_visible_fans_tab() {
     verify(fakeClient.active)
     verify(!fakeClient.telemetryDemand)
@@ -368,6 +380,7 @@ TestCase {
     verify(!fakeClient.telemetryDemand)
   }
 
+  // Verify Slash power, brightness slider/drag, and mode selector dispatch only the changed setting.
   function test_slash_controls_apply_only_the_selected_setting() {
     hardwareState.slash = {enabled: false, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
     fakeClient.seed(hardwareState, "status")
@@ -423,6 +436,7 @@ TestCase {
     compare(view.rgb, [255, 0, 255])
   }
 
+  // Verify absent Slash hardware hides Slash controls without affecting keyboard or fan sections.
   function test_slash_missing_hardware_leaves_other_sections_available() {
     target("slash").activate()
     verify(!target("slash.enabled").visible)
@@ -431,6 +445,7 @@ TestCase {
     compare(fakeClient.calls.length, 0)
   }
 
+  // Verify hex inputs update both keyboard color channels and reject invalid or cancelled edits.
   function test_hex_reads_and_sets_both_colors() {
     const primary = target("picker.0.hex.input")
     const secondary = target("picker.1.hex.input")
@@ -459,6 +474,7 @@ TestCase {
     compare(fakeClient.calls.length, count)
   }
 
+  // Verify lighting effect chooser opens on activation and restores focus on Escape or selection.
   function test_effect_choices_reveal_and_close_on_selection_or_escape() {
     const effect = target("effect")
     const pulse = target("effect.Pulse")
@@ -482,6 +498,7 @@ TestCase {
     compare(lastCall(), {action: "selectEffect", effect: "Pulse"})
   }
 
+  // Verify custom color sliders/hex inputs toggle per channel, return focus on Escape, and close on tab switch.
   function test_custom_controls_follow_the_active_color_and_return_focus() {
     const pick = target("pickColor.0")
     const slider = target("slider.0.0")
@@ -510,6 +527,7 @@ TestCase {
     compare(view.rgb2, [29, 84, 182])
   }
 
+  // Verify swatch color presets work directly without expanding the full color picker.
   function test_presets_are_available_without_opening_the_picker() {
     const magenta = target("picker.0.preset.magenta")
     const purple = target("picker.0.preset.purple")
@@ -531,6 +549,7 @@ TestCase {
     verify(white.selected)
   }
 
+  // Verify hue/plane pointer drags and primary color reset leave the secondary color untouched.
   function test_pointer_picker_and_reset_preserve_neighbor_color() {
     const pick = target("pickColor.0")
     const reset = target("resetColor.0")
@@ -560,6 +579,7 @@ TestCase {
     compare(view.rgb2, [29, 84, 182])
   }
 
+  // Verify keyboard navigation inside the secondary color picker and resetting back to black.
   function test_keyboard_picker_and_secondary_reset() {
     const pick = target("pickColor.1")
     target("pickColor.0").activate()
@@ -584,6 +604,7 @@ TestCase {
     verify(!reset.enabled)
   }
 
+  // Verify numeric RGB edits sync the picker plane/hex and non-color effects hide color pickers.
   function test_picker_tracks_numeric_rgb_and_closes_on_effect_change() {
     mouseClick(target("pickColor.0"))
     const picker = target("picker.0")
@@ -604,6 +625,7 @@ TestCase {
     verify(!target("picker.0.plane").visible)
   }
 
+  // Verify fan curve Apply progresses idle -> loading -> success and clears confirmation on further edits.
   function test_curveApplyLoadingToSuccessAndReset() {
     hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [
       {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
@@ -643,6 +665,7 @@ TestCase {
     compare(fakeClient.confirmedKey, "")
   }
 
+  // Verify curve copy/save and Slash toggles transition submit states cleanly and cancel across tabs.
   function test_curveTransferCopySaveAndSlashFeedback() {
     hardwareState.slash = {enabled: false, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
     hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [
@@ -706,6 +729,7 @@ TestCase {
     compare(slashMode.submitState, "idle")
   }
 
+  // Verify reload, BIOS restore, and Slash brightness confirmation indicators and reset triggers.
   function test_reloadBiosAndSlashBrightnessFeedback() {
     hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
     hardwareState.profiles = {Balanced: {CPU: {enabled: true, points: [
@@ -765,6 +789,7 @@ TestCase {
     compare(confirmed.visible, false)
   }
 
+  // Verify navigationTargets() exposes the expected diagnostic and automation fields.
   function test_navigation_targets_shape_preserved() {
     hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
     hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [

@@ -11,11 +11,14 @@ from tools.layout import NOTIFICATION_SERVICE, PLUGIN_FILES
 
 
 class InstallTests(unittest.TestCase):
+    """Integration tests for install_island() using synthetic plugin catalogs and command doubles."""
+
     def _create_builtin_catalog(self, root: Path):
         """Create synthetic first-party Omarchy plugins under root and return catalog entries."""
         builtins_dir = root / "omarchy-builtins"
 
         def write_builtin(plugin_id, name, kinds, entry_points, files):
+            """Write a synthetic built-in manifest and files and return its catalog dict."""
             plugin_dir = builtins_dir / plugin_id
             plugin_dir.mkdir(parents=True, exist_ok=True)
             manifest = {
@@ -111,6 +114,7 @@ class InstallTests(unittest.TestCase):
         calls = []
 
         def check_output(cmd, **kwargs):
+            """Mock subprocess.check_output responses for plugin catalog, configerrors, and island state."""
             calls.append(("check_output", list(cmd)))
             if cmd == ["omarchy-plugin-catalog"]:
                 return json.dumps(catalog)
@@ -123,6 +127,7 @@ class InstallTests(unittest.TestCase):
             raise AssertionError(f"Unexpected check_output call: {cmd}")
 
         def runner(cmd, **kwargs):
+            """Mock subprocess.run calls and return configurable island state revision/exit codes."""
             calls.append(("run", list(cmd)))
             if cmd == ["omarchy-shell", "island", "state"]:
                 stdout = json.dumps({"uiRevision": state_revision, "style": "island"}) if state_returncode == 0 else ""
@@ -132,6 +137,7 @@ class InstallTests(unittest.TestCase):
         return calls, runner, check_output
 
     def test_fresh_install_bootstraps_plugins_and_activates_shell_config(self):
+        """Verify fresh install clones builtins, installs plugins, patches Hyprland/shell.json, and reloads in order."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home"
@@ -152,6 +158,7 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(state["uiRevision"], install.EXPECTED_UI_REVISION)
             self.assertTrue(backup.is_dir())
 
+            # Seed pre-existing custom OSD, notification, and clock plugin directories.
             plugins_dir = home / ".config/omarchy/plugins"
             osd_dir = plugins_dir / "d-flint.osd"
             osd_manifest = json.loads((osd_dir / "manifest.json").read_text())
@@ -175,6 +182,7 @@ class InstallTests(unittest.TestCase):
             self.assertTrue((plugins_dir / "d-flint.island-elsewhen/IslandBarWidget.qml").is_file())
             self.assertTrue((plugins_dir / "d-flint.island-weather/IslandBarWidget.qml").is_file())
 
+            # Verify shell.json plugin registration, disabled builtins, bar layout migration, and Hyprland hooks.
             updated_shell = json.loads(shell_json.read_text())
             self.assertEqual(updated_shell["version"], 1)
             self.assertEqual(
@@ -204,6 +212,7 @@ class InstallTests(unittest.TestCase):
             self.assertIn(["omarchy-shell", "island", "collapse"], run_cmds)
 
     def test_fresh_install_without_existing_shell_json_seeds_and_rolls_back(self):
+        """Verify missing shell.json is seeded from default_shell_config and deleted on failed rollback."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home"
@@ -245,6 +254,7 @@ class InstallTests(unittest.TestCase):
             self.assertFalse((home_fail / ".config/omarchy/plugins/d-flint.notifications").exists())
 
     def test_fresh_install_rollback_on_shell_reload_timeout(self):
+        """Verify failed UI revision readiness rolls back new plugins, restores configs, and triggers reloads."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home"
@@ -265,6 +275,7 @@ class InstallTests(unittest.TestCase):
                     sleep=lambda _: None,
                 )
 
+            # Confirm all newly created plugin directories were deleted and user configs restored.
             plugins_dir = home / ".config/omarchy/plugins"
             for plugin_id in (
                 "d-flint.osd",
@@ -285,6 +296,7 @@ class InstallTests(unittest.TestCase):
             self.assertGreaterEqual(run_cmds.count(["omarchy-shell", "shell", "rescanPlugins"]), 2)
 
     def test_fresh_install_rollback_on_hyprland_config_error(self):
+        """Verify Hyprland config errors abort installation and revert plugins and config files."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home"
@@ -305,6 +317,7 @@ class InstallTests(unittest.TestCase):
                     sleep=lambda _: None,
                 )
 
+            # Confirm cloned plugins were removed and original configs remain untouched.
             plugins_dir = home / ".config/omarchy/plugins"
             self.assertFalse((plugins_dir / "d-flint.osd").exists())
             self.assertFalse((plugins_dir / "d-flint.notifications").exists())
@@ -313,12 +326,14 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(shell_json.read_bytes(), orig_shell)
 
     def test_existing_install_reinstall_and_rollback_preserve_custom_state(self):
+        """Verify reinstall skips builtin cloning and preserves custom manifests/files on both rollback and upgrade."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home"
             backup_root = root / "backups"
             looknfeel, hyprland, shell_json, _ = self._create_user_configs(home)
 
+            # Seed pre-existing custom OSD, notification, and clock plugin directories.
             plugins_dir = home / ".config/omarchy/plugins"
             osd_dir = plugins_dir / "d-flint.osd"
             osd_dir.mkdir(parents=True)
@@ -404,6 +419,7 @@ class InstallTests(unittest.TestCase):
             self.assertNotIn(("check_output", ["omarchy-plugin-catalog"]), calls_ok)
             self.assertEqual(json.loads((osd_dir / "manifest.json").read_text())["name"], "Custom OSD")
             self.assertEqual(json.loads((notif_dir / "manifest.json").read_text())["name"], "Custom Notifications")
+            # Preserve existing plugin registration order after idempotent reinstall.
             updated_shell = json.loads(shell_json.read_text())
             self.assertEqual(
                 [entry["id"] for entry in updated_shell["plugins"]],
@@ -411,6 +427,7 @@ class InstallTests(unittest.TestCase):
             )
 
     def test_missing_builtin_in_catalog_fails_before_mutating_files(self):
+        """Verify missing required builtins fail preflight before creating backups or touching user configs."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home"

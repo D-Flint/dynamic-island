@@ -1,8 +1,10 @@
+// Compact status indicator showing either a phase glyph or the spinning activity ring for an agent.
 import QtQuick
 import qs.Commons
 
 Item {
   id: icon
+  // Input state, monochrome phase tinting, and reveal trigger for completion or attention transitions.
   property string phase: "offline"
   property string activity: ""
   property bool motion: true
@@ -16,6 +18,7 @@ Item {
     }
     previousPhase = phase
   }
+  // Static Nerd Font phase glyph displayed whenever the agent is not actively working.
   Text {
     id: glyph
     visible: icon.phase !== "working"
@@ -26,12 +29,14 @@ Item {
     opacity: 1
     NumberAnimation { id: stateReveal; target: glyph; property: "opacity"; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
   }
+  // Indeterminate spinning arc shown only during the "working" phase.
   AgentActivityRing {
     id: activityRing
     anchors.centerIn: parent
     visible: icon.phase === "working"
     motion: icon.motion
   }
+  // Stop any in-flight reveal animation and restore full opacity when motion is disabled or hidden.
   onMotionChanged: if (!motion) { stateReveal.stop(); glyph.opacity = 1 }
   onVisibleChanged: if (!visible) { stateReveal.stop(); glyph.opacity = 1 }
 }

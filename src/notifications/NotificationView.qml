@@ -3,13 +3,18 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 
+// Dynamic Island notification presentation view: renders either a single active
+// preview card in compact pill mode or the source-grouped, filterable 24-hour
+// history list inside the expanded hub.
 Column {
   id: view
   required property var hub
   readonly property var notifications: hub.notificationState
+  // Compact mode renders only the active transient preview; hub mode shows full history.
   property bool compact: false
   property bool historyOpen: false
   property string expandedKey: ""
+  // Transient inline confirmation state for "Mark all read" and per-notice actions.
   property bool allReadConfirmed: false
   property bool instantFeedback: false
   property string confirmedNoticeKey: ""
@@ -27,6 +32,7 @@ Column {
     noticeConfirmTimer.restart()
   }
 
+  // Filter the 24-hour queue by the active tab and group visible rows by source app.
   readonly property var rows: notifications.queue.filter(function(n) {
     return notifications.filter === "unread" ? !n.read : notifications.filter === "urgent" ? n.persistent && !n.acknowledged : true
   })
@@ -73,6 +79,7 @@ Column {
 
   // Keep source headers and notification rows keyed so new arrivals preserve open rows and focus.
   ListModel { id: identities }
+  // Build the flat ordered list of visible source headers and expanded group rows.
   function desiredIdentities() {
     const result = []
     for (const group of sourceGroups) {
@@ -85,11 +92,14 @@ Column {
     }
     return result
   }
+  // Return keyboard focus to the active filter button when a focused row leaves.
   function focusFilter() {
     const index = ["all", "unread", "urgent"].indexOf(notifications.filter)
     const button = filters.itemAt(Math.max(0, index))
     if (button) button.forceActiveFocus()
   }
+  // Diff identities in place with remove/move/insert/set so surviving delegates
+  // retain focus and animations across queue updates.
   function syncRows() {
     if (expandedKey && !noticesByKey[expandedKey]) expandedKey = ""
     const desired = desiredIdentities()
@@ -114,6 +124,8 @@ Column {
       }
     }
   }
+  // Synchronize row model, auto-expand critical notices in open groups, and reset
+  // transient confirmation badges whenever the history drawer hides or closes.
   Connections {
     target: view
     function onDisplayedChanged() { view.syncRows() }
@@ -164,6 +176,7 @@ Column {
       expandedKey = active.key
   }
 
+  // Shared view-scoped typography, button wrapper, and disclosure chevron.
   component Caption: Text {
     textFormat: Text.PlainText
     font.family: Style.font.family
@@ -180,6 +193,7 @@ Column {
     Rectangle { width: 5; height: 1.5; rotation: -45; color: view.hub.mutedInk }
   }
 
+  // Hub header with title, "Mark all read" action, and its in-place completion badge.
   RowLayout {
     visible: !view.compact
     width: parent.width; height: 34; spacing: 8
@@ -225,6 +239,7 @@ Column {
       }
     }
   }
+  // Filter tabs ("all", "unread", "urgent") showing live badge counts when non-zero.
   Row {
     visible: !view.compact
     width: parent.width; spacing: 6
@@ -249,6 +264,7 @@ Column {
       }
     }
   }
+  // Quiet-mode notice and empty-state copy tailored to the active filter tab.
   Caption {
     visible: !view.compact && view.notifications.quiet
     width: parent.width
@@ -263,6 +279,8 @@ Column {
       : view.notifications.filter === "urgent" ? "noticeNoAttention" : "noticeEmpty")
     color: view.hub.mutedInk
   }
+  // Unified repeater rendering both collapsible source-group headers and individual
+  // notification disclosure rows while keeping Escape/focus navigation intact.
   Column {
     width: parent.width
     Repeater {
@@ -302,6 +320,7 @@ Column {
             view.expandedKey = ""
           })
         }
+        // Collapsible source-group header showing unread, attention, and total counts.
         Button {
           id: sourceHeading
           objectName: "notice.source." + entry.source
@@ -352,6 +371,8 @@ Column {
             }
           }
         }
+        // Individual notification entry: clickable disclosure header plus expandable
+        // detail body and open/acknowledge action row.
         Column {
           id: content
           width: parent.width
@@ -375,6 +396,7 @@ Column {
               instantActivation: true
               onClicked: view.expandedKey = entry.expanded ? "" : entry.noticeKey
             }
+            // Title, inline confirmation badge, timestamp, priority tag, and compact app metadata.
             Column {
               id: heading
               x: view.compact ? 0 : 27; y: view.compact ? 0 : 8
@@ -441,6 +463,7 @@ Column {
                 font.pixelSize: 11; color: entry.noticeAccent
               }
             }
+            // Animated unread status dot and disclosure chevron (hub mode only).
             Rectangle {
               objectName: "notice.unreadDot." + entry.noticeKey
               visible: !view.compact && opacity > 0
@@ -459,6 +482,7 @@ Column {
               rotation: entry.expanded ? 0 : -90
             }
           }
+          // Expanded detail body and Open / Mark-read-or-Acknowledge action buttons.
           Column {
             visible: entry.expanded
             x: view.compact ? 0 : 27

@@ -1,8 +1,10 @@
+// State machine coordinating Dynamic Island hub expansion modes, hover dwell timers, and close protection.
 import QtQuick
 
 QtObject {
   id: hub
 
+  // Hub lifetime modes and valid target view names.
   enum Mode { Closed, Preview, FocusedPreview, Explicit }
 
   readonly property var validViews: ["agents", "music", "timer", "audio", "hardware", "displays", "notifications", "configuration", "overflow"]
@@ -28,6 +30,7 @@ QtObject {
   readonly property string lastActivityCategory: stateStore.lastActivityCategory
   readonly property bool hovered: stateStore.hovered
 
+  // External policy gates (preview eligibility, display-hold close protection, pointer occupancy) and transition signals.
   property bool previewAllowed: true
   property bool closeProtected: false
   // Re-evaluate pointer occupancy when protection lifts so a preview whose
@@ -46,6 +49,7 @@ QtObject {
   signal closing()
   signal closeRequested()
 
+  // State transitions between closed, hover preview, focused preview, and explicit views.
   function isValidView(view) {
     return typeof view === "string" && validViews.indexOf(view) >= 0
   }
@@ -92,6 +96,7 @@ QtObject {
     return true
   }
 
+  // Pointer hover tracking across compact pills, expanded surface, and display output changes.
   function pillEntered(category, dragging) {
     exitTimer.stop()
     stateStore.hovered = true
@@ -122,6 +127,7 @@ QtObject {
     if (isPreview && !closeProtected) closeRequested()
   }
 
+  // Hover dwell timers that delay preview opening and allow pointer travel from pill to expanded card.
   property Timer enter: Timer {
     id: enterTimer
     interval: 180

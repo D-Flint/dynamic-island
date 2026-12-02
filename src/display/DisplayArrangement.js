@@ -1,3 +1,6 @@
+// Pure layout-geometry helpers for DisplayView.qml: computes rotated/scaled tile
+// dimensions, workspace bounding boxes, overlap conflicts, and magnetic snapping.
+
 // Hyprland reports native mode dimensions. Odd transforms swap the logical axes.
 function size(row) {
   return {
@@ -6,10 +9,12 @@ function size(row) {
   }
 }
 
+// Return only active, non-mirrored displays that occupy independent layout space.
 function tiles(rows) {
   return rows.filter(row => row.enabled && !row.mirror)
 }
 
+// Compute the bounding rectangle enclosing all active display tiles.
 function bounds(rows) {
   const enabled = tiles(rows)
   if (!enabled.length) return { x: 0, y: 0, width: 1, height: 1 }
@@ -22,6 +27,7 @@ function bounds(rows) {
   }
 }
 
+// Pairwise axis-aligned overlap check and conflict pair lookup across active tiles.
 function overlaps(row, other) {
   const a = size(row)
   const b = size(other)
@@ -39,6 +45,7 @@ function conflict(rows) {
   return []
 }
 
+// Snap dragged tile coordinates (x, y) to nearby neighbor edges within distance.
 function snap(row, rows, x, y, distance) {
   const extent = size(row)
   let dx = distance + 1

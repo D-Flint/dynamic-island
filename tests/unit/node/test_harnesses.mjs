@@ -1,3 +1,5 @@
+// Verifies agent harness adapters (Command Code, OpenCode v1/v2, and Reporter)
+// translate lifecycle/interaction events into isolated XDG state records without leaking prompts.
 import assert from "node:assert/strict"
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -7,6 +9,7 @@ import commandcode from "../../../src/agents/harnesses/commandcode.mjs"
 import { legacyPlugin, setup } from "../../../src/agents/harnesses/opencode.mjs"
 import { createReporter } from "../../../src/agents/Reporter.mjs"
 
+// Creates an isolated XDG_STATE_HOME directory for a test and returns a record lookup helper by sessionId.
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "island-harness-"))
   const previous = process.env.XDG_STATE_HOME
@@ -31,6 +34,7 @@ test("Command Code observes runs, concurrent questions, failure and session repl
   commandcode({ on: (name, fn) => handlers.set(name, fn), clock: { every: (_, fn) => { heartbeat = fn } },
     hooks: (hooks) => { end = hooks.onSessionEnd } })
   const emit = (name, event = {}) => handlers.get(name)(event)
+  // Drive a Command Code session through overlapping interactions, interruption, shutdown, error, and recovery.
   emit("run_start", { sessionId: "first", prompt: "PRIVATE" })
   assert.equal(read("first").phase, "working")
   emit("interaction_requested"); emit("interaction_requested")
@@ -59,6 +63,7 @@ test("OpenCode 1 lifecycle and overlapping permissions do not finish another ses
   const read = fixture(t)
   const plugin = await legacyPlugin()
   const emit = (type, properties) => plugin.event({ event: { type, properties } })
+  // Ensure session "one" overlapping permissions do not block or get cleared by session "two" finishing.
   await plugin["chat.message"]({ sessionID: "one" })
   await plugin["chat.message"]({ sessionID: "two" })
   await emit("permission.asked", { sessionID: "one", id: "p1" })
@@ -80,6 +85,7 @@ test("OpenCode 1 lifecycle and overlapping permissions do not finish another ses
 test("OpenCode 2 event stream, forms, errors and cleanup use current wire format", async (t) => {
   const read = fixture(t)
   let prompt, push, dispose = false
+  // Simulate the OpenCode 2 async event stream and hook registration.
   const queue = []
   const controller = new AbortController()
   const cleanup = await setup({ session: { hook: async (_, fn) => {
@@ -97,6 +103,7 @@ test("OpenCode 2 event stream, forms, errors and cleanup use current wire format
     push?.()
     await new Promise((resolve) => setImmediate(resolve))
   }
+  // Verify form waits/replies, redacted failures, and reference-counted cleanup across two plugin instances.
   prompt({ sessionID: "v2", prompt: { text: "PRIVATE" } })
   await emit("session.execution.started", { sessionID: "v2" })
   await emit("form.created", { form: { id: "form1", sessionID: "v2" } })
@@ -122,6 +129,7 @@ test("OpenCode 2 event stream, forms, errors and cleanup use current wire format
 })
 
 test("reporter heartbeat preserves selection timestamp and safely hashes identifiers", (t) => {
+  // Heartbeats must not advance changedAt, and path-traversal session IDs must hash safely inside the state dir.
   const read = fixture(t)
   const reporter = createReporter("custom")
   t.after(reporter.close)

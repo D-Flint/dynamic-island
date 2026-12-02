@@ -14,15 +14,18 @@ VIRTUAL_OUTPUT = "island-bar-test"
 
 
 def monitors():
+    """Return connected Hyprland monitor records from `hyprctl monitors -j`."""
     return json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"]))
 
 
 def output(action):
+    """Create or remove the headless virtual Hyprland test output."""
     args = ["headless", VIRTUAL_OUTPUT] if action == "create" else [VIRTUAL_OUTPUT]
     subprocess.run(["hyprctl", "output", action, *args], check=True, capture_output=True)
 
 
 def check_widgets(hidden_on):
+    """Assert Globe and Weather are hidden on `hidden_on` and visible elsewhere."""
     displays = monitors()
     centers = {m["name"]: (m["height"] if m["transform"] % 2 else m["width"]) / m["scale"] / 2
                for m in displays}
@@ -48,16 +51,20 @@ def check_widgets(hidden_on):
 
 
 def set_display(name):
+    """Assign the island's display preference via IPC and assert `ok`."""
     assert ipc("island", "setDisplay", name) == "ok"
 
 
 def set_enabled(enabled):
+    """Toggle the live island via IPC if needed to match `enabled`."""
     if state()["islandEnabled"] != enabled:
         assert ipc("island", "keyboard") == "ok"
     wait_for(lambda: state()["islandEnabled"] == enabled, "Island visibility did not change")
 
 
 def main():
+    """Test bar widget hiding across toggle, follow-focus, and virtual output hotplug."""
+    # Verify single-output preconditions and back up raw island.json bytes.
     original = state()
     connected = monitors()
     if len(connected) != 1 or connected[0]["name"] == VIRTUAL_OUTPUT:
@@ -73,6 +80,9 @@ def main():
         check_widgets(name)
 
     try:
+        # Verify visibility follows island toggle on a single output, then
+        # attach a virtual output to test pinned display, follow mode, toggle on
+        # the virtual output, and fallback when the virtual output disconnects.
         set_enabled(False)
         check_widgets(None)
         set_enabled(True)
@@ -98,6 +108,8 @@ def main():
         wait_for(lambda: len(monitors()) == 1, "Virtual output did not disconnect")
         check_screen(physical)
     finally:
+        # Remove any leftover virtual output, refocus the physical monitor, and
+        # restore the exact saved preferences before verifying restored state.
         if any(m["name"] == VIRTUAL_OUTPUT for m in monitors()):
             output("remove")
         focus(physical)

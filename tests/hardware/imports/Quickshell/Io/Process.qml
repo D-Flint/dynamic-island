@@ -1,3 +1,4 @@
+// Test stub replacing Quickshell.Io.Process so hardware tests can drive command readbacks synchronously.
 import QtQuick
 
 QtObject {

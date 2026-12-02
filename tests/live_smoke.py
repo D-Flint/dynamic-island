@@ -5,14 +5,17 @@ import time
 
 
 def call(*args):
+    """Run an island IPC subcommand and return trimmed stdout."""
     return subprocess.check_output(["omarchy-shell", "island", *args], text=True).strip()
 
 
 def state():
+    """Fetch and decode the live island JSON state."""
     return json.loads(call("state"))
 
 
 def wait_for(predicate):
+    """Poll island state until predicate returns truthy or time out."""
     deadline = time.monotonic() + 4
     while time.monotonic() < deadline:
         snapshot = state()
@@ -22,10 +25,12 @@ def wait_for(predicate):
     raise AssertionError("State did not reach expected condition")
 
 
+# Require a collapsed, enabled island so we do not disrupt active user UI.
 original = state()
 if original["expanded"] or not original["islandEnabled"]:
     raise SystemExit("Island is already open or disabled; leave the user's state alone")
 try:
+    # Exercise category validation, activity panels, timer setup, bell, and settings tab.
     assert call("openCategory", "invalid") == "invalid category"
     if original["media"]:
         assert call("openCategory", "music") == "ok"

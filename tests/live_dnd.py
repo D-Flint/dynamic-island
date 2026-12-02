@@ -6,13 +6,16 @@ import uuid
 
 
 def call(*args):
+    """Run an omarchy-shell IPC command and return trimmed stdout."""
     return subprocess.check_output(["omarchy-shell", *args], text=True).strip()
 
 
 def state():
+    """Fetch and decode the live island JSON state."""
     return json.loads(call("island", "state"))
 
 
+# Snapshot initial DND and island state; generate unique per-run alert titles.
 original = state()
 original_dnd = call("notifications", "isDnd")
 if (original_dnd != "off" or original["expanded"] or original["hovered"]
@@ -23,6 +26,7 @@ after_title = "Island DND off test " + uuid.uuid4().hex
 critical_title = "Island DND critical test " + uuid.uuid4().hex
 critical_key = None
 try:
+    # Enable DND and verify ordinary transient notices are suppressed from the island.
     assert call("notifications", "setDnd", "on") == "on"
     subprocess.run(["notify-send", "--transient", "--app-name=Island test", title], check=True)
     time.sleep(1)
@@ -54,6 +58,7 @@ try:
     while time.monotonic() < deadline and state()["transientKey"] == critical_key:
         time.sleep(.05)
     assert state()["transientKey"] != critical_key
+    # Turn DND off and verify transient notification previews resume normally.
     assert call("notifications", "setDnd", "off") == "off"
     subprocess.run(["notify-send", "--transient", "--app-name=Island test", after_title], check=True)
     deadline = time.monotonic() + 3
@@ -66,6 +71,7 @@ try:
         raise AssertionError("Notification after DND was disabled did not show a preview")
     print("PASS: DND suppression, daemon-approved critical exception and previews after DND")
 finally:
+    # Restore DND, dismiss test notifications, and re-sync quiet state via the bell.
     call("notifications", "setDnd", original_dnd)
     snapshot = state()
     active = next((n for n in snapshot["notificationItems"]

@@ -1,3 +1,6 @@
+// Pure data helpers for legacy OSD payloads: maps icon names, clamps progress values, and formats display text.
+
+// Clamps numeric progress values into valid bounds before percentage calculation.
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
 }
@@ -6,6 +9,7 @@ function clamp(value, min, max) {
 // column to it so the bar keeps its place as the icon changes.
 var widestIcon = ""
 
+// Resolves semantic OSD icon names or fallback volume percentages to Nerd Font glyphs.
 function iconFor(name, percent) {
   var n = String(name || "").toLowerCase()
   if (n === "volume-muted" || n === "volume-mute" || n === "muted" || n === "mute") return ""
@@ -57,6 +61,7 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
   }
 }
 
+// Expose helpers for Node-based unit tests while staying loadable as a QML JS library.
 if (typeof module !== "undefined") {
   module.exports = {
     widestIcon: widestIcon,

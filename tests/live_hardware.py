@@ -22,10 +22,13 @@ import Hardware
 
 
 def current_settings():
+    """Read and normalize the live ASUS hardware state via the Hardware bridge."""
     return Hardware.keyboard_intent(Hardware.status())
 
 
 def main(color_only=False, slash_only=False, brightness_only=False):
+    """Run live Wayland hardware UI checks in the requested mode and restore state."""
+    # Snapshot island, ASUS hardware, monitor layout, pointer, and focus state.
     original = state()
     before = current_settings()
     keyboard_keys = (*Hardware.RGB_FIELDS, 'brightnessPercent')
@@ -51,6 +54,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
     if slash_only:
         assert before['slash'], 'Slash light unavailable'
     try:
+        # Build and start a scroll-capable Wayland virtual pointer for UI gestures.
         with tempfile.TemporaryDirectory(prefix='island-hardware-pointer-') as tmp:
             directory = Path(tmp)
             xml = ROOT / 'tests/layout/virtual-pointer.xml'
@@ -63,6 +67,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
             pointer = subprocess.Popen([str(directory / 'pointer'), str(width), str(height)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
             def send(command):
+                """Send one virtual-pointer command (offsetting moves by min_x/min_y)."""
                 if command.startswith('m '):
                     _, x, y = command.split()
                     command = f'm {int(x) - min_x} {int(y) - min_y}'
@@ -70,12 +75,15 @@ def main(color_only=False, slash_only=False, brightness_only=False):
                 assert pointer.stdout.readline().strip() == 'ok'
 
             def hw():
+                """Return the current hardware sub-object from island IPC state."""
                 return state()['hardware']
 
             def ready():
+                """Report whether the hardware bridge is loaded and idle."""
                 return hw()['ready'] and not hw()['busy']
 
             def click(name, x_fraction=.5, y_fraction=.5):
+                """Scroll target control into view if needed and click at fractional offset."""
                 wait_for(ready, 'Hardware bridge busy')
                 time.sleep(.5)
                 for attempt in range(15):
@@ -101,31 +109,37 @@ def main(color_only=False, slash_only=False, brightness_only=False):
                 send('b 1'); time.sleep(.05); send('b 0'); time.sleep(.15)
 
             def field(name, value, finish='Tab'):
+                """Focus a text field, select all, type value via wtype, and commit."""
                 click(name + '.input')
                 subprocess.run(['wtype', '-M', 'ctrl', '-k', 'a', '-m', 'ctrl', str(value), '-k', finish], check=True)
                 time.sleep(.15)
 
             def capture(name):
+                """Capture a grim screenshot of the expanded island panel into review-assets."""
                 time.sleep(.4)
                 s = state()
                 geometry = f'{monitor["x"] + math.floor(s["panelX"])},{monitor["y"] + math.floor(s["panelY"])} {math.ceil(s["targetWidth"])}x{math.ceil(s["height"])}'
                 subprocess.run(['grim', '-g', geometry, str(ROOT / 'review-assets' / name)], check=True)
 
+            # Open the Hardware hub category and wait for initial bridge sync.
             ipc('island', 'openCategory', 'hardware')
             wait_for(ready, 'Hardware controls did not load')
             time.sleep(1.6)
             if slash_only:
+                # Slash-only mode: verify lid-light power toggle, mode, brightness, and isolation.
                 click('hardware.slash')
                 assert hw()['section'] == 'slash', 'Slash light tab did not open'
                 original_slash = before['slash']
 
                 def verify_off():
+                    """Assert Slash mode and brightness controls disable while power is off."""
                     targets = hw()['targets']
                     assert not targets['hardware.slash.brightness']['enabled']
                     assert not targets['hardware.slash.mode']['enabled']
                     results['adjustmentsDisabledWhileOff'] = True
 
                 def check_slash(key, expected):
+                    """Wait for ASUS readback and island snapshot to agree on a Slash field."""
                     wait_for(lambda: ready() and Hardware.status()['slash'][key] == expected,
                              f'Slash {key} did not reach ASUS')
                     assert hw()['snapshot']['slash'][key] == expected, hw()['error']
@@ -179,6 +193,8 @@ def main(color_only=False, slash_only=False, brightness_only=False):
                 click('hardware.keyboard')
             assert before['effect'] in ('Static', 'Pulse', 'Breathe'), 'Choose a color effect before this test'
             if brightness_only:
+                # Brightness-only mode: stage a fan draft, then check Static dimming,
+                # live drag readback, shell restart persistence, and external updates.
                 click('hardware.fans')
                 click('hardware.profile.' + profile)
                 # Endpoints let the draft change without crossing a neighbor.
@@ -203,6 +219,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
                 assert any(color), 'Select a lit color before checking brightness'
 
                 def readback(percent):
+                    """Return raw hardware status when RGB and native brightness match percent."""
                     raw = Hardware.status()
                     expected = [(byte * percent + 50) // 100 for byte in color] if percent else color
                     return raw if raw['rgb'] == expected and raw['brightness'] == (3 if percent else 0) else None
@@ -252,13 +269,16 @@ def main(color_only=False, slash_only=False, brightness_only=False):
                 results['reopeningShowsExternalChange'] = True
                 return
             if color_only:
+                # Color-only mode: test swatches, HEX entry, HSV plane picker, and reset.
                 def capture_color(name):
+                    """Move pointer clear of the picker button and save a screenshot."""
                     # Move off the picker so the selection state is visible.
                     button = hw()['targets']['hardware.pickColor.0']
                     send(f'm {monitor["x"] + round(button["x"] - 140)} {monitor["y"] + round(button["y"])}')
                     capture(name)
 
                 def set_picker_open(opened):
+                    """Toggle the inline color picker until its open state matches opened."""
                     def is_open():
                         return 'hardware.picker.0.plane' in hw()['targets']
 
@@ -318,6 +338,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
             travel = slider['width'] - 26
             y = monitor['y'] + round(slider['y'])
             def move_slider(value):
+                """Move the virtual pointer to the green slider position for value (0..255)."""
                 send(f'm {monitor["x"] + round(left + value / 255 * travel)} {y}')
             move_slider(before['rgb'][1])
             send('b 1')
@@ -344,6 +365,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
             wait_for(lambda: ready() and current_settings()['rgb'][1] == final_value, 'Final drag value was lost')
             assert hw()['rgb'][1] == final_value, 'Old acknowledgement overwrote latest RGB value'
             results['rapidDragKeepsLatestValue'] = True
+            # Verify numeric RGB channel entry and brightness updates auto-apply cleanly.
             green = (before['rgb'][1] + 1) % 256
             field('hardware.color.0.1', green)
             if hw()['rgb'][1] != green:
@@ -395,6 +417,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
             results['fanApplyPreservesLiveRgb'] = True
             results['fanDraftAndExactPersistence'] = True
             results['fanProfileAndKeyboardIsolation'] = True
+            # Verify enabling/disabling custom curve via BIOS button and cycling all fans.
             click('hardware.point.0')
             field('hardware.temp.0', previous['points'][0]['temp'])
             click('hardware.applyCurve')
@@ -442,6 +465,7 @@ def main(color_only=False, slash_only=False, brightness_only=False):
             Hardware.execute(dict(action='rgb', **restore_keyboard))
         if profile and not brightness_only and current['profiles'][profile]['CPU'] != previous:
             Hardware.execute(dict(action='curve', profile=profile, fan='CPU', **previous))
+        # Verify full hardware restoration, reset island/pointer/focus, and save evidence.
         final = current_settings()
         results['originalHardwareRestored'] = all(final.get(key) == before.get(key)
                                                  for key in (*keyboard_keys, 'profiles', 'activeProfile', 'slash'))

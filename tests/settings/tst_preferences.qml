@@ -1,3 +1,4 @@
+// Qt Quick test suite for IslandPreferences JSON validation, layout clamping, display fallback, and shortcut updates.
 import QtQuick
 import QtTest
 import "../.." as Island
@@ -15,6 +16,7 @@ TestCase {
   property var process: null
   property int agentMonitorSawEnabled: 0
 
+  // Factory creating IslandPreferences with deterministic multi-screen fixtures and translations.
   Component {
     id: prefsComponent
     Island.IslandPreferences {
@@ -38,6 +40,7 @@ TestCase {
   readonly property bool agentMonitorGate: !!prefs && prefs.ready && prefs.islandEnabled
   onAgentMonitorGateChanged: if (agentMonitorGate) agentMonitorSawEnabled++
 
+  // Helpers for injecting mock config FileView payloads and ConfigureShortcut.py process replies.
   function loadJson(obj) {
     file.content = typeof obj === "string" ? obj : JSON.stringify(obj)
     file.loaded()
@@ -49,6 +52,7 @@ TestCase {
     process.exited(code, 0)
   }
 
+  // Create a fresh IslandPreferences instance and wait for initial ready state before each test.
   function init() {
     agentMonitorSawEnabled = 0
     prefs = prefsComponent.createObject(test)
@@ -59,6 +63,7 @@ TestCase {
     tryCompare(prefs, "ready", true)
   }
 
+  // Destroy the preferences instance between tests.
   function cleanup() {
     if (prefs) {
       prefs.destroy()
@@ -67,6 +72,7 @@ TestCase {
     }
   }
 
+  // Verify malformed JSON, invalid display strings, and invalid layout/shortcut values fall back safely.
   function test_malformed_json_and_field_validation() {
     const malformed = ["", "{", "null", "[]", "4", '"DP-3"', '{"style":false,"display":{}}']
     for (let i = 0; i < malformed.length; i++) {
@@ -113,6 +119,7 @@ TestCase {
     compare(prefs.shortcut, "SUPER + ALT + I")
   }
 
+  // Verify unrecognized JSON keys survive saves and external fileChanged reloads update validated fields.
   function test_unknown_key_preservation_and_reload() {
     loadJson({
       style: "notch",
@@ -136,6 +143,7 @@ TestCase {
     compare(JSON.parse(file.content).futureSetting, "updated")
   }
 
+  // Verify compactWidth clamps to [320, 700] and updateLayout handles strings, objects, and invalid payloads.
   function test_compact_width_clamping_and_layout_updates() {
     loadJson({compactWidth: 120})
     compare(prefs.compactWidthLimit, 320)
@@ -162,6 +170,7 @@ TestCase {
     verify(!prefs.updateLayout([1, 2]))
   }
 
+  // Verify mutators refuse writes before ready=true and disabled startup never trips ready-gated monitors.
   function test_ready_gating_and_disabled_startup() {
     // Before ready becomes true, mutators refuse to mutate state or overwrite disk.
     prefs.ready = false
@@ -187,6 +196,7 @@ TestCase {
     compare(agentMonitorSawEnabled, 0)
   }
 
+  // Verify monitor selection falls back to focused/first screen on disconnect and restores on reconnect.
   function test_display_fallback_and_reconnect() {
     const laptop = {name: "eDP-2"}
     const external = {name: "DP-3"}
@@ -234,6 +244,7 @@ TestCase {
     compare(prefs.selectedScreen, null)
   }
 
+  // Verify category reordering clamps bounds cleanly and pinned panel updates merge per category.
   function test_category_reordering_and_pinned_panels() {
     verify(!prefs.reorderCategory("unknown", 1))
     verify(!prefs.reorderCategory("music", 2))
@@ -261,6 +272,7 @@ TestCase {
     compare(JSON.parse(file.content).pinnedPanels.agents.dock, "right")
   }
 
+  // Verify shortcut subprocess queueing, error fallback, and disabled-island off-guard behavior.
   function test_shortcut_updates_and_disabled_island_guard() {
     verify(prefs.setShortcut("SUPER + CTRL + I"))
     verify(prefs.shortcutUpdating)

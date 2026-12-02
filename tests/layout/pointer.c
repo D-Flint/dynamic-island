@@ -6,6 +6,7 @@
 #include <wayland-client.h>
 #include "pointer-protocol.h"
 
+// Registry callbacks bind the virtual pointer manager and seat advertised by the compositor.
 static struct zwlr_virtual_pointer_manager_v1 *manager;
 static struct wl_seat *seat;
 static void global(void *data, struct wl_registry *registry, uint32_t id,
@@ -17,11 +18,13 @@ static void global(void *data, struct wl_registry *registry, uint32_t id,
 }
 static void removed(void *data, struct wl_registry *registry, uint32_t id) {}
 static const struct wl_registry_listener listener = {global, removed};
+// Millisecond timestamp source for Wayland pointer motion and button events.
 static uint32_t now(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
+// Connect to Wayland, create a virtual pointer, and replay stdin motion/button commands until EOF.
 int main(int argc, char **argv) {
   struct wl_display *display = wl_display_connect(NULL);
   if (!display || argc != 3) return 1;
@@ -30,6 +33,7 @@ int main(int argc, char **argv) {
   wl_display_roundtrip(display);
   if (!manager || !seat) return 2;
   struct zwlr_virtual_pointer_v1 *pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(manager, seat);
+  // Read line-delimited commands ("m x y" or "b state") and acknowledge each flushed frame.
   char line[100]; unsigned x, y, state;
   while (fgets(line, sizeof(line), stdin)) {
     if (sscanf(line, "m %u %u", &x, &y) == 2)

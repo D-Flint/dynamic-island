@@ -1,3 +1,4 @@
+// Qt Quick test suite for HubSurface morph geometry, easing curves, collapse handoff, and motion interruption.
 import QtQuick
 import QtTest
 import "../.."
@@ -12,13 +13,16 @@ TestCase {
     compactX: 100; compactWidth: 280
     expandedX: 335; expandedWidth: 450; expandedHeight: 420
   }
+  // Reset surface geometry and motion state to baseline compact bounds before each test.
   function init() { card.expandedX = 335; card.compactX = 100; card.compactWidth = 280; card.collapseGeometry = null; card.motion = false; card.expanded = false; card.expandedWidth = 450; card.expandedHeight = 420; wait(20) }
+  // Verify reduced-motion mode snaps directly between compact and expanded bounds.
   function test_reducedMotion() {
     card.expanded = true
     compare(card.width, 450); compare(card.height, 420); compare(card.x, 335)
     card.expanded = false
     compare(card.width, 280); compare(card.height, 44)
   }
+  // Verify opening morph follows an OutCubic ease without backward jumps.
   // OutCubic starts quickly (responsive open) and stays monotonic through 260ms.
   function test_expansionEasesOutAndStaysMonotonic() {
     card.motion = true; card.expanded = true
@@ -32,6 +36,7 @@ TestCase {
     }
     compare(card.amount, 1)
   }
+  // Verify toggling expanded mid-animation reverses smoothly from current height without jumping.
   function test_interruptedMorph() {
     card.motion = true; card.expanded = true
     wait(80)
@@ -44,6 +49,7 @@ TestCase {
     tryVerify(() => Math.abs(card.height - 420) < 1, 1000)
     compare(test.width, 1120); compare(test.height, 620)
   }
+  // Verify prepareCollapse handoff fades opacity monotonically with amount until hidden and reset.
   function test_collapseHandoff() {
     card.expanded = true; card.motion = true
     card.prepareCollapse(); card.expanded = false
@@ -60,6 +66,7 @@ TestCase {
     compare(card.visible, false); compare(card.amount, 0); compare(card.opacity, 0)
     compare(card.width, 280); compare(card.x, 100)
   }
+  // Verify an in-progress collapse ignores subsequent target bound changes.
   function test_collapseRetainsGeometry() {
     card.expanded = true; card.motion = true
     const beforeX = card.x, beforeWidth = card.width, beforeHeight = card.height
@@ -72,6 +79,7 @@ TestCase {
     verify(Math.abs(card.height - beforeHeight) < 1)
     tryVerify(() => !card.visible, 1500)
   }
+  // Verify reopening mid-collapse preserves current height and finishes expanding smoothly.
   function test_partialCollapseReopens() {
     card.motion = true; card.expanded = true
     wait(80)
@@ -84,6 +92,7 @@ TestCase {
     verify(Math.abs(card.height - during) < 1, "reopening must preserve current geometry")
     tryVerify(() => Math.abs(card.height - 420) < 1, 1500)
   }
+  // Verify reopening a collapse whose target bounds changed starts from current geometry and reaches new bounds.
   function test_reopenRetargetedCollapse() {
     card.expanded = true; card.motion = true
     card.prepareCollapse(); card.expanded = false
@@ -96,6 +105,7 @@ TestCase {
     verify(Math.abs(card.height - beforeHeight) < 1)
     tryVerify(() => Math.abs(card.width - 320) < 1 && Math.abs(card.x - 600) < 1, 1500)
   }
+  // Verify reopening near morph = 1 still animates to updated expandedWidth without snapping prematurely.
   function test_reopenNearExpandedEndpoint() {
     card.expanded = true; card.motion = true
     card.prepareCollapse(); card.expanded = false
@@ -106,6 +116,7 @@ TestCase {
     verify(Math.abs(card.width - before) < 1)
     tryCompare(card, "width", 320)
   }
+  // Verify disabling motion mid-collapse immediately snaps the panel to compact geometry.
   function test_disableMotionDuringCollapse() {
     card.expanded = true; card.motion = true
     card.prepareCollapse(); card.expanded = false
@@ -113,6 +124,7 @@ TestCase {
     compare(card.amount, 0)
     compare(card.width, 280); compare(card.x, 100)
   }
+  // Verify disabling motion settles an in-flight resize and keeps it settled when motion is re-enabled.
   function test_briefMotionOverrideSettlesAnInFlightResize() {
     card.expanded = true; card.motion = true
     card.expandedWidth = 520
@@ -125,6 +137,7 @@ TestCase {
     wait(30)
     compare(card.width, 520)
   }
+  // Verify retargeting expandedWidth mid-expansion smoothly redirects without jumping.
   function test_categoryRetarget() {
     card.expanded = true; card.motion = true
     card.expandedWidth = 500; card.expandedHeight = 500

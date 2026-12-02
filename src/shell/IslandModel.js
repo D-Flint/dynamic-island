@@ -1,3 +1,6 @@
+// Pure state-projection and layout logic for Dynamic Island: agent clustering, quota projection, compact pill sizing, and panel targets.
+
+// Numeric sanitization helpers shared across quota, layout, and timeline bounds.
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
 }
@@ -7,6 +10,7 @@ function numberOrNull(value) {
   return typeof value === "number" || (typeof value === "string" && value !== "") ? (isFinite(n) ? n : null) : null
 }
 
+// Agent phase priority and compact-mode filtering helpers.
 function phaseRank(phase) {
   if (phase === "waiting") return 5
   if (phase === "error") return 4
@@ -36,6 +40,7 @@ function agentProviders(rows) {
   return providers.sort()
 }
 
+// Normalizes raw agent telemetry snapshots, sanitizes display strings, and extracts quota/timeline state.
 function agentSnapshot(input) {
   var row = input && typeof input === "object" ? input : {}
   var phase = ["working", "waiting", "ready", "error", "interrupted", "inactive", "offline"].indexOf(row.phase) >= 0 ? row.phase : "offline"
@@ -70,6 +75,7 @@ function displayText(value, limit) {
   return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, limit || 180) : ""
 }
 
+// Rate-limit and quota parsing; preserves reported numbers and rejects fabricated or out-of-range values.
 // Normalize display only; preserve the provider's original quota report.
 function remainingQuotaPercent(row) {
   if (!row || row.status === "awaiting" || row.status === "unavailable") return null
@@ -105,6 +111,7 @@ function quotaInfo(value) {
   }
 }
 
+// Aggregates provider-level quota reports across sessions and projects reset availability.
 // Capacity is shared by provider (one account per desktop). Select whole reports,
 // never merge values or use lifecycle/heartbeat timestamps as quota observations.
 function selectProviderCapacity(rows) {
@@ -164,6 +171,7 @@ function compactCapacity(capacities, provider) {
   return group ? group.windows.find(function(q) { return q.status === "available" && q.window !== "unknown" }) || null : null
 }
 
+// Picks the primary overview quota windows ("5h" and "weekly") from provider capacity reports.
 // Keep the overview concise even when a provider reports named quota buckets.
 function overviewWindows(windows) {
   return ["5h", "weekly"].map(function(kind) {
@@ -179,12 +187,14 @@ function overviewWindows(windows) {
   }).filter(function(q) { return !!q })
 }
 
+// Builds a unique compact display label for a session, appending a short ID suffix when names collide.
 function sessionLabel(row, rows) {
   if (!row) return ""
   var duplicate = row.name && (rows || []).filter(function(r) { return r.name === row.name }).length > 1
   return (row.name || row.providerLabel) + (!row.name || duplicate ? " · " + displayText(row.sessionId.slice(-8), 8) : "")
 }
 
+// Consolidates agent snapshots into a sorted cluster and derives primary/attention/capacity state.
 function collectAgents(snapshots, selectedKey) {
   var all = [], keys = []
   for (var i = 0; i < Math.min((snapshots || []).length, 129); i++) {
@@ -262,6 +272,7 @@ function agentProjection(snapshots, selectedKey) {
   }
 }
 
+// Selects which compact activities appear in the pill cluster and computes horizontal budget and placement.
 // Category policy is independent of the selected expanded view. Heartbeats must
 // not change recency; the caller records only meaningful activity transitions.
 function clusterActivities(input) {
@@ -324,6 +335,7 @@ function placedX(placement, surfaceWidth, contentWidth) {
   return Math.max(margin, (surfaceWidth - contentWidth) / 2)
 }
 
+// Resolves an inspected agent session from the cluster or synthesizes an offline placeholder.
 function agentDetail(cluster, provider, sessionId) {
   var rows = cluster ? (cluster.allAgents || cluster.agents || []) : []
   for (var i = 0; i < rows.length; i++) {
@@ -339,6 +351,7 @@ function missingAgent(provider, sessionId) {
   return row
 }
 
+// Returns target expanded panel dimensions per category before screen clamping.
 function panelTargets(category, pinnedCount) {
   // Design targets from spec; callers clamp to screen.
   var count = pinnedCount > 1 ? 2 : 1
@@ -348,6 +361,7 @@ function panelTargets(category, pinnedCount) {
   return { width: 420, height: 360, count: 1 }
 }
 
+// Export helpers for Node unit tests when loaded outside QML.
 if (typeof module !== "undefined") {
   module.exports = {
     agentSnapshot: agentSnapshot,

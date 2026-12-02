@@ -1,4 +1,9 @@
-"""Exercise the real shell and daemon models together on a private D-Bus."""
+"""Exercise the real shell and daemon models together on a private D-Bus.
+
+Verifies DND quiet-burst coalescing, persistent read-flag updates, and
+syncHistory() idempotency across 50 repeated calls without rendering a live
+desktop overlay or touching user state.
+"""
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +16,8 @@ sys.path.insert(0, str(project))
 from tools.layout import copy_plugin
 
 with tempfile.TemporaryDirectory(prefix="island-notify-private-") as directory:
+    # Stage isolated shell and notification daemon sources with redirected state
+    # paths and a stubbed AgentStatus helper so nothing touches user state.
     base = Path(directory)
     fixture = base / "fixture"
     state = base / "state"
@@ -25,6 +32,8 @@ with tempfile.TemporaryDirectory(prefix="island-notify-private-") as directory:
     osd = fixture / "Osd.qml"
     osd.write_text(osd.read_text().replace("requestedVisible: root.islandEnabled", "requestedVisible: false"))
     (fixture / "AgentStatus.py").write_text("import time\ntime.sleep(20)\n")
+    # Stage the installed notification plugin and point Service.qml at the temp
+    # state directory, alongside shared shell modules and a private session bus.
     daemon = base / "daemon"
     shutil.copytree(Path.home() / ".config/omarchy/plugins/d-flint.notifications", daemon)
     daemon_source = (project / "src/notifications/Notifications.qml").read_text()
@@ -35,6 +44,8 @@ with tempfile.TemporaryDirectory(prefix="island-notify-private-") as directory:
     bus.write_text(f"""<busconfig><type>session</type><listen>unix:path={base}/session-bus</listen>
     <auth>EXTERNAL</auth><policy context="default"><allow own="*"/><allow send_destination="*"/>
     <allow receive_sender="*"/></policy></busconfig>""")
+    # Write the QML harness mounting Osd and Notifications.Service together to
+    # assert single-publication quiet bursts, markRead, and stable syncHistory.
     config = base / "shell.qml"
     config.write_text('''import QtQuick
 import Quickshell
@@ -88,6 +99,8 @@ ShellRoot {
   }
 }''')
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    # Run Quickshell on the private D-Bus with the host Wayland display and
+    # verify the harness prints PRIVATE_NOTIFICATION_PASS.
     wayland = runtime / os.environ["WAYLAND_DISPLAY"]
     env = {**os.environ, "WAYLAND_DISPLAY": str(wayland), "XDG_RUNTIME_DIR": directory}
     result = subprocess.run(

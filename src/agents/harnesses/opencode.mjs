@@ -1,9 +1,12 @@
+// OpenCode lifecycle adapter for Dynamic Island supporting both OpenCode 1.x and 2.x plugins.
 import { createReporter } from "../Reporter.mjs"
 
+// Build shared per-session phase/pending state and translate OpenCode events into Island phases.
 function adapter() {
   const reporter = createReporter("opencode")
   const pending = new Map()
   const terminal = new Map()
+  // Latch terminal outcomes until a new working turn begins and override working with waiting when prompts are open.
   function report(id, phase) {
     if (phase === "working") terminal.delete(id)
     if (phase === "error" || phase === "interrupted") terminal.set(id, phase)
@@ -11,6 +14,7 @@ function adapter() {
     if (phase !== "working" && phase !== "waiting") pending.delete(id)
     reporter.report(id, phase === "working" && pending.get(id)?.size ? "waiting" : phase)
   }
+  // Map OpenCode session lifecycle and permission/question/form events into Dynamic Island phases.
   function event(event) {
     const p = event?.data ?? event?.properties ?? {}
     const id = p.sessionID ?? p.info?.id ?? p.form?.sessionID
@@ -65,6 +69,7 @@ export async function legacyPlugin() {
 export async function setup(ctx) {
   // OpenCode loads an instance for each location; all see the server stream.
   // Share reporting and event IDs so unloading one folder cannot clear another.
+  // Reference-count the shared globalThis runtime so unloading one workspace leaves active ones running.
   const key = Symbol.for("dynamic-island.opencode.runtime")
   const shared = globalThis[key] ??= { state: adapter(), seen: new Set(), references: 0 }
   shared.references++
@@ -78,6 +83,7 @@ export async function setup(ctx) {
       delete globalThis[key]
     }
   }
+  // Register prompt hook and stream server events with bounded ID deduplication.
   const stop = new AbortController()
   let registration
   try {
