@@ -1,6 +1,8 @@
 # Current handoff
 
-Updated 2026-12-01.
+Updated 2026-12-02.
+
+- Extracted [Hardware.py](../src/hardware/Hardware.py) process orchestration, 80 ms RGB throttling, Static-vs-animated brightness translation, partial snapshot merging, telemetry demand gating, and unified transient action-receipt state from [HardwareView.qml](../src/hardware/HardwareView.qml) into [HardwareClient.qml](../src/hardware/HardwareClient.qml), registered it in [layout.py](../tools/layout.py) and [FILE_TREE.md](../FILE_TREE.md), added direct offline tests in [tst_hardware_client.qml](../tests/hardware/tst_hardware_client.qml), and migrated [tst_keyboard_color.qml](../tests/hardware/tst_keyboard_color.qml) to the `HardwareClient` seam. Verified offline (`python tools/check.py qml` across all 9 suites including 28 `hardware` tests, `python tools/check.py python` 109 passed) and live on ASUS hardware (`python install.py --restart-shell`, backup `backups/20261202-092604/`, `python tests/live_hardware.py` passed with original hardware restored).
 
 - Consolidated all Dynamic Island notification state, queue policy, transient preview timing, read-state persistence, and daemon history reconciliation into [NotificationState.qml](../src/notifications/NotificationState.qml) behind a small intent API and IPC adapter seam, simplifying [NotificationView.qml](../src/notifications/NotificationView.qml) and [Osd.qml](../src/shell/Osd.qml) and removing the migrated notification helpers from [IslandModel.js](../src/shell/IslandModel.js). Verified offline (`python tools/check.py python`, `node`, `qml` including 12 `NotificationState` + 13 `NotificationView` tests), isolated daemon (`tests/notifications_runtime/run.py`), and live desktop (`python install.py --restart-shell`, backup `backups/20261201-132150/`, `tests/live_notification.py`, `tests/live_dnd.py`).
 

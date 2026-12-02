@@ -7,20 +7,35 @@ TestCase {
   name: "KeyboardColor"
   width: 440; height: 860
   visible: true; when: windowShown
+
   property var hardwareState
+  property var fakeClient: null
+  property var view: null
+
   QtObject {
-    id: hub
+    id: testHub
     property color ink: "#f0f0f0"
     property color mutedInk: "#b7b7b7"
     property color accent: "#cacaca"
     property bool motionEnabled: false
     property bool instantPanelChange: false
     function tr(key) {
-      const formats = {hardwareReadings: "CPU %1, %2 RPM", hardwareActiveProfile: "Profile %1",
-        hardwareSelectedPoint: "Point %1 of %2", hardwarePointValue: "Point %1, %2°C, %3% fan duty", hardwarePickColorName: "Pick %1",
-        hardwareEffectChoice: "Lighting effect, %1", hardwareSlashModeChoice: "Slash light animation, %1",
-        hardwareResetColorName: "Reset %1", hardwarePickColor: "Edit color", hardwareResetColor: "Reset color",
-        hardwarePercent: "%1%"}
+      const formats = {
+        hardwareReadings: "CPU %1, %2 RPM",
+        hardwareActiveProfile: "Profile %1",
+        hardwareSelectedPoint: "Point %1 of %2",
+        hardwarePointValue: "Point %1, %2°C, %3% fan duty",
+        hardwarePointTemp: "Point %1 temp",
+        hardwarePointDuty: "Point %1 duty",
+        hardwarePickColorName: "Pick %1",
+        hardwareEffectChoice: "Lighting effect, %1",
+        hardwareSlashModeChoice: "Slash light animation, %1",
+        hardwareResetColorName: "Reset %1",
+        hardwarePickColor: "Edit color",
+        hardwareResetColor: "Reset color",
+        hardwarePresetSaved: "Preset saved: %1",
+        hardwarePercent: "%1%"
+      }
       return formats[key] || key
     }
     function revealFocus(item) {}
@@ -29,169 +44,279 @@ TestCase {
       try { fn() } finally { instantPanelChange = false }
     }
   }
-  Rectangle {
-    color: "#161616"; anchors.fill: parent
-    Island.HardwareView { id: view; x: 12; y: 12; width: 416; hub: hub }
-  }
-  function target(name) { return findChild(view, "hardware." + name) }
-  function reply(state = hardwareState) {
-    process.stdout.text = JSON.stringify({ok: true, state: state})
-    process.running = false
-    process.exited(0, 0)
-  }
-  property var process
-  function init() {
-    process = findChild(view, "testHardwareProcess")
-    hardwareState = {
-      effect: "Breathe", effects: ["Static", "Breathe", "Pulse", "Rainbow cycle", "Rainbow wave"],
-      rgb: [255, 0, 255], rgb2: [29, 84, 182], brightness: 3, speed: "High",
-      activeProfile: "Balanced", profiles: {}
+
+  Component {
+    id: fakeClientComponent
+    QtObject {
+      id: stub
+      property bool active: false
+      property bool telemetryDemand: false
+      property var snapshot: ({})
+      property bool ready: false
+      property string error: ""
+      property string receipt: ""
+      readonly property var slash: snapshot.slash
+      readonly property var defaultColors: [[255, 0, 0], [0, 0, 0]]
+      property string effect: "Static"
+      property var rgb: defaultColors[0]
+      property var rgb2: defaultColors[1]
+      property int brightness: 2
+      property int selectedBrightnessPercent: -1
+      readonly property int staticBrightness: selectedBrightnessPercent >= 0
+        ? selectedBrightnessPercent : Math.round(brightness * 100 / 3)
+      property string speed: "Med"
+      property bool busy: false
+      property bool keyboardControlsEnabled: true
+      property bool canRetryKeyboard: false
+      property string pendingKey: ""
+      property string confirmedKey: ""
+      property bool confirmedInstant: false
+      property var calls: []
+
+      signal curveReloaded()
+      signal curveImported(var curve)
+      signal slashSettled()
+
+      function submitState(key) {
+        var pending = pendingKey
+        var confirmed = confirmedKey
+        return pending === key ? "loading" : confirmed === key ? "success" : "idle"
+      }
+      function clearConfirmation() {
+        confirmedKey = ""
+        confirmedInstant = false
+      }
+      function clearTransient() {
+        clearConfirmation()
+        pendingKey = ""
+      }
+      function record(name, args) {
+        var next = calls.slice()
+        next.push(Object.assign({action: name}, args || {}))
+        calls = next
+      }
+      function seed(state, action) {
+        snapshot = Object.assign({}, state)
+        ready = true
+        effect = state.effect
+        rgb = state.rgb
+        rgb2 = state.rgb2
+        brightness = state.brightness
+        speed = state.speed
+        selectedBrightnessPercent = state.brightnessPercent ?? -1
+        if (action === "status" || action === "curve" || action === "firmware") curveReloaded()
+      }
+      function reload() {
+        clearTransient()
+        pendingKey = "reload"
+        busy = true
+        record("reload")
+      }
+      function applyKeyboard() {
+        record("applyKeyboard")
+      }
+      function setStaticBrightness(percent) {
+        if (selectedBrightnessPercent === percent) return
+        selectedBrightnessPercent = percent
+        brightness = percent > 0 ? 3 : 0
+        record("setStaticBrightness", {percent: percent})
+      }
+      function selectEffect(nextEffect) {
+        if (effect === nextEffect) return
+        if (effect === "Static" && selectedBrightnessPercent >= 0) {
+          brightness = Math.round(selectedBrightnessPercent * 3 / 100)
+          selectedBrightnessPercent = -1
+        }
+        effect = nextEffect
+        record("selectEffect", {effect: nextEffect})
+      }
+      function setBrightness(level) {
+        if (brightness === level) return
+        brightness = level
+        record("setBrightness", {brightness: level})
+      }
+      function setSpeed(nextSpeed) {
+        if (speed === nextSpeed) return
+        speed = nextSpeed
+        record("setSpeed", {speed: nextSpeed})
+      }
+      function setColor(index, channels) {
+        var prev = index === 0 ? rgb : rgb2
+        if (prev.every(function(v, i) { return v === channels[i] })) return
+        if (index === 0) rgb = channels
+        else rgb2 = channels
+        record("setColor", {index: index, channels: channels})
+      }
+      function editChannel(index, channel, value) {
+        var channels = (index === 0 ? rgb : rgb2).slice()
+        channels[channel] = value
+        setColor(index, channels)
+      }
+      function setSlash(setting, value, instant) {
+        clearTransient()
+        pendingKey = "slash." + setting
+        confirmedInstant = !!instant
+        busy = true
+        record("setSlash", {setting: setting, value: value, instant: !!instant})
+      }
+      function applyCurve(profile, fan, points, enabled) {
+        clearTransient()
+        pendingKey = "curve"
+        busy = true
+        record("applyCurve", {profile: profile, fan: fan, points: points, enabled: enabled})
+      }
+      function restoreFirmware(profile, fan) {
+        clearTransient()
+        pendingKey = "firmware"
+        busy = true
+        record("restoreFirmware", {profile: profile, fan: fan})
+      }
+      function transferCurve(action, profile, fan, points, enabled) {
+        clearTransient()
+        pendingKey = action
+        busy = true
+        record("transferCurve", {transfer: action, profile: profile, fan: fan, points: points, enabled: enabled})
+      }
     }
-    view.section = "keyboard"
-    view.effectChoicesOpen = false
-    view.openColorPicker = -1
-    view.send({action: "status"})
-    reply()
-    wait(0)
   }
-  function cleanup() {
-    if (process.running) reply()
-    tryCompare(view, "busy", false)
-    target("telemetryRequest").running = false
+
+  Rectangle {
+    id: host
+    color: "#161616"
+    anchors.fill: parent
   }
-  function readWrite() {
-    tryCompare(process, "running", true)
-    var payload = JSON.parse(process.command[2])
-    compare(payload.action, "rgb")
-    return payload
+
+  Component {
+    id: viewComponent
+    Island.HardwareView {
+      x: 12; y: 12; width: 416
+      hub: testHub
+      client: test.fakeClient
+    }
   }
-  function apply(payload) {
-    // The bridge drops verified percentage intent when a native write succeeds.
-    delete hardwareState.brightnessPercent
-    hardwareState = Object.assign({}, hardwareState, payload)
-    const lighting = Object.assign({}, payload)
-    delete lighting.action
-    reply(lighting)
+
+  function target(name) { return findChild(view, "hardware." + name) }
+
+  function lastCall() {
+    verify(fakeClient.calls.length > 0)
+    return fakeClient.calls[fakeClient.calls.length - 1]
   }
-  function enterHex(field, value, finish) {
+
+  function enterText(field, value, finish) {
     field.forceActiveFocus()
     keyClick(Qt.Key_A, Qt.ControlModifier)
     for (const character of value) keyClick(character)
     keyClick(finish)
   }
+
   function staticLighting(percent) {
     hardwareState.effect = "Static"
     hardwareState.brightnessPercent = percent
-    view.loadState(hardwareState, "status")
+    fakeClient.seed(hardwareState, "status")
   }
+
+  function init() {
+    hardwareState = {
+      effect: "Breathe",
+      effects: ["Static", "Breathe", "Pulse", "Rainbow cycle", "Rainbow wave"],
+      rgb: [255, 0, 255],
+      rgb2: [29, 84, 182],
+      brightness: 3,
+      speed: "High",
+      activeProfile: "Balanced",
+      profiles: {}
+    }
+    fakeClient = fakeClientComponent.createObject(test)
+    verify(fakeClient !== null)
+    fakeClient.seed(hardwareState, "status")
+    view = viewComponent.createObject(host)
+    verify(view !== null)
+    // Injected client keeps the built-in default HardwareClient dormant.
+    const defaultProcess = findChild(view, "testHardwareProcess")
+    verify(defaultProcess !== null && !defaultProcess.running && defaultProcess.command.length === 0)
+    wait(0)
+  }
+
+  function cleanup() {
+    if (view) { view.destroy(); view = null; wait(0) }
+    if (fakeClient) { fakeClient.destroy(); fakeClient = null }
+  }
+
   function test_static_brightness_presets_and_exact_entry() {
     staticLighting(66)
     verify(!target("brightness.1").visible)
     const slider = target("brightness.slider")
     const field = target("brightness.percent.input")
     verify(waitForRendering(slider))
+
     for (const percent of [20, 40, 60, 80, 100]) {
       const preset = target("brightness.preset." + percent)
       mouseClick(preset)
-      const payload = readWrite()
-      compare(payload.brightnessPercent, percent)
-      compare(payload.brightness, 3)
-      apply(payload)
+      compare(lastCall(), {action: "setStaticBrightness", percent: percent})
       compare(slider.value, percent)
       compare(field.text, String(percent))
       verify(preset.selected)
     }
+
     for (const percent of [37, 0, 100]) {
-      enterHex(field, String(percent), Qt.Key_Return)
-      const payload = readWrite()
-      compare(payload.brightnessPercent, percent)
-      compare(payload.brightness, percent ? 3 : 0)
-      compare(payload.rgb, [255, 0, 255])
-      apply(payload)
+      enterText(field, String(percent), Qt.Key_Return)
+      compare(lastCall(), {action: "setStaticBrightness", percent: percent})
       compare(slider.value, percent)
       compare(target("picker.0.hex.input").text, "#FF00FF")
     }
-    enterHex(field, "101", Qt.Key_Return)
+
+    const beforeCount = fakeClient.calls.length
+    enterText(field, "101", Qt.Key_Return)
     compare(field.text, "100")
-    verify(!view.busy)
+    compare(fakeClient.calls.length, beforeCount)
   }
-  function test_static_brightness_drag_arrows_latest_edit_and_retry() {
+
+  function test_static_brightness_drag_arrows_and_retry_button() {
     staticLighting(37)
-    hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce"}
-    hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [{temp: 30, pwm: 12}]}}}
-    hardwareState.cpuTemp = 50
-    hardwareState.rpm = {CPU: 1600}
-    view.loadState(hardwareState, "status")
-    view.curveDirty = true
     const slider = target("brightness.slider")
     verify(waitForRendering(slider))
     slider.forceActiveFocus()
     keyClick(Qt.Key_Right)
-    const first = readWrite()
-    compare(first.brightnessPercent, 38)
+    compare(lastCall(), {action: "setStaticBrightness", percent: 38})
 
+    // Pointer drag stays enabled while RGB writes keep keyboardControlsEnabled true.
+    fakeClient.busy = true
+    fakeClient.keyboardControlsEnabled = true
     mousePress(slider, slider.width * 0.38, slider.height / 2)
     mouseMove(slider, slider.width * 0.74, slider.height / 2)
     verify(slider.pressed && slider.enabled)
-    const latest = view.staticBrightness
-    verify(latest > 65)
-    apply(first)
-    compare(view.staticBrightness, latest)
-    const second = readWrite()
-    compare(second.brightnessPercent, latest)
-    verify(slider.pressed)
+    verify(view.staticBrightness > 65)
+    compare(lastCall().percent, view.staticBrightness)
     mouseRelease(slider, slider.width * 0.74, slider.height / 2)
-    process.stdout.text = JSON.stringify({ok: false, error: "ASUS write failed"})
-    process.running = false
-    process.exited(1, 0)
-    compare(view.error, "ASUS write failed")
-    compare(view.staticBrightness, latest)
+
+    // Retry button shows on keyboard errors and invokes applyKeyboard().
+    fakeClient.busy = false
+    fakeClient.error = "ASUS write failed"
+    fakeClient.canRetryKeyboard = true
     const retryButton = target("applyRgb")
     verify(waitForRendering(retryButton))
     mouseClick(retryButton)
-    const retry = readWrite()
-    compare(retry, second)
-    apply(retry)
-    compare(view.error, "")
-    verify(view.curveDirty)
-    compare(view.slash, hardwareState.slash)
-    compare(view.snapshot.profiles, hardwareState.profiles)
-    compare(view.snapshot.cpuTemp, 50)
-    compare(view.snapshot.rpm.CPU, 1600)
+    compare(lastCall().action, "applyKeyboard")
   }
-  function test_static_brightness_effect_switch_and_reopen() {
+
+  function test_static_brightness_effect_switch_and_binding() {
     staticLighting(37)
     target("effect").activate()
     target("effect.Breathe").activate()
-    const animated = readWrite()
-    compare(animated.brightness, 1)
-    compare(animated.rgb, [255, 0, 255])
-    verify(animated.brightnessPercent === undefined)
-    apply(animated)
+    compare(lastCall(), {action: "selectEffect", effect: "Breathe"})
+    compare(fakeClient.brightness, 1)
     verify(target("brightness.1").selected)
     verify(!target("brightness.slider").visible)
-    compare(view.snapshot.brightnessPercent, undefined)
 
     target("effect").activate()
     target("effect.Static").activate()
-    apply(readWrite())
+    compare(lastCall(), {action: "selectEffect", effect: "Static"})
     compare(view.staticBrightness, 33)
-    enterHex(target("brightness.percent.input"), "61", Qt.Key_Tab)
-    apply(readWrite())
-    compare(view.staticBrightness, 61)
 
-    view.visible = false
-    // External controller sets a native brightness and a new primary color.
-    delete hardwareState.brightnessPercent
-    hardwareState.brightness = 2
-    hardwareState.rgb = [94, 0, 47]
-    view.visible = true
-    tryCompare(process, "running", true)
-    compare(JSON.parse(process.command[2]).action, "status")
-    reply()
-    compare(view.staticBrightness, 67)
-    compare(target("picker.0.hex.input").text, "#5E002F")
+    enterText(target("brightness.percent.input"), "61", Qt.Key_Tab)
+    compare(view.staticBrightness, 61)
   }
+
   function test_tabs_keep_their_outline_without_a_fill() {
     const keyboard = target("keyboard")
     const fans = target("fans")
@@ -201,146 +326,142 @@ TestCase {
     compare(keyboard.border.width, 1)
     compare(fans.border.width, 1)
     compare(target("slash").border.width, 1)
-    compare(keyboard.border.color, hub.accent)
+    compare(keyboard.border.color, testHub.accent)
     verify(fans.border.color.a > 0)
-    verify(inactiveOutline !== String(hub.accent))
+    verify(inactiveOutline !== String(testHub.accent))
     compare(keyboard.color.a, 0)
 
-    // Hover and selection preserve the glass through the tab interior.
     mouseMove(fans)
     compare(fans.color.a, 0)
     mouseClick(fans)
     compare(view.section, "fans")
     compare(fans.color.a, 0)
-    compare(fans.border.color, hub.accent)
+    compare(fans.border.color, testHub.accent)
     compare(String(keyboard.border.color), inactiveOutline)
     compare(keyboard.border.width, 1)
 
     keyboard.forceActiveFocus()
-    compare(keyboard.border.color, hub.ink)
+    compare(keyboard.border.color, testHub.ink)
     keyClick(Qt.Key_Return)
     compare(view.section, "keyboard")
     compare(keyboard.color.a, 0)
   }
-  function test_fan_telemetry_follows_visible_fans_tab() {
-    const telemetry = target("telemetryRequest")
-    const poll = target("telemetryTimer")
-    verify(!poll.running && !telemetry.running)
-    target("slash").activate()
-    verify(!poll.running && !telemetry.running)
 
-    // A sensor refresh can start as soon as Fans opens, even during Reload.
-    view.send({action: "status"})
+  function test_fan_telemetry_demand_follows_visible_fans_tab() {
+    verify(fakeClient.active)
+    verify(!fakeClient.telemetryDemand)
+    target("slash").activate()
+    verify(!fakeClient.telemetryDemand)
+
     target("fans").activate()
-    tryCompare(telemetry, "running", true, 500)
-    verify(process.running && poll.running)
-    compare(JSON.parse(telemetry.command[2]), {action: "telemetry"})
-    reply()
-    telemetry.stdout.text = JSON.stringify({ok: true, telemetry: {cpuTemp: 52, rpm: {CPU: 1500}}})
-    telemetry.running = false
-    telemetry.exited(0, 0)
-    compare(view.snapshot.cpuTemp, 52)
-    compare(view.snapshot.rpm.CPU, 1500)
+    verify(fakeClient.telemetryDemand)
+    fakeClient.snapshot = Object.assign({}, fakeClient.snapshot, {cpuTemp: 52, rpm: {CPU: 1500}})
+    verify(findChild(view, "hardware.fans") !== null)
 
     view.visible = false
-    verify(!poll.running)
+    verify(!fakeClient.active)
+    verify(!fakeClient.telemetryDemand)
     view.visible = true
-    tryCompare(telemetry, "running", true, 500)
+    verify(fakeClient.active)
+    verify(fakeClient.telemetryDemand)
     target("keyboard").activate()
-    verify(!poll.running)
+    verify(!fakeClient.telemetryDemand)
   }
+
   function test_slash_controls_apply_only_the_selected_setting() {
     hardwareState.slash = {enabled: false, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
-    view.loadState(hardwareState, "status")
-    view.curveDirty = true
+    fakeClient.seed(hardwareState, "status")
     target("slash").activate()
-    var power = target("slash.enabled")
-    var brightness = target("slash.brightness")
-    var mode = target("slash.mode")
+    const power = target("slash.enabled")
+    const brightness = target("slash.brightness")
+    const mode = target("slash.mode")
     verify(power.visible)
     verify(!power.selected)
     verify(!brightness.enabled)
     verify(!mode.enabled)
 
-    function acknowledge(setting, value) {
-      tryCompare(process, "running", true)
-      compare(JSON.parse(process.command[2]), {action: "slash", setting: setting, value: value})
+    function finishSlash(setting, value) {
       hardwareState.slash[setting] = value
-      process.stdout.text = JSON.stringify({ok: true, slash: hardwareState.slash})
-      process.running = false
-      process.exited(0, 0)
+      fakeClient.snapshot = Object.assign({}, fakeClient.snapshot, {slash: Object.assign({}, hardwareState.slash)})
+      fakeClient.pendingKey = ""
+      fakeClient.confirmedKey = "slash." + setting
+      fakeClient.busy = false
+      fakeClient.slashSettled()
     }
 
     power.forceActiveFocus()
     keyClick(Qt.Key_Return)
-    acknowledge("enabled", true)
+    compare(lastCall(), {action: "setSlash", setting: "enabled", value: true, instant: false})
+    finishSlash("enabled", true)
     verify(power.selected)
 
     brightness.forceActiveFocus()
     keyClick(Qt.Key_Right)
-    acknowledge("brightness", 129)
+    compare(lastCall(), {action: "setSlash", setting: "brightness", value: 129, instant: false})
+    finishSlash("brightness", 129)
     compare(brightness.value, 129)
-    // The preview moves during a drag and the hardware write waits for release.
+
+    // Drag moves preview freely and dispatches setSlash on release with instant = false.
+    const countBeforeDrag = fakeClient.calls.length
     verify(waitForRendering(brightness))
     mousePress(brightness, brightness.width / 2, brightness.height / 2)
     mouseMove(brightness, brightness.width * 0.7, brightness.height / 2)
-    verify(!process.running)
+    compare(fakeClient.calls.length, countBeforeDrag)
     verify(brightness.value > 129)
-    var chosen = brightness.value
+    const chosen = brightness.value
     mouseRelease(brightness, brightness.width * 0.7, brightness.height / 2)
-    acknowledge("brightness", chosen)
+    compare(lastCall(), {action: "setSlash", setting: "brightness", value: chosen, instant: false})
+    finishSlash("brightness", chosen)
     compare(brightness.value, chosen)
 
     mode.activate()
     verify(target("slash.mode.Static").visible)
     target("slash.mode.Static").activate()
-    acknowledge("mode", "Static")
+    compare(lastCall(), {action: "setSlash", setting: "mode", value: "Static", instant: false})
+    finishSlash("mode", "Static")
     verify(!view.slashModesOpen)
-    verify(view.curveDirty)
     compare(view.rgb, [255, 0, 255])
   }
+
   function test_slash_missing_hardware_leaves_other_sections_available() {
     target("slash").activate()
     verify(!target("slash.enabled").visible)
     target("keyboard").activate()
     verify(target("effect").visible)
-    verify(!process.running)
+    compare(fakeClient.calls.length, 0)
   }
+
   function test_hex_reads_and_sets_both_colors() {
-    var primary = target("picker.0.hex.input")
-    var secondary = target("picker.1.hex.input")
+    const primary = target("picker.0.hex.input")
+    const secondary = target("picker.1.hex.input")
     compare(primary.text, "#FF00FF")
     compare(secondary.text, "#1D54B6")
 
     target("pickColor.0").activate()
-    enterHex(primary, "#1a2b3c", Qt.Key_Return)
-    var first = readWrite()
-    compare(first.rgb, [26, 43, 60])
-    compare(first.rgb2, [29, 84, 182])
+    enterText(primary, "#1a2b3c", Qt.Key_Return)
+    compare(lastCall(), {action: "setColor", index: 0, channels: [26, 43, 60]})
     compare(primary.text, "#1A2B3C")
-    apply(first)
 
     target("pickColor.1").activate()
-    enterHex(secondary, "00ff80", Qt.Key_Tab)
-    var second = readWrite()
-    compare(second.rgb, [26, 43, 60])
-    compare(second.rgb2, [0, 255, 128])
+    enterText(secondary, "00ff80", Qt.Key_Tab)
+    compare(lastCall(), {action: "setColor", index: 1, channels: [0, 255, 128]})
     compare(secondary.text, "#00FF80")
-    apply(second)
 
-    // Invalid or canceled input keeps the active color and schedules no write.
+    // Invalid or canceled input keeps the active color and emits no client call.
+    const count = fakeClient.calls.length
     target("pickColor.0").activate()
-    enterHex(primary, "#11223344", Qt.Key_Return)
+    enterText(primary, "#11223344", Qt.Key_Return)
     compare(primary.text, "#1A2B3C")
-    enterHex(primary, "#12345", Qt.Key_Tab)
+    enterText(primary, "#12345", Qt.Key_Tab)
     compare(primary.text, "#1A2B3C")
-    enterHex(primary, "#ABCDEF", Qt.Key_Escape)
+    enterText(primary, "#ABCDEF", Qt.Key_Escape)
     compare(primary.text, "#1A2B3C")
-    verify(!view.busy)
+    compare(fakeClient.calls.length, count)
   }
+
   function test_effect_choices_reveal_and_close_on_selection_or_escape() {
-    var effect = target("effect")
-    var pulse = target("effect.Pulse")
+    const effect = target("effect")
+    const pulse = target("effect.Pulse")
     verify(effect.visible)
     verify(!pulse.visible)
     effect.forceActiveFocus()
@@ -350,7 +471,7 @@ TestCase {
     keyClick(Qt.Key_Escape)
     verify(effect.activeFocus)
     verify(!pulse.visible)
-    verify(!view.busy)
+    compare(fakeClient.calls.length, 0)
 
     keyClick(Qt.Key_Space)
     pulse.forceActiveFocus()
@@ -358,15 +479,16 @@ TestCase {
     compare(view.effect, "Pulse")
     verify(effect.activeFocus)
     verify(!pulse.visible)
-    apply(readWrite())
+    compare(lastCall(), {action: "selectEffect", effect: "Pulse"})
   }
+
   function test_custom_controls_follow_the_active_color_and_return_focus() {
-    var pick = target("pickColor.0")
-    var slider = target("slider.0.0")
-    var hex = target("picker.0.hex.input")
+    const pick = target("pickColor.0")
+    const slider = target("slider.0.0")
+    const hex = target("picker.0.hex.input")
     verify(!slider.visible && !hex.visible && !target("resetColor.0").visible)
-    var collapsedHeight = view.implicitHeight
-    var next = pick.nextItemInFocusChain()
+    const collapsedHeight = view.implicitHeight
+    const next = pick.nextItemInFocusChain()
     verify(next === target("picker.0.preset.red"))
 
     pick.activate()
@@ -387,9 +509,10 @@ TestCase {
     compare(view.rgb, [255, 0, 255])
     compare(view.rgb2, [29, 84, 182])
   }
+
   function test_presets_are_available_without_opening_the_picker() {
-    var magenta = target("picker.0.preset.magenta")
-    var purple = target("picker.0.preset.purple")
+    const magenta = target("picker.0.preset.magenta")
+    const purple = target("picker.0.preset.purple")
     verify(!target("picker.0.plane").visible)
     verify(magenta.selected)
     verify(waitForRendering(purple))
@@ -399,24 +522,21 @@ TestCase {
     verify(purple.selected)
     verify(!magenta.selected)
     verify(!target("picker.0.plane").visible)
-    apply(readWrite())
+    compare(lastCall(), {action: "setColor", index: 0, channels: [128, 0, 255]})
 
-    // The secondary palette uses the same choices and writes only that color.
-    var white = target("picker.1.preset.white")
+    const white = target("picker.1.preset.white")
     white.forceActiveFocus()
     keyClick(Qt.Key_Space)
-    var payload = readWrite()
-    compare(payload.rgb, [128, 0, 255])
-    compare(payload.rgb2, [255, 255, 255])
+    compare(lastCall(), {action: "setColor", index: 1, channels: [255, 255, 255]})
     verify(white.selected)
-    apply(payload)
   }
+
   function test_pointer_picker_and_reset_preserve_neighbor_color() {
-    var pick = target("pickColor.0")
-    var reset = target("resetColor.0")
+    const pick = target("pickColor.0")
+    const reset = target("resetColor.0")
     mouseClick(pick)
-    var plane = target("picker.0.plane")
-    var hue = target("picker.0.hue")
+    const plane = target("picker.0.plane")
+    const hue = target("picker.0.hue")
     verify(plane.visible)
     verify(!target("picker.1.plane").visible)
 
@@ -426,63 +546,48 @@ TestCase {
     mousePress(plane, plane.width / 2, plane.height / 2)
     compare(view.rgb, [64, 128, 128])
     compare(target("picker.0.hex.input").text, "#408080")
-    // Exercise a newer pointer edit while the first RGB request is in flight.
-    var first = readWrite()
-    compare(first.rgb, [64, 128, 128])
     mouseMove(plane, plane.width - 1, 0)
     mouseRelease(plane, plane.width - 1, 0)
-    var latest = view.rgb
-    verify(latest[0] < 3 && latest[1] === 255 && latest[2] === 255)
-    apply(first)
-    compare(view.rgb, latest)
-    apply(readWrite())
+    verify(view.rgb[0] < 3 && view.rgb[1] === 255 && view.rgb[2] === 255)
     compare(Number(target("color.0.1.input").text), 255)
 
     mouseClick(reset)
-    var restored = readWrite()
-    compare(restored.rgb, [255, 0, 0])
-    compare(restored.rgb2, [29, 84, 182])
-    compare(restored.effect, "Breathe")
-    compare(restored.brightness, 3)
-    compare(restored.speed, "High")
-    apply(restored)
+    compare(lastCall(), {action: "setColor", index: 0, channels: [255, 0, 0]})
     compare(target("color.0.0.input").text, "255")
     compare(target("color.0.1.input").text, "0")
     compare(target("picker.0.hex.input").text, "#FF0000")
     verify(!reset.enabled)
+    compare(view.rgb2, [29, 84, 182])
   }
+
   function test_keyboard_picker_and_secondary_reset() {
-    var pick = target("pickColor.1")
+    const pick = target("pickColor.1")
     target("pickColor.0").activate()
     pick.forceActiveFocus()
     keyClick(Qt.Key_Return)
     verify(!target("picker.0.plane").visible)
-    var plane = target("picker.1.plane")
+    const plane = target("picker.1.plane")
     verify(plane.visible)
     plane.forceActiveFocus()
     keyClick(Qt.Key_Up)
-    var updated = readWrite()
-    compare(updated.rgb, [255, 0, 255])
-    verify(updated.rgb2[2] > 182)
-    apply(updated)
+    verify(lastCall().index === 1 && lastCall().channels[2] > 182)
     keyClick(Qt.Key_Escape)
     verify(!plane.visible)
     verify(pick.activeFocus)
 
-    var reset = target("resetColor.1")
+    const reset = target("resetColor.1")
     keyClick(Qt.Key_Return)
     reset.forceActiveFocus()
     keyClick(Qt.Key_Space)
-    var restored = readWrite()
-    compare(restored.rgb2, [0, 0, 0])
-    compare(restored.rgb, [255, 0, 255])
-    apply(restored)
+    compare(lastCall(), {action: "setColor", index: 1, channels: [0, 0, 0]})
+    compare(view.rgb, [255, 0, 255])
     verify(!reset.enabled)
   }
+
   function test_picker_tracks_numeric_rgb_and_closes_on_effect_change() {
     mouseClick(target("pickColor.0"))
-    var picker = target("picker.0")
-    var field = target("color.0.2.input")
+    const picker = target("picker.0")
+    const field = target("color.0.2.input")
     field.forceActiveFocus()
     keyClick(Qt.Key_A, Qt.ControlModifier)
     keyClick(Qt.Key_0)
@@ -490,12 +595,11 @@ TestCase {
     compare(picker.selectedColor.toString(), "#ff0000")
     compare(target("picker.0.hex.input").text, "#FF0000")
     compare(picker.hue, 0)
-    apply(readWrite())
 
-    view.effect = "Rainbow wave"
+    fakeClient.effect = "Rainbow wave"
     compare(view.openColorPicker, -1)
     verify(!view.navigationTargets().targets["hardware.pickColor.0"])
-    view.effect = "Pulse"
+    fakeClient.effect = "Pulse"
     verify(target("pickColor.0").visible)
     verify(!target("picker.0.plane").visible)
   }
@@ -505,8 +609,7 @@ TestCase {
       {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
       {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
     ]}}}
-    view.send({action: "status"})
-    reply()
+    fakeClient.seed(hardwareState, "status")
     view.section = "fans"
 
     const applyCurve = target("applyCurve")
@@ -515,38 +618,29 @@ TestCase {
     compare(applyCurve.submitState, "idle")
     verify(waitForRendering(applyCurve))
 
-    // Edit point 0 temperature so the curve becomes dirty, then submit and confirm success.
     view.editPoint(0, 35, 12)
     verify(applyCurve.enabled)
     applyCurve.forceActiveFocus()
     keyClick(Qt.Key_Return)
+    compare(lastCall().action, "applyCurve")
     compare(applyCurve.submitState, "loading")
     compare(applyCurve.text, "hardwareApplying")
     compare(spinner.opacity, 1)
     compare(spinner.scale, 1)
 
-    process.stdout.text = JSON.stringify({ok: true, state: hardwareState, backup: "/tmp/backup.json"})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.seed(hardwareState, "curve")
+    fakeClient.confirmedKey = "curve"
     compare(applyCurve.submitState, "success")
     compare(applyCurve.text, "hardwareApplied")
     compare(successMark.opacity, 1)
     compare(successMark.scale, 1)
 
-    // Further edits clear the success confirmation back to idle, and failed writes reset to idle.
+    // Further edits clear confirmation back to idle via client.clearConfirmation().
     view.editPoint(0, 32, 12)
     compare(applyCurve.submitState, "idle")
-    applyCurve.forceActiveFocus()
-    keyClick(Qt.Key_Return)
-    compare(applyCurve.submitState, "loading")
-    process.stdout.text = JSON.stringify({ok: false, error: "write failed"})
-    process.running = false
-    process.exited(0, 0)
-    compare(applyCurve.submitState, "idle")
-
-    // Restore keyboard section and settle layout before the next test reads collapsedHeight.
-    view.section = "keyboard"
-    verify(waitForRendering(view))
+    compare(fakeClient.confirmedKey, "")
   }
 
   function test_curveTransferCopySaveAndSlashFeedback() {
@@ -555,8 +649,7 @@ TestCase {
       {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
       {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
     ]}}}
-    view.send({action: "status"})
-    reply()
+    fakeClient.seed(hardwareState, "status")
     view.section = "fans"
 
     const copyBtn = target("copy")
@@ -566,31 +659,30 @@ TestCase {
     compare(copyBtn.submitState, "idle")
     verify(waitForRendering(copyBtn))
 
-    // Copy transitions idle -> loading -> success with inline Copied confirmation.
     copyBtn.forceActiveFocus()
     keyClick(Qt.Key_Return)
+    compare(lastCall().transfer, "copy")
     compare(copyBtn.submitState, "loading")
-    process.stdout.text = JSON.stringify({ok: true})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.confirmedKey = "copy"
     compare(copyBtn.submitState, "success")
     compare(copyBtn.text, "hardwareTransferDone.copy")
     compare(copyMark.opacity, 1)
 
-    // Repeat transfer immediately without waiting for the confirmation timer to expire.
     verify(saveBtn.enabled)
     saveBtn.forceActiveFocus()
     keyClick(Qt.Key_Return)
+    compare(lastCall().transfer, "save")
     compare(copyBtn.submitState, "idle")
     compare(saveBtn.submitState, "loading")
-    process.stdout.text = JSON.stringify({ok: true, savedPath: "/tmp/Balanced-CPU.json"})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.confirmedKey = "save"
     compare(saveBtn.submitState, "success")
     compare(saveBtn.text, "hardwareTransferDone.save")
     compare(saveMark.opacity, 1)
 
-    // Slash power and mode buttons confirm inline and reset on section switch or failure.
     view.section = "slash"
     compare(saveBtn.submitState, "idle")
     const slashPower = target("slash.enabled")
@@ -599,24 +691,19 @@ TestCase {
     keyClick(Qt.Key_Return)
     compare(slashPower.submitState, "loading")
     hardwareState.slash.enabled = true
-    process.stdout.text = JSON.stringify({ok: true, slash: hardwareState.slash})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.snapshot = Object.assign({}, fakeClient.snapshot, {slash: hardwareState.slash})
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.confirmedKey = "slash.enabled"
     compare(slashPower.submitState, "success")
 
     slashMode.activate()
     target("slash.mode.Static").activate()
     compare(slashPower.submitState, "idle")
     compare(slashMode.submitState, "loading")
-    process.stdout.text = JSON.stringify({ok: false, error: "slash failed"})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.clearTransient()
+    fakeClient.busy = false
     compare(slashMode.submitState, "idle")
-
-    view.error = ""
-    view.receipt = ""
-    view.section = "keyboard"
-    verify(waitForRendering(view))
   }
 
   function test_reloadBiosAndSlashBrightnessFeedback() {
@@ -625,54 +712,38 @@ TestCase {
       {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
       {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
     ]}}}
+    fakeClient.seed(hardwareState, "status")
+
     const reload = target("reload")
     compare(reload.submitState, "idle")
-
-    // Automatic status sync on open keeps Reload idle; explicit Reload shows loading -> success.
-    view.send({action: "status"})
-    compare(reload.submitState, "idle")
-    reply()
-    compare(reload.submitState, "idle")
-
     mouseClick(reload)
+    compare(lastCall().action, "reload")
     compare(reload.submitState, "loading")
-    reply()
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.confirmedKey = "reload"
     compare(reload.submitState, "success")
 
-    // Failure resets Reload back to idle cleanly.
-    mouseClick(reload)
-    compare(reload.submitState, "loading")
-    process.stdout.text = JSON.stringify({ok: false, error: "reload failed"})
-    process.running = false
-    process.exited(0, 0)
-    compare(reload.submitState, "idle")
-
-    // BIOS restore confirms inline and clears on further curve edits or failure.
     view.section = "fans"
     const bios = target("bios")
     verify(waitForRendering(bios))
     compare(bios.submitState, "idle")
     bios.forceActiveFocus()
     keyClick(Qt.Key_Return)
+    compare(lastCall().action, "restoreFirmware")
     compare(bios.submitState, "loading")
     compare(bios.text, "hardwareApplying")
-    process.stdout.text = JSON.stringify({ok: true, state: hardwareState, backup: "/tmp/bios-backup.json"})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.seed(hardwareState, "firmware")
+    fakeClient.confirmedKey = "firmware"
     compare(bios.submitState, "success")
     compare(bios.text, "hardwareBiosRestored")
 
     view.editPoint(0, 35, 12)
     compare(bios.submitState, "idle")
-    bios.forceActiveFocus()
-    keyClick(Qt.Key_Return)
-    compare(bios.submitState, "loading")
-    process.stdout.text = JSON.stringify({ok: false, error: "bios failed"})
-    process.running = false
-    process.exited(0, 0)
-    compare(bios.submitState, "idle")
 
-    // Slash brightness writes confirm via the fixed-slot checkmark and clear on section switch/failure.
+    // Slash brightness writes confirm via the fixed-slot checkmark and clear on section switch.
     view.section = "slash"
     const brightness = target("slash.brightness")
     const confirmed = target("slash.brightness.confirmed")
@@ -680,19 +751,45 @@ TestCase {
     compare(confirmed.visible, false)
     brightness.forceActiveFocus()
     keyClick(Qt.Key_Right)
-    tryCompare(process, "running", true)
-    compare(JSON.parse(process.command[2]), {action: "slash", setting: "brightness", value: 129})
+    compare(lastCall(), {action: "setSlash", setting: "brightness", value: 129, instant: false})
     hardwareState.slash.brightness = 129
-    process.stdout.text = JSON.stringify({ok: true, slash: hardwareState.slash})
-    process.running = false
-    process.exited(0, 0)
+    fakeClient.snapshot = Object.assign({}, fakeClient.snapshot, {slash: hardwareState.slash})
+    fakeClient.pendingKey = ""
+    fakeClient.busy = false
+    fakeClient.confirmedKey = "slash.brightness"
+    fakeClient.slashSettled()
     compare(confirmed.opacity, 1)
     compare(confirmed.visible, true)
 
     view.section = "keyboard"
     compare(confirmed.visible, false)
-    view.error = ""
-    view.receipt = ""
-    verify(waitForRendering(view))
+  }
+
+  function test_navigation_targets_shape_preserved() {
+    hardwareState.slash = {enabled: true, brightness: 128, mode: "Bounce", modes: ["Static", "Bounce"]}
+    hardwareState.profiles = {Balanced: {CPU: {enabled: false, points: [
+      {temp: 30, pwm: 12}, {temp: 40, pwm: 25}, {temp: 50, pwm: 50}, {temp: 60, pwm: 80},
+      {temp: 70, pwm: 110}, {temp: 80, pwm: 150}, {temp: 90, pwm: 200}, {temp: 100, pwm: 255}
+    ]}}}
+    staticLighting(45)
+    const nav = view.navigationTargets()
+    compare(nav.section, "keyboard")
+    compare(nav.ready, true)
+    compare(nav.busy, false)
+    compare(nav.error, "")
+    compare(nav.receipt, "")
+    compare(nav.profile, "Balanced")
+    compare(nav.fan, "CPU")
+    compare(nav.curveDirty, false)
+    compare(nav.points.length, 8)
+    compare(nav.selectedPoint, 0)
+    compare(nav.effect, "Static")
+    compare(nav.rgb, [255, 0, 255])
+    compare(nav.rgb2, [29, 84, 182])
+    compare(nav.brightness, 3)
+    compare(nav.brightnessPercent, 45)
+    compare(nav.snapshot.activeProfile, "Balanced")
+    verify(typeof nav.origin.x === "number" && typeof nav.origin.y === "number")
+    verify("hardware.reload" in nav.targets)
   }
 }

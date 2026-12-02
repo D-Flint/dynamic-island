@@ -57,6 +57,7 @@ PLUGIN_FILES = {
     "TimerCompact.qml": SOURCE / "timer/TimerCompact.qml",
     "TimerView.qml": SOURCE / "timer/TimerView.qml",
     "Hardware.py": SOURCE / "hardware/Hardware.py",
+    "HardwareClient.qml": SOURCE / "hardware/HardwareClient.qml",
     "HardwareView.qml": SOURCE / "hardware/HardwareView.qml",
     "KeyboardColorPicker.qml": SOURCE / "hardware/KeyboardColorPicker.qml",
     "SettingsView.qml": SOURCE / "settings/SettingsView.qml",

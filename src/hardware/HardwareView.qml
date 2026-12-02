@@ -2,19 +2,63 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
-import Quickshell.Io
 import qs.Commons
 
 Column {
   id: view
   required property var hub
   spacing: 12
+
+  // Host a dormant default client; tests can inject a stub or test client.
+  HardwareClient {
+    id: defaultClient
+    tr: function(key) { return view.hub.tr(key) }
+  }
+  property var client: defaultClient
+
+  Binding {
+    target: view.client
+    property: "active"
+    value: view.visible
+    when: !!view.client
+  }
+  Binding {
+    target: view.client
+    property: "telemetryDemand"
+    value: view.visible && view.section === "fans"
+    when: !!view.client
+  }
+
+  Connections {
+    target: view.client
+    function onCurveReloaded() { view.syncCurveFromSnapshot() }
+    function onCurveImported(curve) {
+      view.points = curve.points
+      view.curveEnabled = curve.enabled
+      view.curveDirty = true
+    }
+    function onSlashSettled() { slashBrightness.reset() }
+    function onEffectChanged() { view.openColorPicker = -1 }
+  }
+
+  // ---- Client state projections ----
+  readonly property var snapshot: client.snapshot
+  readonly property bool ready: client.ready
+  readonly property bool busy: client.busy
+  readonly property string error: client.error
+  readonly property string receipt: client.receipt
+  readonly property var slash: client.slash
+  readonly property var defaultColors: client.defaultColors
+  readonly property string effect: client.effect
+  readonly property var rgb: client.rgb
+  readonly property var rgb2: client.rgb2
+  readonly property int brightness: client.brightness
+  readonly property int staticBrightness: client.staticBrightness
+  readonly property string speed: client.speed
+  readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
+
+  // ---- View-local draft, selection, and disclosure state ----
   property string section: "keyboard"
-  property var snapshot: ({})
-  property bool ready: false
-  property string error: ""
-  property string receipt: ""
-  property string pendingAction: "status"
   property string profile: ""
   property string fan: "CPU"
   property var points: []
@@ -23,49 +67,18 @@ Column {
   readonly property bool curveHasEdits: curveDirty || tempField.pending || dutyField.pending
   property bool curveEnabled: false
   property bool curveDirty: false
-  property string effect: "Static"
-  readonly property var defaultColors: [[255, 0, 0], [0, 0, 0]]
-  property var rgb: defaultColors[0]
-  property var rgb2: defaultColors[1]
   property bool effectChoicesOpen: false
   property int openColorPicker: -1
-  property int brightness: 2
-  // A native readback has only four levels until the user chooses a percentage.
-  property int selectedBrightnessPercent: -1
-  readonly property int staticBrightness: selectedBrightnessPercent >= 0
-    ? selectedBrightnessPercent : Math.round(brightness * 100 / 3)
-  property string speed: "Med"
-  property bool keyboardQueued: false
-  property string curveSubmitState: "idle"
-  property string biosSubmitState: "idle"
-  property bool manualReload: false
-  property bool reloadConfirmed: false
-  property bool instantSlashBrightness: false
-  property string transferConfirmedAction: ""
-  property string pendingSlashSetting: ""
-  property string confirmedSlashSetting: ""
-  readonly property bool motionActive: view.hub.motionEnabled
-  readonly property var slash: snapshot.slash
   property bool slashModesOpen: false
-  readonly property bool busy: request.running || keyboardQueued
-  readonly property var currentFans: snapshot.profiles && snapshot.profiles[profile] ? Object.keys(snapshot.profiles[profile]) : []
+  readonly property bool motionActive: view.hub.motionEnabled
 
-  Timer { id: curveSuccessTimer; interval: 1800; onTriggered: view.curveSubmitState = "idle" }
-  // Clear transient BIOS restore, manual reload, transfer, and Slash receipts without blocking repeat actions.
-  Timer { id: biosSuccessTimer; interval: 1800; onTriggered: view.biosSubmitState = "idle" }
-  Timer { id: reloadConfirmTimer; interval: 1400; onTriggered: view.reloadConfirmed = false }
-  Timer { id: transferConfirmTimer; interval: 1400; onTriggered: view.transferConfirmedAction = "" }
-  Timer { id: slashConfirmTimer; interval: 1200; onTriggered: { view.confirmedSlashSetting = ""; view.instantSlashBrightness = false } }
   onMotionActiveChanged: if (!motionActive) {
     errorReveal.stop(); errorCaption.opacity = 1
     receiptReveal.stop(); receiptCaption.opacity = 1
   }
-  onCurveDirtyChanged: if (curveDirty) {
-    curveSuccessTimer.stop(); curveSubmitState = "idle"
-    biosSuccessTimer.stop(); biosSubmitState = "idle"
-  }
+  onCurveDirtyChanged: if (curveDirty && client) client.clearConfirmation()
 
-  function loadCurve() {
+  function loadCurve(clearConfirm) {
     var curve = snapshot.profiles && snapshot.profiles[profile] ? snapshot.profiles[profile][fan] : null
     points = curve ? curve.points.map(function(p) { return {temp: p.temp, pwm: p.pwm} }) : []
     curveEnabled = curve ? curve.enabled : false
@@ -73,103 +86,25 @@ Column {
     tempField.reset()
     dutyField.reset()
     curveDirty = false
-    biosSuccessTimer.stop()
-    biosSubmitState = "idle"
-    transferConfirmTimer.stop()
-    transferConfirmedAction = ""
+    if (clearConfirm && client) client.clearConfirmation()
   }
-  function loadState(value, action) {
-    // A keyboard write returns verified keyboard fields only. Keep the other
-    // sections' snapshot data and drop any now-cleared Static brightness intent.
-    if (action === "rgb") {
-      var next = Object.assign({}, snapshot, value)
-      if (value.brightnessPercent === undefined) delete next.brightnessPercent
-      snapshot = next
-    } else snapshot = value
-    ready = true
-    if (!profile) profile = value.activeProfile
-    // Applying one feature must not overwrite another feature's draft.
-    // Explicit Reload/reopening uses "status" and reloads all features.
-    if ((action === "status" || action === "rgb") && !keyboardQueued) {
-      effect = value.effect; rgb = value.rgb; rgb2 = value.rgb2
-      brightness = value.brightness; speed = value.speed
-      selectedBrightnessPercent = value.brightnessPercent ?? -1
-    }
-    if (action === "status" || action === "curve" || action === "firmware") loadCurve()
+
+  function syncCurveFromSnapshot() {
+    if (!client || !client.ready) return
+    if (!profile && snapshot.activeProfile) profile = snapshot.activeProfile
+    loadCurve(false)
   }
-  function send(payload) {
-    if (request.running) return
-    if (payload.action === "curve") {
-      curveSuccessTimer.stop()
-      curveSubmitState = "loading"
-    } else if (payload.action !== "telemetry") {
-      curveSuccessTimer.stop()
-      curveSubmitState = "idle"
-    }
-    if (payload.action === "firmware") {
-      biosSuccessTimer.stop()
-      biosSubmitState = "loading"
-    } else if (payload.action !== "telemetry") {
-      biosSuccessTimer.stop()
-      biosSubmitState = "idle"
-    }
-    if (payload.action !== "telemetry") {
-      error = ""
-      receipt = ""
-      reloadConfirmTimer.stop()
-      reloadConfirmed = false
-      if (payload.action !== "status") manualReload = false
-      if (payload.action !== "slash" || payload.setting !== "brightness") instantSlashBrightness = false
-      transferConfirmTimer.stop()
-      slashConfirmTimer.stop()
-      transferConfirmedAction = ""
-      confirmedSlashSetting = ""
-      pendingSlashSetting = payload.action === "slash" ? (payload.setting || "") : ""
-    }
-    pendingAction = payload.action
-    request.command = ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), JSON.stringify(payload)]
-    request.running = true
-  }
-  function setSlash(setting, value) {
-    if (slash && !busy && slash[setting] !== value)
-      send({action: "slash", setting: setting, value: value})
-  }
-  function queueKeyboard() {
-    if (!ready) return
-    keyboardQueued = true
-    // Throttle, rather than debounce: keep applying during a continuous drag.
-    if (!keyboardUpdate.running) keyboardUpdate.start()
-  }
-  function flushKeyboard() {
-    if (!keyboardQueued || request.running) return
-    keyboardQueued = false
-    var payload = {action: "rgb", effect: effect, rgb: rgb, rgb2: rgb2, brightness: brightness, speed: speed}
-    if (effect === "Static" && selectedBrightnessPercent >= 0)
-      payload.brightnessPercent = selectedBrightnessPercent
-    send(payload)
-  }
-  function setStaticBrightness(percent) {
-    if (selectedBrightnessPercent === percent) return
-    selectedBrightnessPercent = percent
-    brightness = percent > 0 ? 3 : 0
-    queueKeyboard()
-  }
-  function selectEffect(nextEffect) {
-    if (effect === nextEffect) return
-    if (effect === "Static" && selectedBrightnessPercent >= 0) {
-      // Animations use native levels and the color already held by the picker.
-      brightness = Math.round(selectedBrightnessPercent * 3 / 100)
-      selectedBrightnessPercent = -1
-    }
-    effect = nextEffect
-    queueKeyboard()
-  }
+
+  Component.onCompleted: syncCurveFromSnapshot()
+  onClientChanged: syncCurveFromSnapshot()
+
   function pointBound(index, key, direction) {
     var neighbor = points[index + direction]
     if (neighbor) return neighbor[key]
     if (key === "temp") return direction < 0 ? 20 : 100
     return direction < 0 ? 0 : 255
   }
+
   function editPoint(index, temp, pwm) {
     var previous = points[index]
     if (!previous) return
@@ -182,35 +117,30 @@ Column {
     points = next
     curveDirty = true
   }
+
   function dutyPercent(pwm) { return Math.round(pwm * 100 / 255) }
+
   function commitPointFields() {
     tempField.commit()
     dutyField.commit()
   }
+
   function selectPoint(index) {
     if (selectedPoint === index) return
     commitPointFields()
     selectedPoint = index
   }
+
   function transferCurve(action) {
     commitPointFields()
-    if (action === "curve" && !curveDirty) return
-    send({action: action, profile: profile, fan: fan, points: points, enabled: curveEnabled})
+    if (action === "curve") {
+      if (!curveDirty) return
+      client.applyCurve(profile, fan, points, curveEnabled)
+      return
+    }
+    client.transferCurve(action, profile, fan, points, curveEnabled)
   }
-  function colorChannels(index) { return index === 0 ? rgb : rgb2 }
-  function setColor(index, channels) {
-    var previous = colorChannels(index)
-    if (previous.every((value, channel) => value === channels[channel])) return
-    // Send one complete color through the same live queue as edits to one channel.
-    if (index === 0) rgb = channels
-    else rgb2 = channels
-    queueKeyboard()
-  }
-  function editChannel(index, channel, value) {
-    var channels = colorChannels(index).slice()
-    channels[channel] = value
-    setColor(index, channels)
-  }
+
   function navigationTargets() {
     var origin = view.mapToItem(null, 0, 0)
     var targets = {}
@@ -229,130 +159,22 @@ Column {
       brightnessPercent: effect === "Static" ? staticBrightness : null, snapshot: snapshot,
       origin: {x: origin.x, y: origin.y}, targets: targets}
   }
-  onEffectChanged: openColorPicker = -1
+
   onSectionChanged: {
     effectChoicesOpen = false
     openColorPicker = -1
     slashModesOpen = false
-    curveSuccessTimer.stop()
-    curveSubmitState = "idle"
-    biosSuccessTimer.stop()
-    biosSubmitState = "idle"
-    transferConfirmTimer.stop()
-    slashConfirmTimer.stop()
-    transferConfirmedAction = ""
-    pendingSlashSetting = ""
-    confirmedSlashSetting = ""
-    instantSlashBrightness = false
+    if (client) client.clearTransient()
   }
+
   onVisibleChanged: {
     if (!visible) {
       effectChoicesOpen = false
       openColorPicker = -1
       slashModesOpen = false
-      curveSuccessTimer.stop()
-      curveSubmitState = "idle"
-      biosSuccessTimer.stop()
-      biosSubmitState = "idle"
-      reloadConfirmTimer.stop()
-      manualReload = false
-      reloadConfirmed = false
-      transferConfirmTimer.stop()
-      slashConfirmTimer.stop()
-      transferConfirmedAction = ""
-      pendingSlashSetting = ""
-      confirmedSlashSetting = ""
-      instantSlashBrightness = false
       errorReveal.stop(); errorCaption.opacity = 1
       receiptReveal.stop(); receiptCaption.opacity = 1
     }
-    else if (!busy) send({action: "status"})
-  }
-  Component.onCompleted: if (visible) send({action: "status"})
-  Timer { id: keyboardUpdate; interval: 80; onTriggered: view.flushKeyboard() }
-  Process {
-    id: request
-    stdout: StdioCollector {}
-    stderr: StdioCollector {}
-    onExited: function(exitCode, exitStatus) {
-      try {
-        var result = JSON.parse(stdout.text)
-        if (!result.ok) {
-          curveSuccessTimer.stop(); view.curveSubmitState = "idle"
-          biosSuccessTimer.stop(); view.biosSubmitState = "idle"
-          reloadConfirmTimer.stop(); view.reloadConfirmed = false; view.manualReload = false
-          transferConfirmTimer.stop(); view.transferConfirmedAction = ""
-          slashConfirmTimer.stop(); view.confirmedSlashSetting = ""; view.instantSlashBrightness = false
-          view.error = result.error; return
-        }
-        if (result.state) view.loadState(result.state, view.pendingAction)
-        if (result.slash) view.snapshot = Object.assign({}, view.snapshot, {slash: result.slash})
-        if (result.curve) {
-          view.points = result.curve.points
-          view.curveEnabled = result.curve.enabled
-          view.curveDirty = true
-        }
-        if (view.pendingAction === "curve") {
-          view.curveSubmitState = "success"
-          curveSuccessTimer.restart()
-        }
-        if (view.pendingAction === "firmware") {
-          view.biosSubmitState = "success"
-          biosSuccessTimer.restart()
-        }
-        if (view.pendingAction === "status" && view.manualReload) {
-          view.reloadConfirmed = true
-          reloadConfirmTimer.restart()
-        }
-        if (["copy", "paste", "save", "load"].indexOf(view.pendingAction) >= 0) {
-          view.transferConfirmedAction = view.pendingAction
-          transferConfirmTimer.restart()
-        }
-        if (view.pendingAction === "slash" && (view.pendingSlashSetting === "enabled" || view.pendingSlashSetting === "mode" || view.pendingSlashSetting === "brightness")) {
-          view.confirmedSlashSetting = view.pendingSlashSetting
-          slashConfirmTimer.restart()
-        }
-        if (view.pendingAction === "copy") view.receipt = view.hub.tr("hardwareCopied")
-        if (view.pendingAction === "paste" || view.pendingAction === "load") view.receipt = view.hub.tr("hardwareCurveLoaded")
-        if (result.savedPath) view.receipt = view.hub.tr("hardwarePresetSaved").arg(result.savedPath)
-        if (result.backup && view.pendingAction !== "rgb") view.receipt = view.hub.tr("hardwareSaved")
-      } catch (e) {
-        curveSuccessTimer.stop(); view.curveSubmitState = "idle"
-        biosSuccessTimer.stop(); view.biosSubmitState = "idle"
-        reloadConfirmTimer.stop(); view.reloadConfirmed = false; view.manualReload = false
-        transferConfirmTimer.stop(); view.transferConfirmedAction = ""
-        slashConfirmTimer.stop(); view.confirmedSlashSetting = ""; view.instantSlashBrightness = false
-        view.error = view.hub.tr("hardwareFailed")
-      }
-      finally {
-        view.pendingSlashSetting = ""
-        if (view.pendingAction === "status") view.manualReload = false
-        if (view.pendingAction === "slash") slashBrightness.reset()
-        // Acknowledging an older write must not discard newer slider values.
-        Qt.callLater(function() { if (!keyboardUpdate.running) view.flushKeyboard() })
-      }
-    }
-  }
-  // Sensor reads must not disable fields, interrupt a drag or consume Apply.
-  // This process only reads sysfs; ASUS writes remain serialized in request.
-  Process {
-    id: telemetryRequest
-    objectName: "hardware.telemetryRequest"
-    command: ["python3", decodeURIComponent(Qt.resolvedUrl("Hardware.py").toString().replace(/^file:\/\//, "")), '{"action":"telemetry"}']
-    stdout: StdioCollector {}
-    onExited: {
-      try {
-        var result = JSON.parse(stdout.text)
-        if (result.ok && result.telemetry) view.snapshot = Object.assign({}, view.snapshot, result.telemetry)
-      } catch (e) {}
-    }
-  }
-  Timer {
-    // Fans is the sole consumer. Read immediately on entry, then while visible.
-    objectName: "hardware.telemetryTimer"
-    interval: 3000; repeat: true; triggeredOnStart: true
-    running: view.visible && view.ready && view.section === "fans"
-    onTriggered: if (!telemetryRequest.running) telemetryRequest.running = true
   }
 
   component Caption: Text {
@@ -428,12 +250,8 @@ Column {
       width: 92
       text: view.hub.tr("hardwareReload")
       enabled: !view.busy
-      submitState: request.running && view.pendingAction === "status" && view.manualReload ? "loading"
-        : view.reloadConfirmed ? "success" : "idle"
-      onClicked: {
-        view.manualReload = true
-        view.send({action: "status"})
-      }
+      submitState: view.client.submitState("reload")
+      onClicked: view.client.reload()
     }
   }
   Row {
@@ -481,7 +299,7 @@ Column {
   Column {
     width: parent.width; spacing: 12; visible: view.ready && view.section === "keyboard"
     // Keep pointer capture and keyboard editing alive during RGB writes.
-    enabled: !request.running || view.pendingAction === "rgb"
+    enabled: view.client.keyboardControlsEnabled
     Column {
       width: parent.width; spacing: 6
       // Reveal the alternatives inline so they share the hub's scroll and focus handling.
@@ -535,7 +353,7 @@ Column {
             onClicked: {
               if (option.activeFocus) effectControl.forceActiveFocus()
               view.effectChoicesOpen = false
-              view.selectEffect(modelData)
+              view.client.selectEffect(modelData)
             }
           }
         }
@@ -552,14 +370,14 @@ Column {
           to: 100; value: view.staticBrightness
           snapMode: Controls.Slider.SnapAlways
           Accessible.name: view.hub.tr("hardwareKeyboardBrightnessPercent")
-          onMoved: view.setStaticBrightness(Math.round(value))
+          onMoved: view.client.setStaticBrightness(Math.round(value))
         }
         Field {
           objectName: "hardware.brightness.percent"
           Layout.preferredWidth: 48
           maximum: 100; value: view.staticBrightness; commitOnFinish: true
           label: view.hub.tr("hardwareKeyboardBrightnessPercent")
-          onEdited: function(number) { view.setStaticBrightness(number) }
+          onEdited: function(number) { view.client.setStaticBrightness(number) }
         }
         Caption { text: "%"; color: view.hub.mutedInk }
       }
@@ -573,7 +391,7 @@ Column {
             hub: view.hub; width: (brightnessPresets.width - brightnessPresets.spacing * 4) / 5
             text: view.hub.tr("hardwarePercent").arg(modelData)
             selected: view.staticBrightness === modelData; checkable: true
-            onClicked: view.setStaticBrightness(modelData)
+            onClicked: view.client.setStaticBrightness(modelData)
           }
         }
       }
@@ -596,7 +414,7 @@ Column {
             hub: view.hub; width: (brightnessChoices.width - brightnessChoices.spacing * 3) / 4
             text: view.hub.tr(modelData); selected: view.brightness === index; checkable: true
             objectName: "hardware.brightness." + index
-            onClicked: { view.brightness = index; view.queueKeyboard() }
+            onClicked: view.client.setBrightness(index)
           }
         }
       }
@@ -617,7 +435,7 @@ Column {
             required property string modelData
             hub: view.hub; width: (speedChoices.width - speedChoices.spacing * 2) / 3
             text: view.hub.tr("hardwareSpeed." + modelData); selected: view.speed === modelData; checkable: true
-            onClicked: { view.speed = modelData; view.queueKeyboard() }
+            onClicked: view.client.setSpeed(modelData)
           }
         }
       }
@@ -627,7 +445,7 @@ Column {
       delegate: Column {
         id: colorGroup
         required property int index
-        readonly property var channels: view.colorChannels(index)
+        readonly property var channels: index === 0 ? view.rgb : view.rgb2
         readonly property var defaultChannels: view.defaultColors[index]
         readonly property string colorLabel: view.hub.tr(index === 0 ? "hardwareColor" : "hardwareColor2")
         readonly property bool editing: view.openColorPicker === index
@@ -670,7 +488,7 @@ Column {
           hub: view.hub; width: parent.width; expanded: colorGroup.editing
           selectedColor: colorGroup.currentColor
           onColorEdited: function(choice) {
-            view.setColor(colorGroup.index, [Math.round(choice.r * 255), Math.round(choice.g * 255), Math.round(choice.b * 255)])
+            view.client.setColor(colorGroup.index, [Math.round(choice.r * 255), Math.round(choice.g * 255), Math.round(choice.b * 255)])
           }
         }
         Column {
@@ -684,11 +502,11 @@ Column {
               Slider { objectName: "hardware.slider." + colorGroup.index + "." + index
                 width: parent.width - 128; value: colorGroup.channels[index]
                 Accessible.name: view.hub.tr(modelData)
-                onMoved: view.editChannel(colorGroup.index, index, Math.round(value))
+                onMoved: view.client.editChannel(colorGroup.index, index, Math.round(value))
               }
               Field { objectName: "hardware.color." + colorGroup.index + "." + index
                 value: colorGroup.channels[index]; label: view.hub.tr(modelData)
-                onEdited: function(number) { view.editChannel(colorGroup.index, index, number) }
+                onEdited: function(number) { view.client.editChannel(colorGroup.index, index, number) }
               }
             }
           }
@@ -698,16 +516,19 @@ Column {
             hub: view.hub; text: view.hub.tr("hardwareResetColor")
             accessibleName: view.hub.tr("hardwareResetColorName").arg(colorGroup.colorLabel)
             enabled: colorGroup.channels.some((value, channel) => value !== colorGroup.defaultChannels[channel])
-            onClicked: view.setColor(colorGroup.index, colorGroup.defaultChannels)
+            onClicked: view.client.setColor(colorGroup.index, colorGroup.defaultChannels)
           }
         }
       }
     }
-    IslandButton { objectName: "hardware.applyRgb"; hub: view.hub; width: parent.width; primary: true
-      visible: !!view.error && view.pendingAction !== "slash"; enabled: !view.busy
-      submitState: request.running && view.pendingAction === "rgb" ? "loading" : "idle"
-      text: view.hub.tr(request.running && view.pendingAction === "rgb" ? "hardwareApplying" : "hardwareApplyRgb")
-      onClicked: view.queueKeyboard()
+    IslandButton {
+      objectName: "hardware.applyRgb"
+      hub: view.hub; width: parent.width; primary: true
+      visible: view.client.canRetryKeyboard
+      enabled: !view.busy
+      submitState: view.client.submitState("rgb")
+      text: view.hub.tr(submitState === "loading" ? "hardwareApplying" : "hardwareApplyRgb")
+      onClicked: view.client.applyKeyboard()
     }
   }
 
@@ -723,13 +544,12 @@ Column {
         objectName: "hardware.slash.enabled"
         hub: view.hub; width: parent.width; enabled: !view.busy
         // Inline loading/success feedback confirms Slash power toggles without locking repeat actions.
-        submitState: request.running && view.pendingAction === "slash" && view.pendingSlashSetting === "enabled" ? "loading"
-          : view.confirmedSlashSetting === "enabled" ? "success" : "idle"
+        submitState: view.client.submitState("slash.enabled")
         text: view.hub.tr(view.slash && view.slash.enabled ? "hardwareSlashOn" : "hardwareSlashOff")
         checkable: true; selected: !!view.slash && view.slash.enabled
         onClicked: {
           view.slashModesOpen = false
-          view.setSlash("enabled", !view.slash.enabled)
+          view.client.setSlash("enabled", !view.slash.enabled, false)
         }
       }
       RowLayout {
@@ -744,8 +564,8 @@ Column {
           Accessible.name: view.hub.tr("hardwareSlashBrightness")
           function reset() { value = Qt.binding(() => view.slash ? view.slash.brightness : 0) }
           // Let the user drag freely, then write once on release. Keyboard steps commit immediately.
-          onPressedChanged: if (!pressed) { view.instantSlashBrightness = false; view.setSlash("brightness", value) }
-          onMoved: if (!pressed) { view.instantSlashBrightness = true; view.setSlash("brightness", value) }
+          onPressedChanged: if (!pressed) view.client.setSlash("brightness", value, false)
+          onMoved: if (!pressed) view.client.setSlash("brightness", value, true)
         }
         Caption {
           Layout.preferredWidth: 28
@@ -760,8 +580,8 @@ Column {
             id: slashBrightnessConfirmed
             objectName: "hardware.slash.brightness.confirmed"
             anchors.centerIn: parent
-            readonly property bool active: view.confirmedSlashSetting === "brightness"
-            readonly property bool motion: view.hub.motionEnabled && !view.instantSlashBrightness
+            readonly property bool active: view.client.submitState("slash.brightness") === "success"
+            readonly property bool motion: view.hub.motionEnabled && !view.client.confirmedInstant
             text: "✓"
             font.pixelSize: 11
             font.bold: true
@@ -794,8 +614,7 @@ Column {
             objectName: "hardware.slash.mode"
             Layout.preferredWidth: 148
             hub: view.hub; enabled: !view.busy && !!view.slash && view.slash.enabled
-            submitState: request.running && view.pendingAction === "slash" && view.pendingSlashSetting === "mode" ? "loading"
-              : view.confirmedSlashSetting === "mode" ? "success" : "idle"
+            submitState: view.client.submitState("slash.mode")
             text: view.slash && view.slash.mode
               ? view.hub.tr("hardwareSlashMode." + view.slash.mode) : view.hub.tr("hardwareSlashUnknownMode")
             accessibleName: view.hub.tr("hardwareSlashModeChoice").arg(text)
@@ -827,7 +646,7 @@ Column {
               onClicked: {
                 if (animation.activeFocus) slashMode.forceActiveFocus()
                 view.slashModesOpen = false
-                view.setSlash("mode", modelData)
+                view.client.setSlash("mode", modelData, false)
               }
             }
           }
@@ -844,7 +663,7 @@ Column {
       Repeater { model: view.snapshot.profiles ? Object.keys(view.snapshot.profiles) : []
         delegate: IslandButton { required property string modelData; objectName: "hardware.profile." + modelData; hub: view.hub; width: (view.width - 12) / 3
           text: view.hub.tr("hardwareProfile." + modelData); selected: view.profile === modelData; checkable: true; enabled: !view.busy && !view.curveHasEdits
-          onClicked: { view.profile = modelData; view.loadCurve() }
+          onClicked: { view.profile = modelData; view.loadCurve(true) }
         }
       }
     }
@@ -852,7 +671,7 @@ Column {
       Repeater { model: view.currentFans
         delegate: IslandButton { required property string modelData; objectName: "hardware.fan." + modelData; hub: view.hub; width: (view.width - (view.currentFans.length - 1) * 6) / view.currentFans.length
           text: view.hub.tr("hardwareFan." + modelData); selected: view.fan === modelData; checkable: true; enabled: !view.busy && !view.curveHasEdits
-          onClicked: { view.fan = modelData; view.loadCurve() }
+          onClicked: { view.fan = modelData; view.loadCurve(true) }
         }
       }
     }
@@ -861,9 +680,8 @@ Column {
         delegate: IslandButton { required property string modelData
           objectName: "hardware." + modelData; hub: view.hub; width: (view.width - 18) / 4
           // Inline copy/paste/save/load confirmation stays inside the fixed quarter-width slot.
-          submitState: request.running && view.pendingAction === modelData ? "loading"
-            : view.transferConfirmedAction === modelData ? "success" : "idle"
-          text: view.hub.tr(view.transferConfirmedAction === modelData ? "hardwareTransferDone." + modelData : "hardwareTransfer." + modelData)
+          submitState: view.client.submitState(modelData)
+          text: view.hub.tr(submitState === "success" ? "hardwareTransferDone." + modelData : "hardwareTransfer." + modelData)
           accessibleName: view.hub.tr("hardwareTransferName." + modelData)
           enabled: !view.busy && view.points.length === 8
           onClicked: view.transferCurve(modelData)
@@ -1143,22 +961,22 @@ Column {
     }
     Row { width: parent.width; spacing: 8
       IslandButton { objectName: "hardware.applyCurve"; hub: view.hub; width: (parent.width - 8) / 2; primary: true
-        submitState: view.curveSubmitState
-        text: view.hub.tr(view.curveSubmitState === "loading" ? "hardwareApplying" : view.curveSubmitState === "success" ? "hardwareApplied" : "hardwareApplyCurve")
+        submitState: view.client.submitState("curve")
+        text: view.hub.tr(submitState === "loading" ? "hardwareApplying" : submitState === "success" ? "hardwareApplied" : "hardwareApplyCurve")
         enabled: !view.busy && view.curveHasEdits
         onClicked: view.transferCurve("curve")
       }
-      IslandButton { objectName: "hardware.discard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareDiscard"); enabled: !view.busy && view.curveHasEdits; onClicked: view.loadCurve() }
+      IslandButton { objectName: "hardware.discard"; hub: view.hub; width: (parent.width - 8) / 2; text: view.hub.tr("hardwareDiscard"); enabled: !view.busy && view.curveHasEdits; onClicked: view.loadCurve(true) }
     }
     // Confirm BIOS restore inline because the top receipt may be scrolled offscreen in Fans.
     IslandButton {
       objectName: "hardware.bios"
       hub: view.hub
       width: parent.width
-      submitState: view.biosSubmitState
-      text: view.hub.tr(view.biosSubmitState === "loading" ? "hardwareApplying" : view.biosSubmitState === "success" ? "hardwareBiosRestored" : "hardwareUseBios")
+      submitState: view.client.submitState("firmware")
+      text: view.hub.tr(submitState === "loading" ? "hardwareApplying" : submitState === "success" ? "hardwareBiosRestored" : "hardwareUseBios")
       enabled: !view.busy && view.currentFans.length > 0
-      onClicked: view.send({action: "firmware", profile: view.profile, fan: view.fan})
+      onClicked: view.client.restoreFirmware(view.profile, view.fan)
     }
   }
 }

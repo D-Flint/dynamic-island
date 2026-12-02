@@ -21,7 +21,7 @@ dynamic-island/
 │   ├── agents/        Qt Quick provider and panel suites
 │   ├── audio/         Qt Quick preset selection and reopen suite
 │   ├── display/       Qt Quick arrangement and confirmation suite
-│   ├── hardware/      Qt Quick lighting controls
+│   ├── hardware/      Qt Quick client and lighting controls
 │   ├── layout/        Qt Quick geometry and compositor fixtures
 │   ├── music/         Qt Quick compact media and player suites
 │   ├── notifications/ Qt Quick notification history suite
@@ -54,7 +54,7 @@ dynamic-island/
 | Notification bell, history, delivery, and DND | [NotificationState.qml](src/notifications/NotificationState.qml), [NotificationView.qml](src/notifications/NotificationView.qml), [daemon service](src/notifications/Notifications.qml) | [Notification suites](tests/notifications/), [isolated daemon and history reconciliation](tests/notifications_runtime/run.py), [live notifications](tests/live_notification.py), [live DND](tests/live_dnd.py) |
 | Volume, brightness, and battery previews | [Osd.qml](src/shell/Osd.qml), [OsdModel.js](src/shell/OsdModel.js) | [OSD model](tests/unit/node/test_osd_model.mjs), [live OSD](tests/live_osd.py) |
 | Timer chip, setup, countdown, and persistence | [TimerCompact.qml](src/timer/TimerCompact.qml), [TimerView.qml](src/timer/TimerView.qml), [TimerState.qml](src/timer/TimerState.qml) | [Timer suite](tests/timer/), [isolated runtime](tests/timer_runtime/) |
-| Hardware tab, RGB, Slash light, telemetry, and fan curves | [HardwareView.qml](src/hardware/HardwareView.qml), [KeyboardColorPicker.qml](src/hardware/KeyboardColorPicker.qml), [Hardware.py](src/hardware/Hardware.py), [hardware guide](HARDWARE.md) | [Qt lighting suite](tests/hardware/), [hardware helper](tests/unit/python/test_hardware.py), [desktop hardware check](tests/live_hardware.py) |
+| Hardware tab, RGB, Slash light, telemetry, and fan curves | [HardwareView.qml](src/hardware/HardwareView.qml), [HardwareClient.qml](src/hardware/HardwareClient.qml), [KeyboardColorPicker.qml](src/hardware/KeyboardColorPicker.qml), [Hardware.py](src/hardware/Hardware.py), [hardware guide](HARDWARE.md) | [Qt hardware client](tests/hardware/tst_hardware_client.qml), [Qt lighting suite](tests/hardware/), [hardware helper](tests/unit/python/test_hardware.py), [desktop hardware check](tests/live_hardware.py) |
 | GA403UV keyboard brightness keys | [hwdb mapping](src/hardware/90-island-ga403uv-keyboard.hwdb), [Hyprland bindings](HARDWARE.md) | [Hardware tests](tests/unit/python/test_hardware.py) |
 | Settings and show/hide keyboard shortcut | [SettingsView.qml](src/settings/SettingsView.qml), [ConfigureShortcut.py](src/settings/ConfigureShortcut.py) | [Settings suite](tests/settings/), [shortcut helper](tests/unit/python/test_shortcut.py) |
 | Displays tab, Lua rule capture, persisted layout and recovery | [DisplayView.qml](src/display/DisplayView.qml), [DisplayClient.qml](src/display/DisplayClient.qml), [DisplayArrangement.js](src/display/DisplayArrangement.js), [DisplayController.py](src/display/DisplayController.py), [DisplayRules.lua](src/display/DisplayRules.lua), [installer hook](tools/display_install.py) | [Qt Quick arrangement](tests/display/), [controller unit tests](tests/unit/python/test_display_controller.py), [nested Hyprland recovery](tests/display_runtime/controller.py) |
