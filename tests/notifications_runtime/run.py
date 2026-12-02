@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="island-notify-private-") as directory:
     state.mkdir()
     (state / "island.json").write_text('{"islandEnabled":true}\n')
     copy_plugin(fixture, include_helpers=False)
-    for name in ("Osd.qml", "TimerState.qml", "NotificationState.qml"):
+    for name in ("Osd.qml", "TimerState.qml", "NotificationState.qml", "IslandPreferences.qml"):
         path = fixture / name
         path.write_text(path.read_text().replace('Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state}/'))
     # Keep the staged island logically enabled without placing a second pill

@@ -7,6 +7,7 @@ import "MusicModel.js" as Music
 Column {
   id: view
   required property var hub
+  readonly property var prefs: hub.preferences
   spacing: 6
   property color accent: "#909090"
   readonly property bool scrubbing: seek.scrubbing
@@ -260,10 +261,10 @@ Column {
   Row {
     width: parent.width
     Caption { width: parent.width - 100; anchors.verticalCenter: parent.verticalCenter; text: view.hub.tr("syncedLyrics"); color: view.hub.mutedInk; font.pixelSize: 11 }
-    IslandButton { objectName: "lyricsToggle"; checkable: true; hub: view.hub; width: 100; height: 28; text: hub.tr(hub.lyricsVisible ? "hideLyrics" : "showLyrics"); selected: hub.lyricsVisible; accent: view.accent; onClicked: { hub.lyricsVisible = !hub.lyricsVisible; if (hub.preferencesReady) hub.savePreferences() } }
+    IslandButton { objectName: "lyricsToggle"; checkable: true; hub: view.hub; width: 100; height: 28; text: hub.tr(view.prefs.lyricsVisible ? "hideLyrics" : "showLyrics"); selected: view.prefs.lyricsVisible; accent: view.accent; onClicked: view.prefs.setLyricsVisible(!view.prefs.lyricsVisible) }
   }
   Item {
-    visible: view.hub.lyricsVisible; width: parent.width
+    visible: view.prefs.lyricsVisible; width: parent.width
     height: view.timedLyrics ? 2 * lyrics.rowHeight + (lyrics.currentItem ? lyrics.currentItem.height : lyrics.rowHeight) : 44
     ListView {
       id: lyrics

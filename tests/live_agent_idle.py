@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix='island-idle-preview-') as tmp:
             (base / item.name).symlink_to(item, target_is_directory=True)
     plugin = base / 'fixture'
     shutil.copytree(Path.home() / '.config/omarchy/plugins/d-flint.osd', plugin)
-    for name in ('Osd.qml', 'TimerState.qml', 'NotificationState.qml'):
+    for name in ('Osd.qml', 'TimerState.qml', 'NotificationState.qml', 'IslandPreferences.qml'):
         path = plugin / name
         path.write_text(path.read_text().replace('Quickshell.env("HOME") + "/.local/state/omarchy/', '"' + tmp + '/state/'))
     # Keep unrelated battery/brightness events and live notification delivery
@@ -45,7 +45,7 @@ ShellRoot {
       island.agentSnapshots = [{provider: "codex", providerLabel: "SYNTHETIC Codex", sessionId: "idle-clock-fixture", phase: value}]
       return "ok"
     }
-    function style(value: string): string { island.appearance = value; return "ok" }
+    function style(value: string): string { island.setStyle(value); return "ok" }
     function state(): string { return JSON.stringify({kinds: island.clusterModel.visible, count: island.agentCluster.total, rows: island.compactAgentRows.length, providers: island.agentProviders, clock: island.clockText, style: island.appearance}) }
   }
 }''')

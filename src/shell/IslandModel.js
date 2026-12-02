@@ -264,35 +264,11 @@ function agentProjection(snapshots, selectedKey) {
 
 // Category policy is independent of the selected expanded view. Heartbeats must
 // not change recency; the caller records only meaningful activity transitions.
-function layoutPreferences(input) {
-  var p = input && typeof input === "object" ? input : {}
-  var order = []
-  ;(Array.isArray(p.categoryOrder) ? p.categoryOrder : []).forEach(function(k) {
-    if (["music", "agents", "timer"].indexOf(k) >= 0 && order.indexOf(k) < 0) order.push(k)
-  })
-  ;["music", "agents", "timer"].forEach(function(k) { if (order.indexOf(k) < 0) order.push(k) })
-  return {
-    placement: ["left", "center", "right"].indexOf(p.placement) >= 0 ? p.placement : "center",
-    preferredCategory: ["music", "agents", "timer"].indexOf(p.preferredCategory) >= 0 ? p.preferredCategory : "auto",
-    categoryOrder: order,
-    userOrdered: p.userOrdered === true,
-    reduceMotion: p.reduceMotion === true,
-    shortcut: typeof p.shortcut === "string" && /^(off|(?:SUPER \+ )(?:ALT|CTRL) \+ [A-Z])$/.test(p.shortcut) ? p.shortcut : "SUPER + ALT + I"
-  }
-}
-
-function reorderCategory(order, kind, delta) {
-  var next = layoutPreferences({categoryOrder: order}).categoryOrder
-  var i = next.indexOf(kind)
-  if (i < 0 || (delta !== -1 && delta !== 1)) return next
-  var j = clamp(i + delta, 0, next.length - 1)
-  next.splice(i, 1); next.splice(j, 0, kind)
-  return next
-}
-
 function clusterActivities(input) {
   var state = input && typeof input === "object" ? input : {}
-  var prefs = layoutPreferences(state)
+  var preferred = ["music", "agents", "timer"].indexOf(state.preferredCategory) >= 0 ? state.preferredCategory : "auto"
+  var userOrdered = state.userOrdered === true
+  var order = Array.isArray(state.categoryOrder) && state.categoryOrder.length ? state.categoryOrder : ["music", "agents", "timer"]
   var recent = state.recency || {}
   var kinds = []
   if (state.notification && state.notification.active) kinds.push("notification")
@@ -309,14 +285,14 @@ function clusterActivities(input) {
     }
     var d = urgency(b) - urgency(a)
     if (d) return d
-    if (a === prefs.preferredCategory) return -1
-    if (b === prefs.preferredCategory) return 1
-    if (!prefs.userOrdered && (recent[a] || 0) !== (recent[b] || 0)) return (recent[b] || 0) - (recent[a] || 0)
-    return prefs.categoryOrder.indexOf(a) - prefs.categoryOrder.indexOf(b)
+    if (a === preferred) return -1
+    if (b === preferred) return 1
+    if (!userOrdered && (recent[a] || 0) !== (recent[b] || 0)) return (recent[b] || 0) - (recent[a] || 0)
+    return order.indexOf(a) - order.indexOf(b)
   })
   var max = clamp(typeof state.maxVisible === "number" ? state.maxVisible : 2, 1, 2)
   var visible = kinds.slice(0, max)
-  if (prefs.userOrdered) visible.sort(function(a, b) { return prefs.categoryOrder.indexOf(a) - prefs.categoryOrder.indexOf(b) })
+  if (userOrdered) visible.sort(function(a, b) { return order.indexOf(a) - order.indexOf(b) })
   return {visible: visible, overflow: kinds.slice(max), available: kinds}
 }
 
@@ -387,8 +363,6 @@ if (typeof module !== "undefined") {
     sessionLabel: sessionLabel,
     clusterActivities: clusterActivities,
     compactLayout: compactLayout,
-    layoutPreferences: layoutPreferences,
-    reorderCategory: reorderCategory,
     placedX: placedX,
     agentDetail: agentDetail,
     panelTargets: panelTargets

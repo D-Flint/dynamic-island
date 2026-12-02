@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix="island-compact-") as directory:
     state = base / "state"
     state.mkdir()
     (state / "island.json").write_text('{"islandEnabled":false}\n')
-    for name in ("Osd.qml", "TimerState.qml", "NotificationState.qml"):
+    for name in ("Osd.qml", "TimerState.qml", "NotificationState.qml", "IslandPreferences.qml"):
         path = fixture / name
         path.write_text(path.read_text().replace(
             'Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state}/'))
@@ -32,7 +32,7 @@ import qs.Commons
 import "fixture" as Plugin
 
 ShellRoot {
-  Plugin.Osd { id: island; barClockLabel: "0"; islandEnabled: false }
+  Plugin.Osd { id: island; barClockLabel: "0" }
   TextMetrics {
     id: clockLabelMetrics
     text: "Wednesday 30 September 11:59 PM"
@@ -112,7 +112,7 @@ ShellRoot {
         }
         const step = steps[stepIndex]
         startWidth = width; intermediateFrames = 0
-        island.appearance = appearances[appearanceIndex]
+        island.setStyle(appearances[appearanceIndex])
         island.barClockLabel = step.label
         island.agentSnapshots = step.kind === "agents" ? [{provider: "codex", providerLabel: "Synthetic Codex",
           sessionId: "compact-width-test", phase: "working"}] : []

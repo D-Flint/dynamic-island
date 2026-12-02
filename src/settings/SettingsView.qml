@@ -8,6 +8,7 @@ import qs.Commons
 Column {
   id: view
   required property var hub
+  readonly property var prefs: hub.preferences
   readonly property int labelWidth: 96
   readonly property var widths: [360, 500, 700]
   readonly property var shortcuts: ["SUPER + ALT + I", "SUPER + CTRL + I", "off"]
@@ -16,7 +17,7 @@ Column {
   property bool settingsSaved: false
   property bool instantSavedFeedback: false
   property bool pendingShortcutInstant: false
-  readonly property bool shortcutBusy: view.hub.shortcutUpdating
+  readonly property bool shortcutBusy: view.prefs.shortcutUpdating
   readonly property bool motionActive: view.hub.motionEnabled
   readonly property bool savedBadgeMotion: view.visible && view.motionActive && !view.instantSavedFeedback
   spacing: 12
@@ -40,7 +41,7 @@ Column {
   }
   onShortcutBusyChanged: {
     if (!shortcutBusy && pendingShortcut) {
-      if (view.hub.shortcut === pendingShortcut) {
+      if (view.prefs.shortcut === pendingShortcut) {
         confirmedShortcut = pendingShortcut
         shortcutSuccessTimer.restart()
         view.confirmSaved(view.pendingShortcutInstant)
@@ -130,7 +131,7 @@ Column {
     radius: 7
     instantActivation: true
     checkable: true
-    enabled: view.hub.preferencesReady
+    enabled: view.prefs.ready
     Accessible.role: checkable ? Accessible.RadioButton : Accessible.Button
     TextMetrics {
       id: metrics
@@ -188,8 +189,8 @@ Column {
           required property string modelData
           objectName: "settings.shape." + modelData
           text: view.hub.tr(modelData)
-          selected: view.hub.appearance === modelData
-          onClicked: if (view.hub.appearance !== modelData && view.hub.setStyle(modelData) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
+          selected: view.prefs.style === modelData
+          onClicked: if (view.prefs.style !== modelData && view.prefs.setStyle(modelData)) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
@@ -201,40 +202,40 @@ Column {
           required property string modelData
           objectName: "settings.position." + modelData
           text: view.hub.tr(modelData)
-          selected: view.hub.placement === modelData
-          onClicked: if (view.hub.placement !== modelData && view.hub.setLayout({placement: modelData}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
+          selected: view.prefs.placement === modelData
+          onClicked: if (view.prefs.placement !== modelData && view.prefs.updateLayout({placement: modelData})) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
     Setting {
-      title: view.widths.includes(view.hub.compactWidthLimit) ? view.hub.tr("compactWidth") :
-        view.hub.tr("settingsCustomWidth").arg(view.hub.tr("settingsPixels").arg(I18n.formatNumber(view.hub.compactWidthLimit)))
+      title: view.widths.includes(view.prefs.compactWidthLimit) ? view.hub.tr("compactWidth") :
+        view.hub.tr("settingsCustomWidth").arg(view.hub.tr("settingsPixels").arg(I18n.formatNumber(view.prefs.compactWidthLimit)))
       Repeater {
         model: view.widths
         delegate: Choice {
           required property int modelData
           text: view.hub.tr("settingsPixels").arg(I18n.formatNumber(modelData))
-          selected: view.hub.compactWidthLimit === modelData
-          onClicked: if (view.hub.compactWidthLimit !== modelData && view.hub.setLayout({compactWidth: modelData}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
+          selected: view.prefs.compactWidthLimit === modelData
+          onClicked: if (view.prefs.compactWidthLimit !== modelData && view.prefs.updateLayout({compactWidth: modelData})) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
     Setting {
       title: view.hub.tr("display")
       Repeater {
-        model: view.hub.displayOptions
+        model: view.prefs.displayOptions
         delegate: Choice {
           required property var modelData
           text: modelData.label
-          selected: view.hub.displayChoice === modelData.name
-          onClicked: view.hub.setDisplay(modelData.name)
+          selected: view.prefs.display === modelData.name
+          onClicked: if (view.prefs.setDisplay(modelData.name) && view.hub.close) view.hub.close()
         }
       }
     }
     Caption {
       width: parent.width
-      visible: view.hub.displayMissing
-      text: view.hub.displayLabel
+      visible: view.prefs.displayMissing
+      text: view.prefs.displayLabel
       color: view.hub.mutedInk
       wrapMode: Text.WrapAnywhere
     }
@@ -254,8 +255,8 @@ Column {
           required property string modelData
           text: view.hub.tr(modelData === "auto" ? "settingsAuto" : modelData)
           accessibleName: view.hub.tr(modelData)
-          selected: view.hub.preferredCategory === modelData
-          onClicked: if (view.hub.preferredCategory !== modelData && view.hub.setLayout({preferredCategory: modelData}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
+          selected: view.prefs.preferredCategory === modelData
+          onClicked: if (view.prefs.preferredCategory !== modelData && view.prefs.updateLayout({preferredCategory: modelData})) view.confirmSaved(!!view.hub.instantPanelChange)
         }
       }
     }
@@ -265,36 +266,38 @@ Column {
         objectName: "settings.order.recent"
         text: view.hub.tr("settingsRecent")
         accessibleName: view.hub.tr("automaticOrder")
-        selected: !view.hub.userOrdered
-        onClicked: if (view.hub.userOrdered && view.hub.setLayout({userOrdered: false}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
+        selected: !view.prefs.userOrdered
+        onClicked: if (view.prefs.userOrdered && view.prefs.updateLayout({userOrdered: false})) view.confirmSaved(!!view.hub.instantPanelChange)
       }
       Choice {
         objectName: "settings.order.manual"
         text: view.hub.tr("settingsManual")
         accessibleName: view.hub.tr("settingsManualOrder")
-        selected: view.hub.userOrdered
-        onClicked: if (!view.hub.userOrdered && view.hub.setLayout({userOrdered: true}) !== false) view.confirmSaved(!!view.hub.instantPanelChange)
+        selected: view.prefs.userOrdered
+        onClicked: if (!view.prefs.userOrdered && view.prefs.updateLayout({userOrdered: true})) view.confirmSaved(!!view.hub.instantPanelChange)
       }
     }
     Column {
       width: parent.width
       spacing: 4
-      visible: view.hub.userOrdered
+      visible: view.prefs.userOrdered
       Repeater {
         id: orderRows
-        model: view.hub.categoryOrder.length
+        model: view.prefs.categoryOrder.length
         delegate: Setting {
           id: orderRow
           required property int index
-          readonly property string category: view.hub.categoryOrder[index]
+          readonly property string category: view.prefs.categoryOrder[index]
           property alias up: moveUp
           property alias down: moveDown
           title: view.hub.tr(category)
 
           function move(delta, keepFocus) {
+            var changed = false
             if (view.hub.instantPanelChange)
-              view.hub.withoutCompactMotion(() => view.hub.moveCategory(category, delta))
-            else view.hub.moveCategory(category, delta)
+              view.hub.withoutCompactMotion(() => { changed = view.prefs.reorderCategory(category, delta) })
+            else changed = view.prefs.reorderCategory(category, delta)
+            if (!changed) return
             view.confirmSaved(keepFocus || !!view.hub.instantPanelChange)
             if (keepFocus) {
               const destination = orderRows.itemAt(index + delta)
@@ -310,7 +313,7 @@ Column {
             objectName: "settings.order.up." + orderRow.category
             text: view.hub.tr("settingsUp")
             accessibleName: view.hub.tr("settingsMoveUp").arg(orderRow.title)
-            enabled: view.hub.preferencesReady && orderRow.index > 0
+            enabled: view.prefs.ready && orderRow.index > 0
             checkable: false
             onClicked: orderRow.move(-1, activeFocus)
           }
@@ -319,7 +322,7 @@ Column {
             objectName: "settings.order.down." + orderRow.category
             text: view.hub.tr("settingsDown")
             accessibleName: view.hub.tr("settingsMoveDown").arg(orderRow.title)
-            enabled: view.hub.preferencesReady && orderRow.index < orderRows.count - 1
+            enabled: view.prefs.ready && orderRow.index < orderRows.count - 1
             checkable: false
             onClicked: orderRow.move(1, activeFocus)
           }
@@ -343,17 +346,16 @@ Column {
           objectName: "settings.shortcut." + modelData
           text: view.shortcutLabel(modelData)
           accessibleName: view.hub.tr("settingsShortcutChoice").arg(text)
-          selected: view.hub.shortcut === modelData
-          enabled: view.hub.preferencesReady && !view.hub.shortcutUpdating
-          submitState: view.hub.shortcutUpdating && view.pendingShortcut === modelData ? "loading"
+          selected: view.prefs.shortcut === modelData
+          enabled: view.prefs.ready && !view.prefs.shortcutUpdating
+          submitState: view.prefs.shortcutUpdating && view.pendingShortcut === modelData ? "loading"
             : view.confirmedShortcut === modelData ? "success" : "idle"
           onClicked: {
             shortcutSuccessTimer.stop()
             view.confirmedShortcut = ""
             view.pendingShortcutInstant = !!view.hub.instantPanelChange
             view.pendingShortcut = modelData
-            view.hub.setShortcut(modelData)
-            if (!view.hub.shortcutUpdating) {
+            if (!view.prefs.setShortcut(modelData) || !view.prefs.shortcutUpdating) {
               view.pendingShortcut = ""
               view.pendingShortcutInstant = false
             }
@@ -365,8 +367,8 @@ Column {
       id: shortcutResultCaption
       width: parent.width
       visible: !!text
-      readonly property string resultText: view.hub.shortcutResult
-      text: view.hub.shortcutResult || (!view.shortcuts.includes(view.hub.shortcut) ? view.shortcutLabel(view.hub.shortcut) : "")
+      readonly property string resultText: view.prefs.shortcutResult
+      text: view.prefs.shortcutResult || (!view.shortcuts.includes(view.prefs.shortcut) ? view.shortcutLabel(view.prefs.shortcut) : "")
       color: view.hub.mutedInk
       wrapMode: Text.Wrap
       NumberAnimation { id: shortcutResultReveal; target: shortcutResultCaption; property: "opacity"; from: 0.6; to: 1; duration: Style.duration(160); easing.type: Easing.OutCubic }
@@ -384,9 +386,9 @@ Column {
         padding: 0
         implicitWidth: 36
         implicitHeight: 30
-        enabled: view.hub.preferencesReady
+        enabled: view.prefs.ready
         opacity: enabled ? 1 : 0.35
-        checked: view.hub.reduceMotion
+        checked: view.prefs.reduceMotion
         Accessible.name: view.hub.tr("reducedMotion")
         onActiveFocusChanged: if (activeFocus) view.hub.revealFocus(this)
         Keys.onPressed: function(event) {
@@ -397,8 +399,7 @@ Column {
         }
         onToggled: {
           const instant = motionSwitch.instantToggle
-          view.hub.setLayout({reduceMotion: checked})
-          view.confirmSaved(instant)
+          if (view.prefs.updateLayout({reduceMotion: checked})) view.confirmSaved(instant)
           Qt.callLater(function() { instantToggle = false })
         }
         indicator: Rectangle {

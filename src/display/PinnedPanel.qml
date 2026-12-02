@@ -7,11 +7,12 @@ DisplayWindow {
   id: floating
   required property var hub
   required property string category
-  readonly property var settings: hub.panelSettings(category)
-  readonly property bool shown: category === "agents" && hub.islandEnabled && settings.enabled === true
+  readonly property var prefs: hub.preferences
+  readonly property var settings: prefs.panelSettings(category)
+  readonly property bool shown: category === "agents" && prefs.islandEnabled && settings.enabled === true
   readonly property color activityAccent: category === "music" ? "#909090" : "#cacaca"
   readonly property var targetScreen: {
-    var screens = hub.connectedScreens
+    var screens = prefs.connectedScreens
     for (var i = 0; i < screens.length; i++) if (screens[i].name === settings.display) return screens[i]
     // A disconnected panel falls back to a stable display, never follows focus.
     return screens.length ? screens[0] : null
@@ -39,11 +40,11 @@ DisplayWindow {
     editing = true
   }
   function commitEdit() {
-    hub.updatePinnedPanel(category, {x: card.x, y: card.y, width: card.width, height: card.height, dock: "free"})
+    prefs.updatePinnedPanel(category, {x: card.x, y: card.y, width: card.width, height: card.height, dock: "free"})
     editing = false
   }
   function dockTo(edge) {
-    hub.updatePinnedPanel(category, {dock: edge, x: card.x, y: card.y, width: card.width, height: card.height})
+    prefs.updatePinnedPanel(category, {dock: edge, x: card.x, y: card.y, width: card.width, height: card.height})
   }
   function nudge(dx, dy, resize) {
     beginEdit()
@@ -143,7 +144,7 @@ DisplayWindow {
     Row {
       anchors.right: parent.right; anchors.rightMargin: 12; y: 12; spacing: 2
       IslandButton { hub: floating.hub; width: 62; height: 30; text: hub.tr("unpin"); accent: floating.activityAccent; onClicked: hub.unpinCategory(floating.category) }
-      IslandButton { hub: floating.hub; width: 28; height: 30; text: "󰅖"; accessibleName: hub.tr("closePinnedPanel"); onClicked: hub.updatePinnedPanel(floating.category, {enabled: false}) }
+      IslandButton { hub: floating.hub; width: 28; height: 30; text: "󰅖"; accessibleName: hub.tr("closePinnedPanel"); onClicked: floating.prefs.updatePinnedPanel(floating.category, {enabled: false}) }
     }
     Row {
       x: 16; y: 50; width: parent.width - 32; spacing: 4
@@ -168,11 +169,11 @@ DisplayWindow {
           Caption { width: parent.width; text: floating.hub.tr("panelDisplay"); font.pixelSize: 15; font.bold: true }
           Caption { width: parent.width; text: floating.settings.display || ""; color: floating.hub.mutedInk }
           Repeater {
-            model: floating.hub.connectedScreens
+            model: floating.prefs.connectedScreens
             delegate: IslandButton {
               required property var modelData
               hub: floating.hub; width: body.width; text: modelData.name; selected: floating.settings.display === modelData.name
-              onClicked: { hub.updatePinnedPanel(floating.category, {display: modelData.name}); floating.displayMenu = false }
+              onClicked: { floating.prefs.updatePinnedPanel(floating.category, {display: modelData.name}); floating.displayMenu = false }
             }
           }
         }

@@ -1,7 +1,6 @@
 import QtQuick
 import QtTest
-import "../.."
-import "../../IslandModel.js" as Island
+import "../.." as Island
 
 TestCase {
   id: test
@@ -11,80 +10,77 @@ TestCase {
   width: 360
   height: 760
 
+  property var file: null
+  property var process: null
+  property int closeCalls: 0
+
+  Island.IslandPreferences {
+    id: prefs
+    connectedScreens: [{name: "eDP-2"}, {name: "DP-3"}]
+    focusedMonitorName: "eDP-2"
+    tr: function(key) { return testHub.tr(key) }
+  }
+
   QtObject {
-    id: preferences
+    id: testHub
+    readonly property var preferences: prefs
     readonly property color ink: "#f6f6f6"
     readonly property color mutedInk: "#a2a2a2"
     readonly property color hairline: "#22dfdfdf"
     readonly property color accent: "#cacaca"
-    readonly property bool preferencesReady: true
     property bool motionEnabled: false
-    property string appearance: "island"
-    property string placement: "center"
-    property int compactWidthLimit: 360
-    property string preferredCategory: "auto"
-    readonly property var displayOptions: [{name: "follow", label: "Follow focused display"}]
-    readonly property bool displayMissing: false
-    readonly property string displayChoice: "follow"
-    readonly property string displayLabel: "Follow focused display"
-    property string shortcut: "SUPER + ALT + I"
-    property bool shortcutUpdating: false
-    property string shortcutResult: ""
     readonly property var timerState: ({active: false})
-    property var categoryOrder: ["music", "agents", "timer"]
-    property bool userOrdered: false
-    property bool reduceMotion: false
     property bool instantPanelChange: false
+    readonly property bool hoverPreview: false
 
     function tr(key) {
-      const labels = {settingsPixels: "%1 px", settingsMoveDown: "Move %1 down",
-        settingsMoveUp: "Move %1 up", settingsShortcutChoice: "Show / hide island: %1"}
+      const labels = {
+        settingsPixels: "%1 px",
+        settingsMoveDown: "Move %1 down",
+        settingsMoveUp: "Move %1 up",
+        settingsShortcutChoice: "Show / hide island: %1",
+        followDisplay: "Follow focused display",
+        displayDisconnected: "%1 disconnected · following focus",
+        shortcutFailed: "Could not update the shortcut."
+      }
       return labels[key] || key
     }
     function revealFocus(item) {}
-    function setStyle(name) {
-      appearance = name
-      return true
-    }
-    function setShortcut(value) { shortcutUpdating = true }
-    function setLayout(changes) {
-      if ("placement" in changes) placement = changes.placement
-      if ("compactWidth" in changes) compactWidthLimit = changes.compactWidth
-      if ("preferredCategory" in changes) preferredCategory = changes.preferredCategory
-      if ("userOrdered" in changes) userOrdered = changes.userOrdered
-      if ("reduceMotion" in changes) reduceMotion = changes.reduceMotion
-    }
     function withoutPanelMotion(change) {
       instantPanelChange = true
       try { change() }
       finally { instantPanelChange = false }
     }
     function withoutCompactMotion(change) { change() }
-    function moveCategory(category, delta) {
-      categoryOrder = Island.reorderCategory(categoryOrder, category, delta)
-    }
+    function close() { test.closeCalls++ }
+    function openTimerSetup(preview) {}
   }
 
-  SettingsView {
+  Island.SettingsView {
     id: settings
     width: parent.width - 24
-    hub: preferences
+    hub: testHub
+  }
+
+  function initTestCase() {
+    file = findChild(prefs, "preferences.file")
+    process = findChild(prefs, "preferences.shortcutProcess")
+    verify(file !== null && process !== null)
+    tryCompare(prefs, "ready", true)
   }
 
   function init() {
+    closeCalls = 0
     settings.visible = false
     settings.visible = true
-    preferences.appearance = "island"
-    preferences.placement = "center"
-    preferences.compactWidthLimit = 360
-    preferences.preferredCategory = "auto"
-    preferences.categoryOrder = ["music", "agents", "timer"]
-    preferences.userOrdered = false
-    preferences.reduceMotion = false
-    preferences.motionEnabled = false
-    preferences.shortcut = "SUPER + ALT + I"
-    preferences.shortcutUpdating = false
-    preferences.shortcutResult = ""
+    settings.pendingShortcut = ""
+    testHub.motionEnabled = false
+    testHub.instantPanelChange = false
+    prefs.shortcutResult = ""
+    prefs.shortcutUpdating = false
+    file.content = JSON.stringify({compactWidth: 360})
+    file.loaded()
+    waitForRendering(settings)
   }
 
   function test_manualOrderKeepsFocusAndRemembersOrder() {
@@ -98,28 +94,31 @@ TestCase {
     verify(!up().enabled)
     down().forceActiveFocus()
     keyClick(Qt.Key_Return)
-    compare(preferences.categoryOrder, ["agents", "music", "timer"])
+    compare(prefs.categoryOrder, ["agents", "music", "timer"])
     verify(down().activeFocus)
     keyClick(Qt.Key_Space)
-    compare(preferences.categoryOrder, ["agents", "timer", "music"])
+    compare(prefs.categoryOrder, ["agents", "timer", "music"])
     verify(up().activeFocus)
     verify(!down().enabled)
+    compare(JSON.parse(file.content).categoryOrder, ["agents", "timer", "music"])
     mouseClick(recent)
     verify(!down().visible)
     mouseClick(manual)
     tryVerify(() => up().visible)
-    compare(preferences.categoryOrder, ["agents", "timer", "music"])
+    compare(prefs.categoryOrder, ["agents", "timer", "music"])
   }
 
   function test_motionSwitchTracksPreference() {
     const toggle = findChild(settings, "settings.reduceMotion")
     verify(!toggle.checked)
     mouseClick(toggle)
-    verify(preferences.reduceMotion && toggle.checked)
+    verify(prefs.reduceMotion && toggle.checked)
+    compare(JSON.parse(file.content).reduceMotion, true)
     toggle.forceActiveFocus()
     keyClick(Qt.Key_Space)
-    verify(!preferences.reduceMotion && !toggle.checked)
-    preferences.reduceMotion = true
+    verify(!prefs.reduceMotion && !toggle.checked)
+    file.content = JSON.stringify({reduceMotion: true})
+    file.loaded()
     verify(toggle.checked)
   }
 
@@ -131,7 +130,7 @@ TestCase {
     compare(thumb.mapToItem(thumb.parent, 0, 0).x, 3)
     mouseClick(toggle)
     compare(thumb.mapToItem(thumb.parent, 0, 0).x, 19)
-    preferences.motionEnabled = true
+    testHub.motionEnabled = true
     mouseClick(toggle)
     tryVerify(() => Math.abs(thumb.mapToItem(thumb.parent, 0, 0).x - 3) < 0.01)
     // Keyboard activation settles immediately even while motionEnabled is true.
@@ -139,23 +138,27 @@ TestCase {
     keyClick(Qt.Key_Space)
     compare(thumb.mapToItem(thumb.parent, 0, 0).x, 19)
 
-    // Shortcut choice transitions idle -> loading -> success and stays unscaled under reduced motion.
-    preferences.motionEnabled = false
+    // Shortcut choice transitions idle -> loading -> success and persists via ConfigureShortcut.py result.
+    testHub.motionEnabled = false
     const choice = findChild(settings, "settings.shortcut.SUPER + CTRL + I")
     const spinner = findChild(choice, "settings.shortcut.SUPER + CTRL + I.spinner")
     const successMark = findChild(choice, "settings.shortcut.SUPER + CTRL + I.successMark")
     compare(choice.submitState, "idle")
     mouseClick(choice)
     compare(choice.submitState, "loading")
+    verify(process.running)
     compare(spinner.opacity, 1)
     compare(spinner.scale, 1)
     compare(successMark.scale, 1)
-    preferences.shortcut = "SUPER + CTRL + I"
-    preferences.shortcutResult = "Shortcut updated"
-    preferences.shortcutUpdating = false
+
+    process.stdout.text = JSON.stringify({ok: true, shortcut: "SUPER + CTRL + I", message: "Shortcut updated"})
+    process.running = false
+    process.exited(0, 0)
     compare(choice.submitState, "success")
     compare(successMark.opacity, 1)
     compare(successMark.scale, 1)
+    compare(prefs.shortcut, "SUPER + CTRL + I")
+    compare(JSON.parse(file.content).shortcut, "SUPER + CTRL + I")
   }
 
   function test_saveSettingsBadgeAndRapidRepeats() {
@@ -169,32 +172,47 @@ TestCase {
     verify(savedBadge && savedLabel)
     compare(savedBadge.opacity, 0)
 
+    // Controls stay disabled while preferences are not ready.
+    prefs.ready = false
+    verify(!posLeft.enabled)
+    verify(!toggle.enabled)
+    prefs.ready = true
+    verify(posLeft.enabled)
+    verify(toggle.enabled)
+
     // Reduced motion settles the Saved receipt immediately without scaling.
     mouseClick(posLeft)
-    compare(preferences.placement, "left")
+    compare(prefs.placement, "left")
     verify(settings.settingsSaved)
     compare(savedBadge.opacity, 1)
     compare(savedBadge.scale, 1)
     compare(savedLabel.text, "settingsSaved")
 
     // Keyboard activation settles immediately even while motionEnabled is enabled.
-    preferences.motionEnabled = true
+    testHub.motionEnabled = true
     shapeNotch.forceActiveFocus()
     keyClick(Qt.Key_Return)
-    compare(preferences.appearance, "notch")
+    compare(prefs.style, "notch")
     verify(settings.instantSavedFeedback)
     compare(savedBadge.opacity, 1)
     compare(savedBadge.scale, 1)
 
     // Rapid pointer repeats remain unblocked and keep the badge visible without dropping to 0.
     mouseClick(posRight)
-    compare(preferences.placement, "right")
+    compare(prefs.placement, "right")
     verify(!settings.instantSavedFeedback)
     mouseClick(manual)
-    verify(preferences.userOrdered)
+    verify(prefs.userOrdered)
     mouseClick(toggle)
-    verify(preferences.reduceMotion)
+    verify(prefs.reduceMotion)
     tryCompare(savedBadge, "opacity", 1)
+
+    // Verify real persistence of all accumulated changes.
+    const saved = JSON.parse(file.content)
+    compare(saved.style, "notch")
+    compare(saved.placement, "right")
+    compare(saved.userOrdered, true)
+    compare(saved.reduceMotion, true)
 
     settings.visible = false
     verify(!settings.settingsSaved)

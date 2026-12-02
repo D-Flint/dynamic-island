@@ -46,8 +46,6 @@ assert.deepEqual(getKinds({...policyInput, recency: {music: 10, agents: 20, time
 assert.deepEqual(getKinds({...policyInput, preferredCategory: "music", recency: {agents: 20, timer: 30}}), ["music", "timer"]);
 assert.deepEqual(getKinds({...policyInput, userOrdered: true, categoryOrder: ["agents", "music", "timer"], recency: {timer: 100}}), ["agents", "music"]);
 assert.deepEqual(getKinds({...policyInput, preferredCategory: "music", agents: {total: 5, attentionCount: 1}}), ["agents", "music"]);
-assert.deepEqual([...model.reorderCategory(["music", "agents", "timer"], "agents", -1)], ["agents", "music", "timer"]);
-assert.deepEqual([...model.layoutPreferences({categoryOrder: ["<img>", "music", "music", "agents"], placement: "bad"}).categoryOrder], ["music", "agents", "timer"]);
 for (const availableWidth of [140, 200, 320, 360, 500, 629, 630, 700, 1080, 2560]) {
   const layout = model.compactLayout({...policyInput, availableWidth});
   assert(layout.width <= Math.min(700, availableWidth), `cluster exceeds ${availableWidth}`);

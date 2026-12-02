@@ -11,7 +11,7 @@ dynamic-island/
 │   ├── notifications/ Notification state, history UI and daemon service
 │   ├── timer/          Countdown state and compact and expanded controls
 │   ├── hardware/       Keyboard RGB, Slash light, telemetry and fan controls
-│   ├── settings/       Settings panel and shortcut setup
+│   ├── settings/       Preferences state, settings panel, and shortcut setup
 │   ├── bar-state/      Bar-widget visibility on the island's display
 │   └── i18n/           Translation strings
 ├── clock-host/         Separate clock and calendar plugin
@@ -56,9 +56,9 @@ dynamic-island/
 | Timer chip, setup, countdown, and persistence | [TimerCompact.qml](src/timer/TimerCompact.qml), [TimerView.qml](src/timer/TimerView.qml), [TimerState.qml](src/timer/TimerState.qml) | [Timer suite](tests/timer/), [isolated runtime](tests/timer_runtime/) |
 | Hardware tab, RGB, Slash light, telemetry, and fan curves | [HardwareView.qml](src/hardware/HardwareView.qml), [HardwareClient.qml](src/hardware/HardwareClient.qml), [KeyboardColorPicker.qml](src/hardware/KeyboardColorPicker.qml), [Hardware.py](src/hardware/Hardware.py), [hardware guide](HARDWARE.md) | [Qt hardware client](tests/hardware/tst_hardware_client.qml), [Qt lighting suite](tests/hardware/), [hardware helper](tests/unit/python/test_hardware.py), [desktop hardware check](tests/live_hardware.py) |
 | GA403UV keyboard brightness keys | [hwdb mapping](src/hardware/90-island-ga403uv-keyboard.hwdb), [Hyprland bindings](HARDWARE.md) | [Hardware tests](tests/unit/python/test_hardware.py) |
-| Settings and show/hide keyboard shortcut | [SettingsView.qml](src/settings/SettingsView.qml), [ConfigureShortcut.py](src/settings/ConfigureShortcut.py) | [Settings suite](tests/settings/), [shortcut helper](tests/unit/python/test_shortcut.py) |
+| Settings, preferences state, and show/hide shortcut | [IslandPreferences.qml](src/settings/IslandPreferences.qml), [SettingsView.qml](src/settings/SettingsView.qml), [ConfigureShortcut.py](src/settings/ConfigureShortcut.py) | [Preferences suite](tests/settings/tst_preferences.qml), [Settings suite](tests/settings/tst_settings.qml), [shortcut helper](tests/unit/python/test_shortcut.py) |
 | Displays tab, Lua rule capture, persisted layout and recovery | [DisplayView.qml](src/display/DisplayView.qml), [DisplayClient.qml](src/display/DisplayClient.qml), [DisplayArrangement.js](src/display/DisplayArrangement.js), [DisplayController.py](src/display/DisplayController.py), [DisplayRules.lua](src/display/DisplayRules.lua), [installer hook](tools/display_install.py) | [Qt Quick arrangement](tests/display/), [controller unit tests](tests/unit/python/test_display_controller.py), [nested Hyprland recovery](tests/display_runtime/controller.py) |
-| Island placement and pinned Music or Agents | [DisplayModel.js](src/display/DisplayModel.js), [DisplayWindow.qml](src/display/DisplayWindow.qml), [PinnedPanel.qml](src/display/PinnedPanel.qml) | [Display model](tests/unit/node/test_display.mjs), [display runtime](tests/display_runtime/run.py), [pin geometry](tests/live_pin_geometry.py) |
+| Island placement and pinned Music or Agents | [IslandPreferences.qml](src/settings/IslandPreferences.qml), [DisplayWindow.qml](src/display/DisplayWindow.qml), [PinnedPanel.qml](src/display/PinnedPanel.qml) | [Preferences suite](tests/settings/tst_preferences.qml), [display runtime](tests/display_runtime/run.py), [pin geometry](tests/live_pin_geometry.py) |
 | Clock, calendar, Globe, Weather, and bar visibility | [Clock host](clock-host/), [bar state](src/bar-state/), [installer](install.py) | [Clock model](tests/unit/node/test_clock_model.mjs), [calendar](tests/live_calendar.py), [bar visibility](tests/live_bar_visibility.py) |
 
 The [install mapping](tools/layout.py) connects these editable paths to the flat island plugin used by Omarchy. [Project memory](memory/README.md) links design constraints, current work, historical changes, and verification details.

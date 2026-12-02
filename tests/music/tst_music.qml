@@ -37,7 +37,17 @@ TestCase {
     function next() { nextCalls++ }
   }
   QtObject {
+    id: fakePreferences
+    property bool lyricsVisible: true
+    function setLyricsVisible(value) {
+      lyricsVisible = !!value
+      hub.saves++
+      return true
+    }
+  }
+  QtObject {
     id: hub
+    property var preferences: fakePreferences
     property var player: test.hasPlayer ? fakePlayer : null
     property bool hasMedia: test.hasPlayer
     property bool playing: true
@@ -46,8 +56,6 @@ TestCase {
     property real mediaLength: 180
     property real reportedPosition: -1
     property real mediaPosition: hub.player && hub.player.positionSupported ? (reportedPosition >= 0 ? reportedPosition : hub.player.position) : -1
-    property bool lyricsVisible: true
-    property bool preferencesReady: true
     property int saves: 0
     property int lyricIndex: 1
     property var lyricLines: [[1, "Before this synthetic lyric"], [2, "Current synthetic lyric"], [3, "Next synthetic lyric"], [4, "Second upcoming lyric"]]
@@ -58,7 +66,6 @@ TestCase {
     property color mutedInk: "#A1A1AA"
     function tr(key) { return key === "playbackPosition" ? "%1 of %2" : key }
     function formatTime(seconds) { return String(seconds) }
-    function savePreferences() { saves++ }
   }
   property bool hasPlayer: true
   Rectangle {
@@ -75,7 +82,7 @@ TestCase {
     fakePlayer.position = 30; fakePlayer.toggles = 0; fakePlayer.previousCalls = 0; fakePlayer.nextCalls = 0
     fakePlayer.shuffle = false; fakePlayer.shuffleSupported = true
     fakePlayer.loopState = MprisLoopState.None; fakePlayer.loopSupported = true
-    fakePlayer.canSeek = true; fakePlayer.positionSupported = true; hub.lyricsVisible = true; hub.saves = 0
+    fakePlayer.canSeek = true; fakePlayer.positionSupported = true; fakePreferences.lyricsVisible = true; hub.saves = 0
     hub.mediaLength = 180
     hub.reportedPosition = -1
     hub.lyricIndex = 1; hub.playing = true; hub.motionEnabled = true; Style.reducedMotion = false
@@ -285,9 +292,9 @@ TestCase {
     compare(slider.displayedFraction, 1)
   }
   function test_lyrics_visibility_and_unavailable() {
-    mouseClick(button("lyricsToggle")); compare(hub.lyricsVisible, false); compare(hub.saves, 1)
+    mouseClick(button("lyricsToggle")); compare(fakePreferences.lyricsVisible, false); compare(hub.saves, 1)
     button("lyricsToggle").forceActiveFocus()
-    keyClick(Qt.Key_Space); compare(hub.lyricsVisible, true); compare(hub.saves, 2)
+    keyClick(Qt.Key_Space); compare(fakePreferences.lyricsVisible, true); compare(hub.saves, 2)
     hub.lyricStatus = "unavailable"; hub.lyricLine = ""
     compare(button("currentLyric").text, "lyricsUnavailable")
     hub.lyricStatus = "ready"; fakePlayer.positionSupported = false

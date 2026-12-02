@@ -9,7 +9,6 @@ import Quickshell.Services.UPower
 import qs.Commons
 import qs.Commons as Commons
 import "OsdModel.js" as Model
-import "DisplayModel.js" as Displays
 import "IslandModel.js" as Island
 import "MusicModel.js" as Music
 import "bar-state" as BarState
@@ -26,26 +25,19 @@ Item {
   // ---- Legacy event/OSD state (preserved) ----
   property bool opened: false
   readonly property bool pinned: musicPin.shown || agentsPin.shown
-  property var pinnedPanels: ({})
-  function panelSettings(kind) { return pinnedPanels[kind] || {} }
-  function updatePinnedPanel(kind, changes) {
-    if (kind !== "music" && kind !== "agents") return false
-    var next = Object.assign({}, pinnedPanels)
-    next[kind] = Object.assign({}, panelSettings(kind), changes)
-    pinnedPanels = next
-    if (preferencesReady) savePreferences()
-    return true
-  }
+  readonly property var pinnedPanels: islandPreferences.pinnedPanels
+  function panelSettings(kind) { return islandPreferences.panelSettings(kind) }
+  function updatePinnedPanel(kind, changes) { return islandPreferences.updatePinnedPanel(kind, changes) }
   function pinCategory(kind) {
     if (kind !== "agents") return false
     var focusPinned = keyboardMode
-    updatePinnedPanel(kind, {enabled: true, display: window.screen ? window.screen.name : ""})
+    if (!islandPreferences.updatePinnedPanel(kind, {enabled: true, display: window.screen ? window.screen.name : ""})) return false
     close()
     if (focusPinned) agentsPin.focusPanel()
     return true
   }
   function unpinCategory(kind) {
-    if (!updatePinnedPanel(kind, {enabled: false})) return false
+    if (!islandPreferences.updatePinnedPanel(kind, {enabled: false})) return false
     return openCategory(kind)
   }
   property string icon: ""
@@ -115,7 +107,7 @@ Item {
   property string lyricLine: ""
   property int lyricIndex: -1
   readonly property string compactLyric: Music.compactLyric(lyricLines, lyricIndex)
-  property bool lyricsVisible: true
+  readonly property bool lyricsVisible: islandPreferences.lyricsVisible
   function tr(key) { return strings.t(key) }
   readonly property string lyricKey: hasMedia ? JSON.stringify({title: player.trackTitle, artist: player.trackArtist, duration: player.lengthSupported ? Math.round(player.length) : 0}) : ""
   onLyricKeyChanged: {
@@ -351,12 +343,11 @@ Item {
   property bool keyboardMode: false
   readonly property bool panelOpen: hubTransitions.isFocused
   property bool displayChooserOpen: false
-  property string appearance: "island"
-  property bool islandEnabled: true
-  readonly property bool notch: appearance === "notch"
-  property bool preferencesReady: false
-  property var savedPreferences: ({})
-  property string displayChoice: "follow"
+  readonly property string appearance: islandPreferences.style
+  readonly property bool islandEnabled: islandPreferences.islandEnabled
+  readonly property bool notch: islandPreferences.notch
+  readonly property bool preferencesReady: islandPreferences.ready
+  readonly property string displayChoice: islandPreferences.display
   property string activeTab: "activity"
   property string expandedCategory: "agents"
   readonly property bool expandedAny: hubTransitions.isOpen || displayChooserOpen || notificationCenterOpen
@@ -364,15 +355,13 @@ Item {
   readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
   readonly property int inset: 12
 
-  property string placement: "center"
-  property string preferredCategory: "auto"
-  property var categoryOrder: ["music", "agents", "timer"]
-  property bool userOrdered: false
-  property bool reduceMotion: false
-  property int compactWidthLimit: 700
-  property string shortcut: "SUPER + ALT + I"
-  property string shortcutResult: ""
-  readonly property bool shortcutUpdating: shortcutProcess.running
+  readonly property string placement: islandPreferences.placement
+  readonly property string preferredCategory: islandPreferences.preferredCategory
+  readonly property var categoryOrder: islandPreferences.categoryOrder
+  readonly property bool userOrdered: islandPreferences.userOrdered
+  readonly property bool reduceMotion: islandPreferences.reduceMotion
+  readonly property int compactWidthLimit: islandPreferences.compactWidthLimit
+  readonly property string shortcut: islandPreferences.shortcut
   property var activityRecency: ({})
   property bool overflowOpen: false
   property string surfaceOrigin: "agents"
@@ -441,20 +430,8 @@ Item {
   TextMetrics { id: timerMeasure; font.family: Style.font.family; font.pixelSize: 11; font.weight: Font.DemiBold; text: activityTimer.displayTime }
   readonly property var clusterKinds: clusterModel.visible
   readonly property bool showBell: true
-  function moveCategory(kind, delta) {
-    categoryOrder = Island.reorderCategory(categoryOrder, kind, delta); userOrdered = true; savePreferences()
-  }
-  function setLayout(payload) {
-    try {
-      var p = typeof payload === "string" ? JSON.parse(payload) : payload
-      var clean = Island.layoutPreferences(Object.assign({placement: placement, preferredCategory: preferredCategory,
-        categoryOrder: categoryOrder, userOrdered: userOrdered, reduceMotion: reduceMotion, shortcut: shortcut}, p))
-      placement = clean.placement; preferredCategory = clean.preferredCategory; categoryOrder = clean.categoryOrder
-      userOrdered = clean.userOrdered; reduceMotion = clean.reduceMotion
-      if (typeof p.compactWidth === "number") compactWidthLimit = Math.round(Math.max(320, Math.min(700, p.compactWidth)))
-      savePreferences(); return true
-    } catch (e) { return false }
-  }
+  function moveCategory(kind, delta) { return islandPreferences.reorderCategory(kind, delta) }
+  function setLayout(payload) { return islandPreferences.updateLayout(payload) }
   function revealFocus(item) {
     if (musicPin.revealFocus(item) || agentsPin.revealFocus(item)) return
     Qt.callLater(function() {
@@ -518,19 +495,7 @@ Item {
   }
   Timer { id: focusPrime; interval: 120; onTriggered: { root.focusPrimed = true; grabArm.restart() } }
   Timer { id: grabArm; interval: 30; onTriggered: if (root.panelOpen) focusGrab.active = true }
-  Process {
-    id: shortcutProcess
-    stdout: StdioCollector { onStreamFinished: {
-      try { var result = JSON.parse(text); root.shortcutResult = result.message
-        if (result.ok) { root.shortcut = result.shortcut; root.savePreferences() }
-      } catch (e) { root.shortcutResult = strings.t("shortcutFailed") }
-    } }
-  }
-  function setShortcut(value) {
-    if (shortcutProcess.running || (!islandEnabled && value === "off")) return
-    shortcutProcess.command = ["python3", decodeURIComponent(Qt.resolvedUrl("ConfigureShortcut.py").toString().replace(/^file:\/\//, "")), value]
-    shortcutProcess.running = true
-  }
+  function setShortcut(value) { return islandPreferences.setShortcut(value) }
   readonly property bool mediaWithCodex: hasMedia && playing && followingCodex
 
   DisplayClient {
@@ -547,62 +512,25 @@ Item {
   }
 
   readonly property var connectedScreens: Quickshell.screens
-  readonly property var selectedScreen: Displays.screenFor(connectedScreens, displayChoice,
-    Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "")
-  readonly property bool displayMissing: displayChoice !== "follow" &&
-    !connectedScreens.some(function(screen) { return screen.name === root.displayChoice })
-  readonly property string displayLabel: displayChoice === "follow" ? strings.t("followDisplay") :
-    displayMissing ? strings.t("displayDisconnected").arg(displayChoice) : displayChoice
-  readonly property var displayOptions: {
-    var options = [{name: "follow", label: strings.t("followDisplay")}]
-    for (var i = 0; i < connectedScreens.length; i++)
-      options.push({name: connectedScreens[i].name, label: connectedScreens[i].name})
-    return options
-  }
+  readonly property var selectedScreen: islandPreferences.selectedScreen
+  readonly property bool displayMissing: islandPreferences.displayMissing
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   Process { id: timezonePicker; command: ["omarchy-menu-timezone"] }
 
   // ---- Preferences ----
-  function setStyle(name) {
-    if ((name !== "island" && name !== "notch") || !preferencesReady) return false
-    appearance = name; savePreferences(); return true
+  property alias preferences: islandPreferences
+  IslandPreferences {
+    id: islandPreferences
+    connectedScreens: root.connectedScreens
+    focusedMonitorName: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+    tr: function(key) { return strings.t(key) }
   }
-  function savePreferences() {
-    var saved = {}; for (var k in savedPreferences) saved[k] = savedPreferences[k]
-    saved.style = appearance; saved.display = displayChoice; saved.lyricsVisible = lyricsVisible
-    saved.islandEnabled = islandEnabled
-    saved.placement = placement; saved.preferredCategory = preferredCategory; saved.categoryOrder = categoryOrder
-    saved.userOrdered = userOrdered; saved.reduceMotion = reduceMotion; saved.compactWidth = compactWidthLimit; saved.shortcut = shortcut
-    saved.pinnedPanels = pinnedPanels
-    savedPreferences = saved
-    preferences.setText(JSON.stringify(saved) + "\n")
-  }
+  function setStyle(name) { return islandPreferences.setStyle(name) }
   function setDisplay(name) {
-    if (!preferencesReady || (name !== "follow" && !connectedScreens.some(function(screen) { return screen.name === name }))) return false
-    displayChoice = name; savePreferences(); close(); return true
-  }
-  FileView {
-    id: preferences
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/island.json"
-    atomicWrites: true; printErrors: false; watchChanges: true
-    onFileChanged: reload()
-    onLoaded: {
-      var saved = Displays.preferences(text())
-      root.savedPreferences = saved
-      root.pinnedPanels = saved.pinnedPanels && typeof saved.pinnedPanels === "object" && !Array.isArray(saved.pinnedPanels) ? saved.pinnedPanels : {}
-      root.appearance = saved.style
-      root.islandEnabled = saved.islandEnabled !== false
-      root.displayChoice = saved.display
-      root.lyricsVisible = saved.lyricsVisible !== false
-      var layout = Island.layoutPreferences(saved)
-      root.placement = layout.placement; root.preferredCategory = layout.preferredCategory
-      root.categoryOrder = layout.categoryOrder; root.userOrdered = layout.userOrdered
-      root.reduceMotion = layout.reduceMotion; root.shortcut = layout.shortcut
-      root.compactWidthLimit = typeof saved.compactWidth === "number" ? Math.round(Math.max(320, Math.min(700, saved.compactWidth))) : 700
-      root.preferencesReady = true
-    }
-    onLoadFailed: root.preferencesReady = true
+    if (!islandPreferences.setDisplay(name)) return false
+    close()
+    return true
   }
 
   // ---- Legacy API / events ----
@@ -715,19 +643,16 @@ Item {
     function setNotificationQuiet(value: string): string { notifications.quiet = value === "on"; return "ok" }
     function refreshNotificationHistory(): string { notifications.syncHistory(); return "ok" }
     function expand(): string {
-      if (!root.islandEnabled) { root.islandEnabled = true; root.savePreferences() }
+      if (!root.islandEnabled) islandPreferences.setIslandEnabled(true)
       if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")
       root.focusHub(false)
       return "ok"
     }
     function keyboard(): string {
       if (root.islandEnabled) {
-        root.islandEnabled = false
-        root.savePreferences()
-        root.close()
+        if (islandPreferences.setIslandEnabled(false)) root.close()
       } else {
-        root.islandEnabled = true
-        root.savePreferences()
+        islandPreferences.setIslandEnabled(true)
       }
       return "ok"
     }

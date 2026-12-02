@@ -31,17 +31,26 @@ original_focus = next(m["name"] for m in monitors if m["focused"])
 checks = []
 with tempfile.TemporaryDirectory(prefix="island-display-test-") as tmp:
     base = Path(tmp)
-    for name in ("DisplayWindow.qml", "DisplayModel.js"):
-        shutil.copy2(ROOT / "src/display" / name, base / name)
+    state_dir = base / "state"
+    state_dir.mkdir()
+    (state_dir / "island.json").write_text(json.dumps({"display": OUTPUT}) + "\n")
+    shutil.copy2(ROOT / "src/display/DisplayWindow.qml", base / "DisplayWindow.qml")
+    prefs_source = (ROOT / "src/settings/IslandPreferences.qml").read_text()
+    (base / "IslandPreferences.qml").write_text(
+        prefs_source.replace('Quickshell.env("HOME") + "/.local/state/omarchy/', f'"{state_dir}/')
+    )
     (base / "shell.qml").write_text('''import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import "DisplayModel.js" as Displays
 ShellRoot {
   id: root
   property bool enabled: true
-  property var selected: Displays.screenFor(Quickshell.screens, "island-recovery-test", "")
+  property var selected: prefs.selectedScreen
+  IslandPreferences {
+    id: prefs
+    connectedScreens: Quickshell.screens
+  }
   DisplayWindow {
     id: main
     outputScreen: root.selected; requestedVisible: root.enabled

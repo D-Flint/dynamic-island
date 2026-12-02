@@ -459,8 +459,8 @@ The compact capsule remains within the bar's reserved height. Lyrics add no
 microphone recording, audio capture, or playback commands.
 Run `python tools/check.py python test_lyrics test_codex_status` for parser,
 recording matching and session lifecycle coverage.
-Run `node tests/unit/node/test_display.mjs` for display selection, disconnect/reconnect fallback,
-and preference migration and validation.
+Run `python tools/check.py qml settings` for preference persistence, clamping, display selection,
+disconnect/reconnect fallback, and shortcut handling.
 Run `python tools/verify_display.py` in the desktop session for tab navigation,
 appearance and monitor selection by keyboard, event expiry while configuring,
 monitor placement, saved settings, and tab captures. It temporarily moves
