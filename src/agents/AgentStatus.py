@@ -10,7 +10,7 @@ import re
 import tempfile
 import time
 
-from CodexStatus import SessionFollower, scan_codex_sessions
+from CodexStatus import CodexFollower
 from HermesStatus import HermesFollower
 
 
@@ -176,93 +176,15 @@ def normalize(record, now):
 
 
 class AgentFollower:
-    def __init__(self, directory, binding, selection):
+    def __init__(self, directory, binding, selection, *, providers=None):
         self.directory, self.binding, self.selection = directory, binding, selection
-        self.codex = None
-        self.codex_status = None
-        self.codex_changed = 0
-        self.live_codex = {}
-        self.hermes = HermesFollower()
+        # Allow tests to inject isolated provider readers while defaulting to local discovery.
+        self.providers = tuple(providers) if providers is not None else (HermesFollower(), CodexFollower(binding))
         self.observed = {}
-
-    def codex_snapshot(self, now):
-        return self._read_codex(now, discover=False)[0]
-
-    def _read_codex(self, now, *, discover):
-        session_id, title = "", ""
-        open_logs = None
-        try:
-            binding = read_json(self.binding)
-            session_id, path = binding["threadId"], binding["rolloutPath"]
-            validate_identity("codex", session_id)
-            title = plain(binding.get("title"))
-            if self.codex is None or (self.codex.thread_id, str(self.codex.path)) != (session_id, path):
-                self.codex = SessionFollower(session_id, path)
-                self.codex_status = None
-            phase = self.codex.poll()
-            bound_open, open_logs = scan_codex_sessions(path, discover=discover)
-            if not bound_open:
-                phase = "offline"
-            status = (session_id, phase)
-            if status != self.codex_status:
-                self.codex_changed = self.codex.path.stat().st_mtime if self.codex_status is None else now
-                self.codex_status = status
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            self.codex = None
-            phase = "offline"
-        # A malformed or stale binding can fail before the shared scan.
-        if discover and open_logs is None:
-            _, open_logs = scan_codex_sessions()
-        limits = metadata({"limits": self.codex.limits}).get("limits", []) if self.codex and phase != "offline" else []
-        # Keep reset evidence; the UI marks expired readings as awaiting update.
-        snapshot = dict(provider="codex", providerLabel="Codex", sessionId=session_id, threadId=session_id,
-                    phase=phase, title=title, changedAt=self.codex_changed,
-                    metadata={"limits": limits} if limits else {},
-                    source="Bound Codex lifecycle", disconnected="session-closed" if self.codex and phase == "offline" else "source-unavailable" if phase == "offline" else "")
-        return snapshot, open_logs
 
     def snapshots(self, now=None):
         now = time.time() if now is None else now
-        bound, open_logs = self._read_codex(now, discover=True)
-        snapshots = [bound]
-        live = {}
-        for path in sorted(open_logs)[:MAX_SESSIONS]:
-            try:
-                entry = self.live_codex.get(path)
-                if entry is None:
-                    with open(path, 'rb') as stream:
-                        first = stream.readline(65537)
-                    if len(first) > 65536 or not first.endswith(b'\n'):
-                        continue
-                    header = json.loads(first)
-                    if header.get('type') != 'session_meta':
-                        continue
-                    source = header['payload'].get('source')
-                    subagent = source.get('subagent') if isinstance(source, dict) else None
-                    if isinstance(subagent, dict) and subagent.get('other') == 'guardian':
-                        continue
-                    session_id = header['payload']['id']
-                    validate_identity('codex', session_id)
-                    entry = {'follower': SessionFollower(session_id, path), 'phase': None, 'changed': 0,
-                             'subagent': subagent is not None}
-                follower = entry['follower']
-                phase = follower.poll()
-                if phase != entry['phase']:
-                    entry['changed'] = now if entry['phase'] is not None else follower.path.stat().st_mtime
-                    entry['phase'] = phase
-                live[path] = entry
-                if entry['subagent'] and phase not in ('working', 'waiting', 'error'):
-                    continue
-                limits = metadata({'limits': follower.limits}).get('limits', [])
-                snapshots.append(dict(provider='codex', providerLabel='Codex', sessionId=follower.thread_id,
-                                      threadId=follower.thread_id, phase=phase, title='', changedAt=entry['changed'],
-                                      metadata={'limits': limits} if limits else {},
-                                      source='Live Codex lifecycle', disconnected=''))
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                continue
-        self.live_codex = live
-        # Native runtime records include Hermes sessions that were open before the shell started.
-        snapshots.extend(self.hermes.snapshots(now, MAX_SESSIONS))
+        snapshots = []
         # Bound local scanning and output independently of malformed reporters.
         for path in sorted(self.directory.glob("*.json"))[:MAX_SESSIONS]:
             try:
@@ -272,10 +194,11 @@ class AgentFollower:
                 snapshots.append(normalize(record, now))
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-        # One identity per session, even if a bridge also reports the bound Codex.
-        unique = {(s["provider"], s["sessionId"]): s for s in snapshots[1:]}
-        if snapshots[0]["sessionId"]:
-            unique[("codex", snapshots[0]["sessionId"])] = snapshots[0]
+        # Native providers run after bridge records so bound Codex snapshots take precedence over duplicates.
+        for provider in self.providers:
+            snapshots.extend(provider.snapshots(now, MAX_SESSIONS))
+        # One identity per session across bridge records and native providers.
+        unique = {(s["provider"], s["sessionId"]): s for s in snapshots if s.get("sessionId")}
         rows = list(unique.values())
         for row in rows:
             key = (row["provider"], row["sessionId"])

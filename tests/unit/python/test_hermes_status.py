@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
 from AgentStatus import AgentFollower
+from CodexStatus import CodexFollower
 from HermesStatus import HermesFollower
 
 
@@ -22,12 +22,16 @@ class HermesStatusTests(unittest.TestCase):
         (self.home / "runtime").mkdir()
         self.registry = self.home / "runtime/active_sessions.json"
         self.gateway = self.home / "gateway_state.json"
-        self.follower = AgentFollower(self.home / "bridge", self.home / "binding", self.home / "pin")
-        self.follower.hermes = HermesFollower(self.home, self.proc)
-        # Keep Codex's shared process scan outside the Hermes fixture.
-        discovery = patch("AgentStatus.scan_codex_sessions", return_value=(False, set()))
-        discovery.start()
-        self.addCleanup(discovery.stop)
+        # Inject isolated Hermes and Codex providers with the synthetic /proc root.
+        self.follower = AgentFollower(
+            self.home / "bridge",
+            self.home / "binding",
+            self.home / "pin",
+            providers=(
+                HermesFollower(self.home, self.proc),
+                CodexFollower(self.home / "binding", proc_root=self.proc, home=self.home),
+            ),
+        )
 
     def process(self, pid, born, state="S"):
         path = self.proc / str(pid) / "stat"

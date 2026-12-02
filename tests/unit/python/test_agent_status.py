@@ -1,5 +1,4 @@
 """Harness integration: isolated local state, no models or real conversations."""
-from functools import partial
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,8 @@ import unittest
 from unittest.mock import patch
 
 from AgentStatus import AgentFollower, hook_status, metadata, normalize, publish, read_json, record_path
-from CodexStatus import scan_codex_sessions
+from CodexStatus import CodexFollower
+from HermesStatus import HermesFollower
 from install_harnesses import install
 
 
@@ -25,44 +25,61 @@ class AgentTests(unittest.TestCase):
         self.directory = Path(self.temp.name)
         self.binding = self.directory / "binding"
         self.selection = self.directory / "selection"
-        # Keep native Hermes discovery scoped to fixtures even on a live desktop.
-        with patch.dict(os.environ, {"HERMES_HOME": str(self.directory)}):
-            self.follower = AgentFollower(self.directory, self.binding, self.selection)
-        discovery = patch('AgentStatus.scan_codex_sessions', return_value=(False, set()))
-        self.codex_scan = discovery.start()
-        self.addCleanup(discovery.stop)
+        self.proc = self.directory / "proc"
+        self.proc.mkdir()
+        self.sessions = self.directory / ".codex" / "sessions"
+        self.sessions.mkdir(parents=True)
+        # Inject isolated Hermes and Codex providers instead of monkey-patching globals.
+        self.codex = CodexFollower(self.binding, proc_root=self.proc, home=self.directory)
+        self.hermes = HermesFollower(self.directory, self.proc)
+        self.follower = AgentFollower(
+            self.directory, self.binding, self.selection,
+            providers=(self.hermes, self.codex),
+        )
+
+    def open_codex_log(self, target, pid="123", fd_name="1"):
+        fd_dir = self.proc / str(pid) / "fd"
+        fd_dir.mkdir(parents=True, exist_ok=True)
+        exe = fd_dir.parent / "exe"
+        if not exe.exists() and not exe.is_symlink():
+            exe.symlink_to("/usr/bin/codex")
+        link = fd_dir / str(fd_name)
+        if link.exists() or link.is_symlink():
+            link.unlink()
+        link.symlink_to(target)
+        return link
 
     def test_live_codex_is_discovered_then_removed_on_close(self):
-        log = self.directory / 'live-rollout'
+        log = self.sessions / 'rollout-live.jsonl'
         log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'live-id'}}) + '\n' +
                        json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
-        self.codex_scan.return_value = (False, {str(log)})
+        fd_link = self.open_codex_log(log)
         self.assertEqual((self.follower.poll()['provider'], self.follower.poll()['phase']), ('codex', 'working'))
         with log.open('a') as stream:
             stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
         self.assertEqual(self.follower.poll()['phase'], 'ready')
-        self.codex_scan.return_value = (False, set())
+        fd_link.unlink()
         self.assertEqual(self.follower.poll()['phase'], 'offline')
-        self.assertFalse(self.follower.live_codex)
+        self.assertFalse(self.codex.live)
 
     def test_discovery_ignores_malformed_session_header(self):
-        log = self.directory / 'bad-rollout'
+        log = self.sessions / 'rollout-bad.jsonl'
         log.write_text('{invalid}\n')
-        self.codex_scan.return_value = (False, {str(log)})
+        self.open_codex_log(log)
         self.assertEqual(self.follower.poll()['phase'], 'offline')
 
     def test_completed_and_internal_subagents_do_not_remain_as_ready(self):
-        log = self.directory / 'child'
+        log = self.sessions / 'rollout-child.jsonl'
         log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'child', 'source': {'subagent': 'thread'}}}) + '\n' +
                        json.dumps({'type': 'event_msg', 'payload': {'type': 'task_started'}}) + '\n')
-        self.codex_scan.return_value = (False, {str(log)})
+        self.open_codex_log(log, fd_name='1')
         self.assertEqual(self.follower.poll()['phase'], 'working')
         with log.open('a') as stream:
             stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
         self.assertEqual(self.follower.poll()['phase'], 'offline')
-        guardian = self.directory / 'guardian'
+        guardian = self.sessions / 'rollout-guardian.jsonl'
         guardian.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'guardian', 'source': {'subagent': {'other': 'guardian'}}}}) + '\n')
-        self.codex_scan.return_value = (False, {str(guardian)})
+        self.open_codex_log(guardian, fd_name='2')
         self.assertEqual(self.follower.poll()['phase'], 'offline')
 
     def test_one_proc_walk_per_poll_checks_bound_and_discovered_sessions(self):
@@ -75,28 +92,21 @@ class AgentTests(unittest.TestCase):
         opened_bound = self.directory / 'alias'
         opened_bound.hardlink_to(bound)
         self.binding.write_text(json.dumps({'threadId': 'bound-id', 'rolloutPath': str(bound)}))
-        sessions = self.directory / '.codex' / 'sessions'
-        sessions.mkdir(parents=True)
-        discovered = sessions / 'rollout-live.jsonl'
+        discovered = self.sessions / 'rollout-live.jsonl'
         session(discovered, 'live-id')
 
-        proc = self.directory / 'proc'
-        fd = proc / '123' / 'fd'
-        fd.mkdir(parents=True)
-        (fd.parent / 'exe').symlink_to('/usr/bin/codex')
-        (fd / '1').symlink_to(opened_bound)
-        (fd / '2').symlink_to(discovered)
-        self.codex_scan.side_effect = partial(scan_codex_sessions, proc_root=proc)
+        self.open_codex_log(opened_bound, fd_name='1')
+        live_fd = self.open_codex_log(discovered, fd_name='2')
+        exe = self.proc / '123' / 'exe'
 
         def phases():
             return {row['sessionId']: row['phase'] for row in self.follower.snapshots()}
 
-        with (patch('CodexStatus.Path.home', return_value=self.directory),
-              patch.object(Path, 'iterdir', autospec=True, side_effect=Path.iterdir) as directories,
+        with (patch.object(Path, 'iterdir', autospec=True, side_effect=Path.iterdir) as directories,
               patch('CodexStatus.os.readlink', wraps=os.readlink) as links):
             self.assertEqual(phases(), {'bound-id': 'working', 'live-id': 'working'})
-            self.assertEqual([call.args[0] for call in directories.call_args_list].count(proc), 1)
-            self.assertEqual([call.args[0] for call in links.call_args_list].count(fd.parent / 'exe'), 1)
+            self.assertEqual([call.args[0] for call in directories.call_args_list].count(self.proc), 1)
+            self.assertEqual([call.args[0] for call in links.call_args_list].count(exe), 1)
 
             # Same log path after replacement, but Codex still holds the original inode.
             replacement = bound.with_suffix('.new')
@@ -105,7 +115,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(phases(), {'bound-id': 'offline', 'live-id': 'working'})
             self.binding.write_text('[')
             self.assertEqual(phases(), {'live-id': 'working'})
-            (fd / '2').unlink()
+            live_fd.unlink()
             self.assertEqual(phases(), {})
 
     def test_each_provider_and_session_is_isolated_and_pinning_survives(self):
@@ -155,41 +165,44 @@ class AgentTests(unittest.TestCase):
             publish(self.directory, "../outside", "a", "working")
 
     def test_codex_bootstrap_continues_and_returns_after_other_harness_finishes(self):
-        self.codex_scan.return_value = (True, set())
         log = self.directory / "rollout"
         log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
                        json.dumps({"type": "event_msg", "payload": {"type": "task_started"}}) + "\n")
-        self.binding.write_text(json.dumps({"threadId": "codex-id", "rolloutPath": str(log)}))
-        self.assertEqual(self.follower.poll()["provider"], "codex")
+        self.binding.write_text(json.dumps({"threadId": "codex-id", "rolloutPath": str(log), "title": "Bound title"}))
+        self.open_codex_log(log)
+        publish(self.directory, "codex", "codex-id", "ready", title="Bridge duplicate")
+        polled = self.follower.poll()
+        self.assertEqual((polled["provider"], polled["source"], polled["title"]),
+                         ("codex", "Bound Codex lifecycle", "Bound title"))
         publish(self.directory, "opencode", "a", "working")
         self.assertEqual(self.follower.poll()["provider"], "opencode")
         publish(self.directory, "opencode", "a", "ready")
         self.assertEqual(self.follower.poll()["provider"], "codex")
 
     def test_codex_limits_are_attributed_and_expire_at_reset(self):
-        self.codex_scan.return_value = (True, set())
         log = self.directory / "rollout"
         log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "codex-id"}}) + "\n" +
                        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
                            "primary": {"used_percent": 42, "window_minutes": 300, "resets_at": 2000000000}}}}) + "\n")
         self.binding.write_text(json.dumps({"threadId": "codex-id", "rolloutPath": str(log)}))
-        limits = self.follower.codex_snapshot(1999999999)["metadata"]["limits"]
+        self.open_codex_log(log)
+        limits = self.follower.snapshots(1999999999)[0]["metadata"]["limits"]
         self.assertEqual((limits[0]["window"], limits[0]["usedPercent"]), ("5h", 42))
         self.assertTrue(limits[0]["source"])
-        self.assertEqual(self.follower.codex_snapshot(2000000001)["metadata"]["limits"], limits)  # UI marks expired reports as awaiting.
+        self.assertEqual(self.follower.snapshots(2000000001)[0]["metadata"]["limits"], limits)  # UI marks expired reports as awaiting.
 
     def test_codex_closed_and_reopened_session_transitions(self):
         log = self.directory / 'rollout'
         log.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'codex-id'}}) + '\n' +
                        json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete'}}) + '\n')
         self.binding.write_text(json.dumps({'threadId': 'codex-id', 'rolloutPath': str(log)}))
-        self.codex_scan.return_value = (True, set())
-        self.assertEqual(self.follower.codex_snapshot(1)['phase'], 'ready')
-        self.codex_scan.return_value = (False, set())
-        closed = self.follower.codex_snapshot(2)
+        fd_link = self.open_codex_log(log)
+        self.assertEqual(self.follower.snapshots(1)[0]['phase'], 'ready')
+        fd_link.unlink()
+        closed = self.follower.snapshots(2)[0]
         self.assertEqual((closed['phase'], closed['disconnected'], closed['metadata']), ('offline', 'session-closed', {}))
-        self.codex_scan.return_value = (True, set())
-        self.assertEqual(self.follower.codex_snapshot(3)['phase'], 'ready')
+        self.open_codex_log(log)
+        self.assertEqual(self.follower.snapshots(3)[0]['phase'], 'ready')
 
     def test_quota_observation_survives_heartbeat_without_invented_time(self):
         observed = "2026-11-11T10:00:00Z"

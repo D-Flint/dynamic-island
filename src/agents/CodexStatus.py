@@ -1,20 +1,43 @@
-"""Follow one existing Codex CLI session's lifecycle; emit status JSON for QML.
+"""Follow local Codex CLI sessions from bindings and open logs; emit status data.
 
 Read-only, local, and stdlib-only. Never starts/resumes a thread or reads auth.
-The binding pins a session ID and rollout path, rather than guessing from mtimes.
+The optional binding pins a session ID and rollout path, while live discovery
+finds currently open rollout logs from local Codex process descriptors.
 """
-import argparse
+from datetime import datetime, timezone
 import json
 import math
 import os
-from datetime import datetime, timezone
 from pathlib import Path
-import time
+import re
 
 
-def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path('/proc')):
+def _plain(value, limit=180):
+    """Single-line, bounded display text for bound Codex titles."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", " ", value).split())[:limit]
+
+
+def _read_binding(path):
+    """Read a bounded JSON object from a local Codex session binding file."""
+    with path.open("rb") as stream:
+        raw = stream.read(16385)
+    if len(raw) > 16384:
+        raise ValueError("Binding too large")
+    result = json.loads(raw)
+    if not isinstance(result, dict):
+        raise ValueError("Expected object")
+    return result
+
+
+def _valid_session_id(value):
+    return isinstance(value, str) and 0 < len(value) <= 256 and "\0" not in value
+
+
+def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path("/proc"), home=None):
     """Read bound liveness and discoverable rollout paths in one process traversal."""
-    sessions = (Path.home() / '.codex' / 'sessions').resolve() if discover else None
+    sessions = ((Path(home) if home is not None else Path.home()) / ".codex" / "sessions").resolve() if discover else None
     target = None
     if bound_path is not None:
         try:
@@ -33,9 +56,9 @@ def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path('/proc
         if not process.name.isdecimal():
             continue
         try:
-            if Path(os.readlink(process / 'exe')).name != 'codex':
+            if Path(os.readlink(process / "exe")).name != "codex":
                 continue
-            for descriptor in (process / 'fd').iterdir():
+            for descriptor in (process / "fd").iterdir():
                 # The bound inode may be held through an alternate path outside
                 # the discoverable tree, so the two descriptor checks are independent.
                 if target is not None and not bound_open:
@@ -52,21 +75,11 @@ def scan_codex_sessions(bound_path=None, *, discover=True, proc_root=Path('/proc
                     except OSError:
                         continue
                     if (path.is_absolute() and path.is_relative_to(sessions)
-                            and path.name.startswith('rollout-') and path.suffix == '.jsonl'):
+                            and path.name.startswith("rollout-") and path.suffix == ".jsonl"):
                         found.add(str(path))
         except OSError:
             continue  # Processes and descriptors can disappear during the scan.
     return bound_open, found
-
-
-def codex_open_logs(proc_root=Path('/proc')):
-    """Find session logs held open by local Codex processes, without scanning history."""
-    return scan_codex_sessions(proc_root=proc_root)[1]
-
-
-def session_is_open(path, proc_root=Path('/proc')):
-    """A bound log is live only while a Codex process holds that exact inode."""
-    return scan_codex_sessions(path, discover=False, proc_root=proc_root)[0]
 
 
 class SessionFollower:
@@ -94,7 +107,15 @@ class SessionFollower:
                     if type(used) not in (int, float) or not math.isfinite(used) or not 0 <= used <= 100:
                         continue
                     window = {300: "5h", 10080: "weekly"}.get(minutes, "unknown") if type(minutes) in (int, float) else "unknown"
-                    limit = {"window": window, "source": "Codex session rate limits", "usedPercent": used}
+                    # Emit the full normalized limit schema expected by AgentStatus consumers.
+                    limit = {
+                        "window": window,
+                        "source": "Codex session rate limits",
+                        "usedPercent": used,
+                        "remainingPercent": None,
+                        "remainingAllowance": "",
+                        "resetAt": "",
+                    }
                     try:
                         observed = datetime.fromisoformat(event.get("timestamp", "").replace("Z", "+00:00"))
                         if observed.tzinfo is not None:
@@ -162,44 +183,138 @@ class SessionFollower:
         return "waiting" if self.waiting and self.phase == "working" else self.phase
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binding", type=Path, default=Path(__file__).with_name("codex-session.json"))
-    parser.add_argument("--once", action="store_true")
-    args = parser.parse_args()
-    follower = None
-    previous = None
-    while True:
-        thread_id = ""
+class CodexFollower:
+    """Track an optional bound Codex session and live open Codex rollout logs."""
+
+    def __init__(self, binding, proc_root=Path("/proc"), home=None):
+        self.binding = Path(binding) if binding is not None else None
+        self.proc_root = Path(proc_root)
+        self.home = Path(home) if home is not None else None
+        self.bound = None
+        self.bound_status = None
+        self.bound_changed = 0
+        self.live = {}
+
+    def snapshots(self, now, limit):
+        session_id = ""
         title = ""
-        try:
-            binding = json.loads(args.binding.read_text())
-            if not isinstance(binding, dict):
-                raise ValueError("Invalid session binding")
-            thread_id = binding["threadId"]
-            path = binding["rolloutPath"]
-            title = str(binding.get("title") or "")[:180]
-            if not isinstance(thread_id, str) or not thread_id or len(thread_id) > 128:
-                raise ValueError("Invalid thread ID")
-            if follower is None or (follower.thread_id, str(follower.path)) != (thread_id, path):
-                follower = SessionFollower(thread_id, path)
-            phase = follower.poll()
-            if not session_is_open(path):
-                phase = "offline"
-        except (OSError, ValueError, KeyError, TypeError):
-            follower = None
-            phase = "offline"
-        snapshot = {"threadId": thread_id, "phase": phase, "title": title}
-        if snapshot != previous:
-            print(json.dumps(snapshot), flush=True)
-            previous = snapshot
-        if args.once:
-            return
-        time.sleep(.5)
+        bound_path = None
+        bound_phase = "offline"
+        if self.binding is not None:
+            try:
+                binding = _read_binding(self.binding)
+                candidate_id = binding["threadId"]
+                path = binding["rolloutPath"]
+                if not _valid_session_id(candidate_id) or not isinstance(path, str) or not path:
+                    raise ValueError("Invalid session binding")
+                # Assign identity only after validation so invalid IDs never emit offline rows.
+                session_id = candidate_id
+                title = _plain(binding.get("title"))
+                if self.bound is None or (self.bound.thread_id, str(self.bound.path)) != (session_id, path):
+                    self.bound = SessionFollower(session_id, path)
+                    self.bound_status = None
+                bound_phase = self.bound.poll()
+                bound_path = path
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                self.bound = None
+                self.bound_status = None
+                bound_phase = "offline"
+                bound_path = None
 
+        # Share one /proc traversal for both exact-inode bound liveness and live discovery.
+        bound_open, open_logs = scan_codex_sessions(
+            bound_path, discover=True, proc_root=self.proc_root, home=self.home
+        )
 
-if __name__ == "__main__":
-    try:
-        main()
-    except (KeyboardInterrupt, BrokenPipeError):
-        pass
+        bound_snapshot = None
+        if session_id:
+            if self.bound is not None:
+                if not bound_open:
+                    bound_phase = "offline"
+                status = (session_id, bound_phase)
+                if status != self.bound_status:
+                    if self.bound_status is None:
+                        try:
+                            changed = self.bound.path.stat().st_mtime
+                        except OSError:
+                            changed = now
+                    else:
+                        changed = now
+                    self.bound_changed = changed
+                    self.bound_status = status
+                limits = [dict(row) for row in self.bound.limits] if bound_phase != "offline" else []
+                disconnected = "session-closed" if bound_phase == "offline" else ""
+            else:
+                bound_phase = "offline"
+                limits = []
+                disconnected = "source-unavailable"
+            # Keep reset evidence; the UI marks expired readings as awaiting update.
+            bound_snapshot = dict(
+                provider="codex",
+                providerLabel="Codex",
+                sessionId=session_id,
+                threadId=session_id,
+                phase=bound_phase,
+                title=title,
+                changedAt=self.bound_changed,
+                metadata={"limits": limits} if limits else {},
+                source="Bound Codex lifecycle",
+                disconnected=disconnected,
+            )
+
+        live = {}
+        rows = []
+        for path in sorted(open_logs)[:max(0, limit)]:
+            try:
+                entry = self.live.get(path)
+                if entry is None:
+                    with open(path, "rb") as stream:
+                        first = stream.readline(65537)
+                    if len(first) > 65536 or not first.endswith(b"\n"):
+                        continue
+                    header = json.loads(first)
+                    payload = header.get("payload")
+                    if header.get("type") != "session_meta" or not isinstance(payload, dict):
+                        continue
+                    source = payload.get("source")
+                    subagent = source.get("subagent") if isinstance(source, dict) else None
+                    if isinstance(subagent, dict) and subagent.get("other") == "guardian":
+                        continue
+                    live_id = payload.get("id")
+                    if not _valid_session_id(live_id):
+                        continue
+                    entry = {
+                        "follower": SessionFollower(live_id, path),
+                        "phase": None,
+                        "changed": 0,
+                        "subagent": subagent is not None,
+                    }
+                follower = entry["follower"]
+                phase = follower.poll()
+                if phase != entry["phase"]:
+                    entry["changed"] = now if entry["phase"] is not None else follower.path.stat().st_mtime
+                    entry["phase"] = phase
+                live[path] = entry
+                if entry["subagent"] and phase not in ("working", "waiting", "error"):
+                    continue
+                if bound_snapshot is not None and follower.thread_id == bound_snapshot["sessionId"]:
+                    continue
+                limits = [dict(row) for row in follower.limits]
+                rows.append(dict(
+                    provider="codex",
+                    providerLabel="Codex",
+                    sessionId=follower.thread_id,
+                    threadId=follower.thread_id,
+                    phase=phase,
+                    title="",
+                    changedAt=entry["changed"],
+                    metadata={"limits": limits} if limits else {},
+                    source="Live Codex lifecycle",
+                    disconnected="",
+                ))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+        self.live = live
+        if bound_snapshot is not None:
+            rows.append(bound_snapshot)
+        return rows

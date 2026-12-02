@@ -1,53 +1,206 @@
 """Lifecycle integration checks with temporary session logs; never touches Codex."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from CodexStatus import SessionFollower, codex_open_logs, session_is_open
+from CodexStatus import CodexFollower, SessionFollower
 
 
-class SessionLivenessTests(unittest.TestCase):
-    def test_discovers_only_codex_session_descriptors(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            sessions = root / '.codex' / 'sessions'
-            sessions.mkdir(parents=True)
-            log = sessions / 'rollout-1.jsonl'
-            log.write_text('')
-            fd = root / 'proc' / '123' / 'fd'
-            fd.mkdir(parents=True)
-            (fd.parent / 'exe').symlink_to('/usr/bin/codex')
-            (fd / '1').symlink_to(log)
-            (fd / '2').symlink_to(root / 'rollout-outside.jsonl')
-            with patch('CodexStatus.Path.home', return_value=root):
-                self.assertEqual(codex_open_logs(root / 'proc'), {str(log)})
-                (fd / '1').unlink()
-                self.assertEqual(codex_open_logs(root / 'proc'), set())
+class CodexFollowerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.proc = self.root / "proc"
+        self.proc.mkdir()
+        self.sessions = self.root / ".codex" / "sessions"
+        self.sessions.mkdir(parents=True)
+        self.binding = self.root / "codex-session.json"
+        self.follower = CodexFollower(self.binding, proc_root=self.proc, home=self.root)
 
-    def test_only_codex_holding_the_exact_log_counts_and_exit_is_detected(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            log = root / 'session'
-            other = root / 'other'
-            log.write_text('')
-            other.write_text('')
-            proc = root / 'proc'
-            fd = proc / '123' / 'fd'
-            fd.mkdir(parents=True)
-            (proc / '123' / 'exe').symlink_to('/usr/bin/codex')
-            (fd / '4').symlink_to(other)
-            self.assertFalse(session_is_open(log, proc))
-            (fd / '4').unlink()
-            (fd / '4').symlink_to(log)
-            self.assertTrue(session_is_open(log, proc))
-            (proc / '123' / 'exe').unlink()
-            (proc / '123' / 'exe').symlink_to('/usr/bin/python')
-            self.assertFalse(session_is_open(log, proc))
-            (proc / '123' / 'exe').unlink()
-            self.assertFalse(session_is_open(log, proc))
-            self.assertFalse(session_is_open(log, root / 'missing'))
+    def open_fd(self, pid, fd_name, target, exe="/usr/bin/codex"):
+        fd_dir = self.proc / str(pid) / "fd"
+        fd_dir.mkdir(parents=True, exist_ok=True)
+        exe_link = fd_dir.parent / "exe"
+        if exe is not None and not exe_link.exists() and not exe_link.is_symlink():
+            exe_link.symlink_to(exe)
+        link = fd_dir / str(fd_name)
+        if link.exists() or link.is_symlink():
+            link.unlink()
+        link.symlink_to(target)
+        return link
+
+    def write_session(self, path, session_id, *events, source=None):
+        payload = {"id": session_id}
+        if source is not None:
+            payload["source"] = source
+        lines = [json.dumps({"type": "session_meta", "payload": payload})]
+        lines.extend(json.dumps(event) for event in events)
+        path.write_text("\n".join(lines) + "\n")
+
+    def test_single_proc_walk_checks_bound_inode_and_live_discovery_with_malformed_fallback(self):
+        bound = self.root / "bound.jsonl"
+        self.write_session(bound, "bound-id", {"type": "event_msg", "payload": {"type": "task_started"}})
+        opened_bound = self.root / "alias.jsonl"
+        opened_bound.hardlink_to(bound)
+        self.binding.write_text(json.dumps({"threadId": "bound-id", "rolloutPath": str(bound)}))
+
+        discovered = self.sessions / "rollout-live.jsonl"
+        self.write_session(discovered, "live-id", {"type": "event_msg", "payload": {"type": "task_started"}})
+
+        self.open_fd("123", "1", opened_bound)
+        live_fd = self.open_fd("123", "2", discovered)
+        exe_link = self.proc / "123" / "exe"
+
+        def phases():
+            return {row["sessionId"]: row["phase"] for row in self.follower.snapshots(1000, 128)}
+
+        with (patch.object(Path, "iterdir", autospec=True, side_effect=Path.iterdir) as directories,
+              patch("CodexStatus.os.readlink", wraps=os.readlink) as links):
+            self.assertEqual(phases(), {"bound-id": "working", "live-id": "working"})
+            self.assertEqual([call.args[0] for call in directories.call_args_list].count(self.proc), 1)
+            self.assertEqual([call.args[0] for call in links.call_args_list].count(exe_link), 1)
+
+            # Replacing the bound path changes its inode while Codex still holds the original.
+            replacement = bound.with_suffix(".new")
+            self.write_session(replacement, "bound-id", {"type": "event_msg", "payload": {"type": "task_started"}})
+            replacement.replace(bound)
+            self.assertEqual(phases(), {"bound-id": "offline", "live-id": "working"})
+
+            # A malformed binding drops only the bound entry and preserves live discovery.
+            self.binding.write_text("[")
+            self.assertEqual(phases(), {"live-id": "working"})
+
+            live_fd.unlink()
+            self.assertEqual(self.follower.snapshots(1001, 128), [])
+            self.assertFalse(self.follower.live)
+
+    def test_process_and_path_filtering(self):
+        log = self.sessions / "rollout-1.jsonl"
+        outside = self.root / "rollout-outside.jsonl"
+        other_name = self.sessions / "notes.jsonl"
+        for path, sid in ((log, "in-tree"), (outside, "outside"), (other_name, "wrong-name")):
+            self.write_session(path, sid, {"type": "event_msg", "payload": {"type": "task_started"}})
+
+        self.open_fd("123", "1", log)
+        self.open_fd("123", "2", outside)
+        self.open_fd("123", "3", other_name)
+        self.assertEqual([row["sessionId"] for row in self.follower.snapshots(100, 128)], ["in-tree"])
+
+        # Non-codex or missing exe links are ignored.
+        exe_link = self.proc / "123" / "exe"
+        exe_link.unlink()
+        exe_link.symlink_to("/usr/bin/python")
+        self.assertEqual(self.follower.snapshots(101, 128), [])
+        exe_link.unlink()
+        self.assertEqual(self.follower.snapshots(102, 128), [])
+
+        missing_proc = CodexFollower(self.binding, proc_root=self.root / "missing-proc", home=self.root)
+        self.assertEqual(missing_proc.snapshots(103, 128), [])
+
+    def test_live_discovery_and_subagent_filtering(self):
+        live = self.sessions / "rollout-live.jsonl"
+        self.write_session(live, "live-id", {"type": "event_msg", "payload": {"type": "task_started"}})
+        bad = self.sessions / "rollout-bad.jsonl"
+        bad.write_text("{invalid}\n")
+        partial = self.sessions / "rollout-partial.jsonl"
+        partial.write_text('{"type": "session_meta", "payload": {"id": "partial"}}')
+        not_meta = self.sessions / "rollout-notmeta.jsonl"
+        not_meta.write_text(json.dumps({"type": "event_msg", "payload": {"type": "task_started"}}) + "\n")
+        child = self.sessions / "rollout-child.jsonl"
+        self.write_session(child, "child-id", {"type": "event_msg", "payload": {"type": "task_started"}},
+                           source={"subagent": "thread"})
+        guardian = self.sessions / "rollout-guardian.jsonl"
+        self.write_session(guardian, "guardian-id", {"type": "event_msg", "payload": {"type": "task_started"}},
+                           source={"subagent": {"other": "guardian"}})
+
+        for idx, path in enumerate((live, bad, partial, not_meta, child, guardian), start=1):
+            self.open_fd("200", idx, path)
+
+        rows = {row["sessionId"]: row for row in self.follower.snapshots(1000, 128)}
+        self.assertEqual({sid: row["phase"] for sid, row in rows.items()},
+                         {"live-id": "working", "child-id": "working"})
+        self.assertEqual(rows["live-id"]["source"], "Live Codex lifecycle")
+
+        with live.open("a") as stream:
+            stream.write(json.dumps({"type": "event_msg", "payload": {"type": "task_complete"}}) + "\n")
+        with child.open("a") as stream:
+            stream.write(json.dumps({"type": "event_msg", "payload": {"type": "task_complete"}}) + "\n")
+
+        rows = {row["sessionId"]: row for row in self.follower.snapshots(1001, 128)}
+        self.assertEqual({sid: row["phase"] for sid, row in rows.items()}, {"live-id": "ready"})
+
+    def test_bound_transitions_dedup_limit_and_rate_limits(self):
+        bound = self.sessions / "rollout-bound.jsonl"
+        self.write_session(
+            bound,
+            "bound-id",
+            {
+                "timestamp": "2026-11-11T10:00:00Z",
+                "type": "event_msg",
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "primary": {"used_percent": 42, "window_minutes": 300, "resets_at": 2000000000},
+                        "secondary": {"used_percent": 75, "window_minutes": 10080},
+                    },
+                },
+            },
+            {"type": "event_msg", "payload": {"type": "task_complete"}},
+        )
+        self.binding.write_text(json.dumps({
+            "threadId": "bound-id",
+            "rolloutPath": str(bound),
+            "title": "  Bound\n\tTitle\x00  ",
+        }))
+        fd_bound = self.open_fd("300", "1", bound)
+
+        # Bound rollout in .codex/sessions appears once as the bound row, with sanitized title and full limit schema.
+        rows = self.follower.snapshots(1999999999, 128)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual((row["sessionId"], row["phase"], row["title"], row["source"], row["disconnected"]),
+                         ("bound-id", "ready", "Bound Title", "Bound Codex lifecycle", ""))
+        limits = row["metadata"]["limits"]
+        self.assertEqual(limits[0], {
+            "window": "5h",
+            "source": "Codex session rate limits",
+            "usedPercent": 42,
+            "remainingPercent": None,
+            "remainingAllowance": "",
+            "resetAt": "2033-05-18T03:33:20+00:00",
+            "observedAt": "2026-11-11T10:00:00+00:00",
+        })
+        self.assertEqual(limits[1]["window"], "weekly")
+        self.assertEqual(self.follower.snapshots(2000000001, 128)[0]["metadata"]["limits"], limits)
+
+        # Closing fd transitions bound session to offline/session-closed and clears limits; reopening restores ready.
+        fd_bound.unlink()
+        closed = self.follower.snapshots(2000000002, 128)[0]
+        self.assertEqual((closed["phase"], closed["disconnected"], closed["metadata"]), ("offline", "session-closed", {}))
+        fd_bound = self.open_fd("300", "1", bound)
+        reopened = self.follower.snapshots(2000000003, 128)[0]
+        self.assertEqual(reopened["phase"], "ready")
+        self.assertEqual(reopened["metadata"]["limits"], limits)
+
+        # Missing bound rollout reports source-unavailable while retaining the pinned identity.
+        bound.unlink()
+        fd_bound.unlink()
+        missing = self.follower.snapshots(2000000004, 128)[0]
+        self.assertEqual((missing["sessionId"], missing["phase"], missing["disconnected"]),
+                         ("bound-id", "offline", "source-unavailable"))
+
+        # Limit caps discovered live sessions independently of the bound row.
+        self.binding.unlink()
+        for idx, sid in enumerate(("first", "second"), start=1):
+            extra = self.sessions / f"rollout-{idx}.jsonl"
+            self.write_session(extra, sid, {"type": "event_msg", "payload": {"type": "task_started"}})
+            self.open_fd("300", idx + 1, extra)
+        limited = self.follower.snapshots(2000000005, 1)
+        self.assertEqual(len(limited), 1)
 
 
 class FollowerTests(unittest.TestCase):
