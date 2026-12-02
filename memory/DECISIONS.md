@@ -1,5 +1,19 @@
 # Decisions
 
+## 2026-12-02 — Own canonical active-view routing and close protection in HubTransitions
+
+Extending `2026-11-30 — Keep shared hub lifetime and focus effects distinct` and
+`2026-11-28 — Keep hover dismissal independent of keyboard focus`,
+[HubTransitions.qml](../src/shell/HubTransitions.qml) retains the four distinct
+lifetime modes (`Closed`, `Preview`, `FocusedPreview`, `Explicit`) and now also
+owns the canonical `activeView`, `lastActivityCategory`, latched `hovered`
+occupancy, and internal `closeProtected` enforcement inside `close()` (emitting
+a pre-collapse `closing()` signal before clearing state).
+[Osd.qml](../src/shell/Osd.qml) retains hit geometry, `HubSurface` morph
+animations, `panelScroll`, and Wayland/Qt keyboard focus ownership, and derives
+read-only compatibility properties for `ShellIpc.state()` and child panels
+instead of maintaining overlapping view booleans.
+
 ## 2026-11-30 — Keep shared hub lifetime and focus effects distinct
 
 The [hub transition module](../src/shell/HubTransitions.qml) represents a

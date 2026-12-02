@@ -58,7 +58,7 @@ Item {
   // ---- Local timer (independent of hub visibility and notification expiry) ----
   property alias timerState: activityTimer
   readonly property string timerLocale: Commons.I18n.formatLocale
-  property bool timerSetupOpen: false
+  readonly property bool timerSetupOpen: hubTransitions.activeView === "timer" && !activityTimer.active
   TimerState {
     id: activityTimer
     hub: root
@@ -67,8 +67,8 @@ Item {
   function openTimerSetup(preview) {
     if (activityTimer.active) return openCategory("timer", preview)
     if (!expandedAny) captureOrigin("configuration")
-    timerSetupOpen = true; displayChooserOpen = false; notificationCenterOpen = false
-    overflowOpen = false; focusHub(preview); return true
+    // Timer setup uses the "timer" view without replacing the remembered activity tab.
+    return hubTransitions.openView("timer", preview === true, false)
   }
 
   // ---- Theme ----
@@ -272,7 +272,7 @@ Item {
 
   // ---- Daemon-admitted notifications; bounded history and priority queue ----
   property alias notificationState: notifications
-  property bool notificationCenterOpen: false
+  readonly property bool notificationCenterOpen: hubTransitions.activeView === "notifications"
   readonly property string transientNotificationApp: notifications.activeNotice.app || ""
   readonly property string transientNotificationSummary: notifications.activeNotice.count > 1
     ? strings.t("notificationGroup").arg(notifications.activeNotice.count).arg(notifications.activeNotice.app || strings.t("notification"))
@@ -283,9 +283,9 @@ Item {
     id: notifications
     enabled: root.islandEnabled
     historyEnabled: root.preferencesReady && root.islandEnabled
-    transientBlocked: root.expandedAny || root.clusterHovered
+    transientBlocked: root.expandedAny || root.hovered
     // Exact integration identity only; never guess from an app name/title.
-    suppressedAgentKey: root.expandedAny && root.expandedCategory === "agents" && root.agentsView === "detail"
+    suppressedAgentKey: hubTransitions.activeView === "agents" && root.agentsView === "detail"
       ? root.effectiveAgentKey
       : ""
     ipc: ({
@@ -295,16 +295,14 @@ Item {
     onPersistentRequested: {
       if (!root.expandedAny) {
         root.captureOrigin("notification")
-        root.notificationCenterOpen = true
-        root.focusHub(false)
+        hubTransitions.openView("notifications", false)
       }
     }
   }
 
   // ---- UI state ----
   property date now: new Date()
-  property bool hovered: false
-  property bool clusterHovered: false
+  readonly property bool hovered: hubTransitions.hovered
   readonly property bool hoverPreview: hubTransitions.isPreview
   property bool barPanelHandoff: false
   function openBarPanel(target) {
@@ -325,32 +323,30 @@ Item {
   Timer { id: barPanelCooldown; interval: 400; onTriggered: root.barPanelHandoff = false }
   HubTransitions {
     id: hubTransitions
-    previewAllowed: !root.expandedAny && root.clusterHovered && root.islandEnabled && !root.barPanelHandoff && !root.draggedPill
+    previewAllowed: !hubTransitions.isOpen && hubTransitions.hovered && root.islandEnabled && !root.barPanelHandoff && !root.draggedPill
     closeProtected: displayClient.holding && root.islandEnabled
     // Hiding the compact item during expansion is not a pointer departure.
     pointerInside: clusterHover.hovered || panelHover.hovered || (root.expandedAny && musicView.scrubbing)
     onPreviewRequested: function(category) { root.previewCategory(category) }
-    onPointerOccupied: {
-      root.clusterHovered = true
-      root.hovered = true
-    }
-    onPointerDeparted: {
-      root.hovered = false; root.clusterHovered = false
-      root.barPanelHandoff = false
+    onPointerDeparted: root.barPanelHandoff = false
+    // Snapshot surface geometry and dismiss persistent transient alerts before mode clears.
+    onClosing: {
+      panel.prepareCollapse()
+      if (notifications.transientActive && notifications.activeNotice.persistent) notifications.dismissActive(false)
     }
     onCloseRequested: root.close()
   }
   property bool keyboardMode: false
   readonly property bool panelOpen: hubTransitions.isFocused
-  property bool displayChooserOpen: false
+  readonly property bool displayChooserOpen: hubTransitions.activeView === "configuration"
   readonly property string appearance: islandPreferences.style
   readonly property bool islandEnabled: islandPreferences.islandEnabled
   readonly property bool notch: islandPreferences.notch
   readonly property bool preferencesReady: islandPreferences.ready
   readonly property string displayChoice: islandPreferences.display
-  property string activeTab: "activity"
-  property string expandedCategory: "agents"
-  readonly property bool expandedAny: hubTransitions.isOpen || displayChooserOpen || notificationCenterOpen
+  readonly property string activeTab: displayChooserOpen ? "configuration" : "activity"
+  readonly property string expandedCategory: hubTransitions.lastActivityCategory
+  readonly property bool expandedAny: hubTransitions.isOpen
   readonly property var battery: UPower.displayDevice
   readonly property int compactPillHeight: Math.max(1, Style.bar.sizeHorizontal)
   readonly property int inset: 12
@@ -363,7 +359,7 @@ Item {
   readonly property int compactWidthLimit: islandPreferences.compactWidthLimit
   readonly property string shortcut: islandPreferences.shortcut
   property var activityRecency: ({})
-  property bool overflowOpen: false
+  readonly property bool overflowOpen: hubTransitions.activeView === "overflow"
   property string surfaceOrigin: "agents"
   property real openingX: 0
   property real openingWidth: 280
@@ -373,9 +369,10 @@ Item {
     openingX = cluster.x + (clusterModel.positions[kind] || 0)
     openingWidth = clusterModel.widths[kind] || 280
   }
-  function chooseDefaultCategory() {
-    if ((preferredCategory === "music" && hasMedia) || (preferredCategory === "agents" && hasAgents) || (preferredCategory === "timer" && activityTimer.active)) expandedCategory = preferredCategory
-    else if (expandedCategory === "timer" && !activityTimer.active) expandedCategory = hasMedia ? "music" : "agents"
+  function defaultActivityCategory() {
+    if ((preferredCategory === "music" && hasMedia) || (preferredCategory === "agents" && hasAgents) || (preferredCategory === "timer" && activityTimer.active)) return preferredCategory
+    if (hubTransitions.lastActivityCategory === "timer" && !activityTimer.active) return hasMedia ? "music" : "agents"
+    return hubTransitions.lastActivityCategory
   }
   property bool focusPrimed: false
   readonly property bool motionEnabled: !Style.reduceMotion && !reduceMotion
@@ -407,7 +404,7 @@ Item {
     animation.to = endpoint
     animation.start()
   }
-  readonly property string requestedView: displayClient.holding ? "displays" : displayChooserOpen ? "configuration" : notificationCenterOpen ? "notifications" : overflowOpen ? "overflow" : timerSetupOpen ? "timer" : expandedCategory
+  readonly property string requestedView: displayClient.holding ? "displays" : (hubTransitions.activeView || hubTransitions.lastActivityCategory)
   property string contentView: "agents"
   property bool closingPanel: false
   readonly property string agentActivitySignature: agentSnapshots.map(function(a) { return a.provider + a.sessionId + a.phase }).join("|")
@@ -457,13 +454,15 @@ Item {
       if (tab) tab.forceActiveFocus()
     })
   }
-  function openOverflow() { if (!expandedAny) captureOrigin("overflow"); timerSetupOpen = false; overflowOpen = true; notificationCenterOpen = false; displayChooserOpen = false; focusHub(false) }
+  function openOverflow() {
+    if (!expandedAny) captureOrigin("overflow")
+    hubTransitions.openView("overflow", false)
+  }
   function bell(preview) {
     if (notificationCenterOpen) { close(); return }
     if (!expandedAny) captureOrigin("bell")
     notifications.syncHistory()
-    timerSetupOpen = false
-    notificationCenterOpen = true; displayChooserOpen = false; overflowOpen = false; focusHub(preview)
+    hubTransitions.openView("notifications", preview === true)
   }
   onRequestedViewChanged: if (expandedAny && !closingPanel && contentView !== requestedView) {
     contentView = requestedView
@@ -486,7 +485,6 @@ Item {
     panelScroll.settlePage()
     panelScroll.updateVisibility(false)
   }
-  function focusHub(keepPreview) { hubTransitions.focus(keepPreview) }
   onPanelOpenChanged: {
     if (panelOpen) {
       focusPrimed = false; focusPrime.restart()
@@ -556,39 +554,35 @@ Item {
     } catch (e) { console.warn("Dynamic Island: invalid payload") }
   }
   function close() {
-    // A compositor focus grab can clear while the island migrates off a
-    // disabled output. Keep the confirmation reachable on the fallback.
-    if (hubTransitions.closeProtected) return
-    if (expandedAny) {
-      panel.prepareCollapse()
-      if (notifications.transientActive && notifications.activeNotice.persistent) notifications.dismissActive(false)
-    }
+    // Delegate close protection to HubTransitions so collapse side effects only
+    // run when the hub is actually allowed to close.
     closingPanel = true
-    keyboardMode = false; opened = false; hovered = false
-    hubTransitions.close()
-    displayChooserOpen = false; notificationCenterOpen = false; overflowOpen = false; timerSetupOpen = false; activeTab = "activity"
+    const closed = hubTransitions.close()
     closingPanel = false
+    if (!closed) return false
+    keyboardMode = false
+    opened = false
     if (!agentsPin.shown) agentsView = "list"
-    hideTimer.stop(); notifications.resumeTransient()
+    hideTimer.stop()
+    notifications.resumeTransient()
+    return true
   }
   function openCategory(name, preview) {
     if (name === "notifications") { if (!notificationCenterOpen) bell(preview); return true }
-    if (name !== "music" && name !== "agents" && name !== "timer" && name !== "hardware" && name !== "audio" && name !== "displays") return false
+    if (!hubTransitions.isCategoryView(name)) return false
     if (name === "timer" && !activityTimer.active) return false
     const wasExpanded = expandedAny
     if (name === "agents" && agentsPin.shown) { if (wasExpanded || preview !== true) agentsPin.focusPanel(); return true }
     if (!wasExpanded) captureOrigin(name)
-    expandedCategory = name; timerSetupOpen = false; notificationCenterOpen = false; displayChooserOpen = false; overflowOpen = false
-    if (preview === true && !wasExpanded) hubTransitions.showPreview()
-    else focusHub(preview)
-    noteActivity(name); return true
+    if (preview === true && !wasExpanded) hubTransitions.openPreview(name)
+    else hubTransitions.openView(name, preview === true)
+    noteActivity(name)
+    return true
   }
   function selectTab(name, preview) {
     if (name !== "activity" && name !== "configuration") return false
     if (!expandedAny) captureOrigin("configuration")
-    timerSetupOpen = false
-    if (name === "activity") chooseDefaultCategory()
-    activeTab = name; displayChooserOpen = name === "configuration"; notificationCenterOpen = false; overflowOpen = false; focusHub(preview); return true
+    return hubTransitions.openView(name === "configuration" ? "configuration" : defaultActivityCategory(), preview === true)
   }
   function toggleDisplays() {
     selectTab(displayChooserOpen ? "activity" : "configuration")
@@ -599,22 +593,20 @@ Item {
     notifications.pauseTransient()
   }
   function resumeEvent() {
-    if (opened && duration > 0 && !hovered && !displayChooserOpen && !notificationCenterOpen) {
+    if (!closingPanel && opened && duration > 0 && !eventPaused) {
       hideTimer.interval = Math.max(1200, eventRemaining); eventDeadline = Date.now() + hideTimer.interval; hideTimer.restart()
     }
     notifications.resumeTransient()
   }
   function openNotification() { if (notificationKey) notifications.open(notificationKey); close() }
-  onHoveredChanged: { if (hovered) pauseEvent(); else resumeEvent() }
-  onClusterHoveredChanged: { if (clusterHovered) notifications.pauseTransient(); else notifications.resumeTransient() }
-  onNotificationCenterOpenChanged: { if (notificationCenterOpen) pauseEvent(); else resumeEvent() }
-  onDisplayChooserOpenChanged: { if (displayChooserOpen) pauseEvent(); else resumeEvent() }
+  readonly property bool eventPaused: hovered || displayChooserOpen || notificationCenterOpen
+  onEventPausedChanged: { if (eventPaused) pauseEvent(); else resumeEvent() }
   Timer { id: hideTimer; onTriggered: { root.opened = false } }
   Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
   function previewCategory(category) {
     openingPointerX = cluster.x + clusterHover.point.position.x
-    if (category === "clock" || category === "event") { captureOrigin(category); chooseDefaultCategory(); hubTransitions.showPreview(); return }
-    if (category === "notification") { captureOrigin("notification"); hubTransitions.showPreview(); notificationCenterOpen = true; return }
+    if (category === "clock" || category === "event") { captureOrigin(category); hubTransitions.openPreview(defaultActivityCategory()); return }
+    if (category === "notification") { captureOrigin("notification"); hubTransitions.openPreview("notifications"); return }
     if (category !== "music" && category !== "agents" && category !== "timer") return
     // A hover preview never focuses a separately pinned window.
     if (panelSettings(category).enabled !== true) openCategory(category, true)
@@ -645,7 +637,7 @@ Item {
     function expand(): string {
       if (!root.islandEnabled) islandPreferences.setIslandEnabled(true)
       if (!root.expandedAny) root.captureOrigin(root.islandEnabled ? root.expandedCategory : "configuration")
-      root.focusHub(false)
+      hubTransitions.focus(false)
       return "ok"
     }
     function keyboard(): string {
@@ -704,7 +696,7 @@ Item {
           operation: audioPresetView.operation, message: audioPresetView.messageKey},
         displayLayout: displayClient.status, displayConfirmationFocused: displaysPanel.confirmationHasFocus,
         // Keep in sync with the installer check for the active plugin payload.
-        uiRevision: 44, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered || root.clusterHovered, keyboardMode: root.keyboardMode,
+        uiRevision: 44, clock: root.clockText, islandEnabled: root.islandEnabled, pinned: root.pinned, pinnedPanels: root.pinnedPanels, pinnedGeometry: {music: musicPin.geometry, agents: agentsPin.geometry}, hovered: root.hovered, keyboardMode: root.keyboardMode,
         timer: {phase: activityTimer.phase, active: activityTimer.active, remainingSeconds: activityTimer.remainingSeconds, deadline: activityTimer.deadline, minutes: activityTimer.minutes, storageFailed: activityTimer.storageFailed}, timerSetupOpen: root.timerSetupOpen,
         expandedCategory: root.expandedCategory, clusterKinds: root.clusterKinds,
         agentNavigation: agentsPanel.navigationTargets(), agentNavigationOrigin: agentsPanel.mapToItem(panel, 0, 0), agentDetail: agentsPanel.detail, selectedAgentKey: root.selectedAgentKey, followedAgentKey: root.effectiveFollowedAgentKey, agentPanelHeight: agentsPanel.implicitHeight, agentIconRotating: compactAgentRows.some(function(a) { return a.phase === "working" }) && root.motionEnabled && agentPill.visible, agentIconBreathing: false,
@@ -725,7 +717,6 @@ Item {
     requestedVisible: root.islandEnabled
     onScreenChanged: {
       hubTransitions.outputChanged()
-      root.hovered = false; root.clusterHovered = false
       if (displayClient.holding && root.panelOpen && screen) {
         root.focusPrimed = false
         focusPrime.restart()
@@ -1068,7 +1059,7 @@ Item {
               HoverHandler { id: categoryHover }
               Controls.ToolTip.visible: (["audio", "hardware", "displays"].indexOf(modelData) >= 0) && (categoryHover.hovered || activeFocus)
               Controls.ToolTip.text: strings.t(modelData)
-              selected: root.expandedCategory === modelData && !root.timerSetupOpen && !root.displayChooserOpen && !root.notificationCenterOpen && !root.overflowOpen
+              selected: hubTransitions.activeView === modelData
               Accessible.role: Accessible.PageTab
               Accessible.selected: selected
               onClicked: root.activateCategoryTab(modelData, activeFocus)
@@ -1272,12 +1263,8 @@ Item {
     Keys.onRightPressed: function(event) { if (event.modifiers & Qt.AltModifier) root.withoutCompactMotion(() => root.moveCategory(kind, 1)); else event.accepted = false }
     HoverHandler {
       onHoveredChanged: {
-        if (hovered) {
-          root.clusterHovered = true
-          hubTransitions.pillEntered(pill.kind, !!root.draggedPill)
-        } else {
-          hubTransitions.pillLeft(pill.kind)
-        }
+        if (hovered) hubTransitions.pillEntered(pill.kind, !!root.draggedPill)
+        else hubTransitions.pillLeft(pill.kind)
       }
     }
     MouseArea {
