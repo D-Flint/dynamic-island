@@ -141,6 +141,11 @@ Panel {
     root.goToToday()
   }
 
+  // Catch up the calendar's own clock after suspend without resetting a browsed month.
+  function resync() {
+    clock.resync()
+  }
+
   function goToToday() {
     root.viewYear = today.getFullYear()
     root.viewMonth = today.getMonth()

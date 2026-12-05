@@ -34,11 +34,17 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(updated_text(self.original, "SUPER + ALT + I", [{"modmask": 72, "key": "I", "arg": COMMAND}]), self.original)
 
     def test_own_lua_binding_is_not_a_collision(self):
-        """Verify the island's own active __lua binding is exempted while duplicates or mismatched combos fail."""
-        own = {"modmask": 72, "key": "I", "dispatcher": "__lua", "arg": "276",
-               "description": "Dynamic Island keyboard controls"}
-        self.assertEqual(updated_text(self.original, "SUPER + ALT + I", [own]), self.original)
+        """Verify legacy and Hyprland 0.57+ Lua bind dispatchers are exempted while duplicates, mismatches, and other dispatchers fail."""
+        for dispatcher in ("__lua", "HL.Dispatcher(exec_cmd)"):
+            own = {"modmask": 72, "key": "I", "dispatcher": dispatcher, "arg": "276",
+                   "description": "Dynamic Island keyboard controls"}
+            self.assertEqual(updated_text(self.original, "SUPER + ALT + I", [own]), self.original)
+            with self.assertRaises(ValueError):
+                updated_text(self.original, "SUPER + ALT + I", [own, dict(own)])
+            with self.assertRaises(ValueError):
+                updated_text(self.original.replace('"SUPER + ALT + I"', '"SUPER + CTRL + I"'), "SUPER + ALT + I", [own])
+
+        unrelated = {"modmask": 72, "key": "I", "dispatcher": "HL.Dispatcher(focus)", "arg": "276",
+                     "description": "Dynamic Island keyboard controls"}
         with self.assertRaises(ValueError):
-            updated_text(self.original, "SUPER + ALT + I", [own, dict(own)])
-        with self.assertRaises(ValueError):
-            updated_text(self.original.replace('"SUPER + ALT + I"', '"SUPER + CTRL + I"'), "SUPER + ALT + I", [own])
+            updated_text(self.original, "SUPER + ALT + I", [unrelated])

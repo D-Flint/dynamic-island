@@ -35,8 +35,10 @@ if original["shortcut"] not in modifiers:
 bindings = json.loads(subprocess.check_output(["hyprctl", "binds", "-j"]))
 mask = 72 if modifiers[original["shortcut"]] == "alt" else 68
 matches = [b for b in bindings if b.get("modmask") == mask and str(b.get("key", "")).upper() == "I"]
+# Hyprland 0.57.2 reports Lua exec binds as "HL.Dispatcher(exec_cmd)" rather than "__lua".
 if len(matches) != 1 or not (matches[0].get("arg") == "omarchy-shell island keyboard" or
-                             (matches[0].get("dispatcher") == "__lua" and matches[0].get("description") == "Dynamic Island keyboard controls")):
+                             (matches[0].get("dispatcher") in ("__lua", "HL.Dispatcher(exec_cmd)")
+                              and matches[0].get("description") == "Dynamic Island keyboard controls")):
     raise SystemExit("Configured compositor binding does not match the island shortcut")
 
 

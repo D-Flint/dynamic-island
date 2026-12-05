@@ -16,6 +16,8 @@ import sys
 COMMAND = "omarchy-shell island keyboard"
 BINDING = re.compile(r'^o\.bind\("[A-Z +]+", "Dynamic Island keyboard controls", "omarchy-shell island keyboard"\)[ \t]*$', re.M)
 CHOICES = {"off": None, "SUPER + ALT + I": (72, "I"), "SUPER + CTRL + I": (68, "I")}
+# Hyprland 0.57.2 renamed Lua exec bindings in `hyprctl binds -j` from "__lua" to "HL.Dispatcher(exec_cmd)".
+LUA_DISPATCHERS = frozenset({"__lua", "HL.Dispatcher(exec_cmd)"})
 
 
 def updated_text(text, shortcut, bindings):
@@ -30,7 +32,7 @@ def updated_text(text, shortcut, bindings):
         current_line = f'o.bind("{shortcut}", "Dynamic Island keyboard controls", "{COMMAND}")'
         own_lua_binding = (len(candidates) == 1 and len(matches) == 1
                            and matches[0].group().strip() == current_line
-                           and candidates[0].get("dispatcher") == "__lua"
+                           and candidates[0].get("dispatcher") in LUA_DISPATCHERS
                            and candidates[0].get("description") == "Dynamic Island keyboard controls")
         if len(candidates) > 1 or (candidates and not own_lua_binding and candidates[0].get("arg") != COMMAND):
             raise ValueError("Shortcut is already in use; existing binding was preserved.")

@@ -48,6 +48,13 @@ BarWidget {
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
   }
 
+  // Re-read wall time and re-arm the tick timer after suspend or clock jumps
+  // without disrupting a month currently being browsed in the calendar.
+  function resync() {
+    clock.resync()
+    if (panelLoader.item && panelLoader.item.resync) panelLoader.item.resync()
+  }
+
   // Step to the next format in the ring and persist it inline into shell.json.
   function cycleFormat() {
     var current = String(configuredFormat)
@@ -173,6 +180,7 @@ BarWidget {
     target: "omarchy.clock"
 
     function refresh(): void { root.broadcast("refresh") }
+    function resync(): void { root.broadcast("resync") }
     function cycleFormat(): void { root.cycleFormat() }
     function toggleWeekStart(): void { root.toggleWeekStart() }
     function open(): void { root.open() }

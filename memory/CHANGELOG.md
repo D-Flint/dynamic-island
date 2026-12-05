@@ -1,5 +1,14 @@
 # Dynamic Island changelog
 
+## 2026-12-05 — Support Hyprland 0.57 Lua bind dispatchers and Omarchy 4.6 clock resync
+
+Updated Dynamic Island's shortcut manager and clock-host plugin for Omarchy 4.6.0-1 (Hyprland 0.57.2):
+
+- **Shortcut dispatcher matching ([ConfigureShortcut.py](../src/settings/ConfigureShortcut.py), [test_shortcut.py](../tests/unit/python/test_shortcut.py), [live_shortcut.py](../tests/live_shortcut.py))**: Added `LUA_DISPATCHERS = frozenset({"__lua", "HL.Dispatcher(exec_cmd)"})` so Hyprland 0.57.2's renamed Lua exec dispatcher is recognized as the island's own binding instead of triggering a false collision error, updated `live_shortcut.py` to match both dispatcher strings, and expanded `test_own_lua_binding_is_not_a_collision` to cover both dispatchers and reject unrelated dispatchers such as `HL.Dispatcher(focus)`.
+- **Clock wake-from-sleep resync ([WallClock.qml](../clock-host/WallClock.qml), [Panel.qml](../clock-host/Panel.qml), [BarWidget.qml](../clock-host/BarWidget.qml))**: Added `resync()` to `WallClock.qml`, `Panel.qml`, and `BarWidget.qml` plus the `resync` method on `ShellIpc` (`target: "omarchy.clock"`) so Omarchy 4.6's `omarchy-clock-resync.service` updates the bar and calendar clocks after suspend without resetting a browsed calendar month.
+
+Verified offline (`python tools/check.py python`: 111 passed; `python tools/check.py node`: 13 passed; `python tools/check.py qml`: all 9 suites passed — 22 agents, 16 audio, 9 display, 28 hardware, 26 layout, 35 music, 25 notifications, 15 settings, 13 timer) and deployed live with `python3 install.py --restart-shell` (backup `backups/20261205-130017/`, `uiRevision: 44`, which also refreshed the `d-flint.island-weather` and `d-flint.island-elsewhen` wrappers from Omarchy 4.6). Verified live: `ConfigureShortcut.py "SUPER + ALT + I"` (`{"ok": true, "shortcut": "SUPER + ALT + I", "message": "Shortcut saved."}`), `omarchy-shell island keyboard` IPC toggle, `omarchy-shell omarchy.clock resync`, `systemctl --user start omarchy-clock-resync.service`, `tests/live_calendar.py`, `tests/live_smoke.py`, and `tests/live_bar_visibility.py`. Note: `tests/live_shortcut.py` timed out because `wtype` virtual-keyboard events did not trigger Hyprland 0.57.2's compositor bind, so physical `SUPER + ALT + I` confirmation remains for the user.
+
 ## 2026-12-05 — Remap GA403UV brightness-down key from F23 to F19
 
 Updated the ASUS ROG Zephyrus G14 (GA403UV) keyboard-brightness-down scancode remap (`0xff3100c5`) from `f23` to `f19` so Linux's XKB `inet` map no longer translates it to `XF86TouchpadOff` (which triggered Omarchy's "Disable touchpad" binding):
