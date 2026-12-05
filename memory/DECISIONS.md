@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-05 — Use F19 instead of F23 for the GA403UV brightness-down remap
+
+XKB's `inet` symbols map `<FK23>` (`F23`) to `XF86TouchpadOff`, which triggers Omarchy's default touchpad-disable binding instead of the user's `F23` keyboard-brightness-down binding. [The device-specific hwdb entry](../src/hardware/90-island-ga403uv-keyboard.hwdb) and [hardware guide](../HARDWARE.md) now map `0xff3100c5` to `f19` (which XKB keeps as `F19` with no `XF86*` alias) while retaining `f24` on `0xff3100c4` and leaving `XF86TouchpadToggle` intact for `Fn+F10`.
+
 ## 2026-12-02 — Own canonical active-view routing and close protection in HubTransitions
 
 Extending `2026-11-30 — Keep shared hub lifetime and focus effects distinct` and

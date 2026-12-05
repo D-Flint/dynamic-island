@@ -44,8 +44,9 @@ retrigger the built-in keyboard or reboot. With the plugin installed, add
 these two local bindings to `~/.config/hypr/bindings.lua` and reload Hyprland:
 
 ```lua
--- The ASUS keyboard hwdb sends F23/F24 for the two brightness keys.
-o.bind("F23", "Keyboard brightness down", 'python3 "$HOME/.config/omarchy/plugins/d-flint.osd/Hardware.py" keyboard-brightness down', { locked = true, repeating = true })
+-- The ASUS keyboard hwdb sends F19/F24 for the two brightness keys
+-- (F23 is avoided because XKB maps it to XF86TouchpadOff).
+o.bind("F19", "Keyboard brightness down", 'python3 "$HOME/.config/omarchy/plugins/d-flint.osd/Hardware.py" keyboard-brightness down', { locked = true, repeating = true })
 o.bind("F24", "Keyboard brightness up", 'python3 "$HOME/.config/omarchy/plugins/d-flint.osd/Hardware.py" keyboard-brightness up', { locked = true, repeating = true })
 ```
 

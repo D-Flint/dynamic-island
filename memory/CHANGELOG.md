@@ -1,5 +1,14 @@
 # Dynamic Island changelog
 
+## 2026-12-05 — Remap GA403UV brightness-down key from F23 to F19
+
+Updated the ASUS ROG Zephyrus G14 (GA403UV) keyboard-brightness-down scancode remap (`0xff3100c5`) from `f23` to `f19` so Linux's XKB `inet` map no longer translates it to `XF86TouchpadOff` (which triggered Omarchy's "Disable touchpad" binding):
+
+- **Source & docs ([90-island-ga403uv-keyboard.hwdb](../src/hardware/90-island-ga403uv-keyboard.hwdb), [HARDWARE.md](../HARDWARE.md))**: Changed `KEYBOARD_KEY_ff3100c5` from `f23` to `f19` while keeping `KEYBOARD_KEY_ff3100c4=f24`, and updated the documented Hyprland binding from `F23` to `F19`.
+- **Live config & hwdb deployment**: Backed up `~/.config/hypr/bindings.lua` to `~/.config/hypr/bindings.lua.bak.1796443030`, updated the brightness-down binding in `~/.config/hypr/bindings.lua` from `F23` to `F19` (leaving `F24` and Omarchy's default `XF86TouchpadToggle` binding untouched), installed the updated hwdb file to `/etc/udev/hwdb.d/90-island-ga403uv-keyboard.hwdb`, rebuilt with `systemd-hwdb update`, retriggered udev on `0b05:19b6`, and reloaded Hyprland (`hyprctl reload`).
+
+Verified with `hyprctl configerrors` (empty), `hyprctl binds` (`F19` for Keyboard brightness down, `F24` for Keyboard brightness up, `XF86TouchpadToggle` present, no `F23`), `diff -u` between source and `/etc/udev/hwdb.d/90-island-ga403uv-keyboard.hwdb` (identical), `udevadm info -q property -n /dev/input/laptop-kbd` (`KEYBOARD_KEY_ff3100c5=f19`, `KEYBOARD_KEY_ff3100c4=f24`), offline `python tools/check.py python test_hardware test_install_manifest` (26 passed), and live `Hardware.py keyboard-brightness up` / `down` (`0%` → `10%` → `0%`, Static RGB `[136, 136, 136]` restored). Did not reinstall the island plugin or restart the shell because no files in [layout.py](../tools/layout.py) changed. Physical `Fn+F2`, `Fn+F3`, and `Fn+F10` presses remain to be confirmed by the user on the laptop.
+
 ## 2026-12-02 — Add block-level comments and docstrings across Dynamic Island codebase
 
 Added purposeful top-of-file descriptions, Python module/function/class docstrings, and block-level comments explaining what each code block does and why it exists across all 145 active source, clock-host, installer, tooling, unit-test, Qt Quick test, runtime-fixture, and live-check files in `dynamic-island/` (leaving archived baselines under `review-assets/` untouched):

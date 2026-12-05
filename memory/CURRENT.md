@@ -1,6 +1,8 @@
 # Current handoff
 
-Updated 2026-12-02.
+Updated 2026-12-05.
+
+- GA403UV `Fn+F2` (`0xff3100c5`) now remaps to `F19` instead of `F23` in [90-island-ga403uv-keyboard.hwdb](../src/hardware/90-island-ga403uv-keyboard.hwdb), [HARDWARE.md](../HARDWARE.md), `/etc/udev/hwdb.d/90-island-ga403uv-keyboard.hwdb`, and `~/.config/hypr/bindings.lua` because XKB's `inet` maps `F23` to `XF86TouchpadOff`. `Fn+F3` stays on `F24` (10% up) and `Fn+F10` keeps Omarchy's default `XF86TouchpadToggle`. Physical `Fn+F2`/`Fn+F3`/`Fn+F10` confirmation on the laptop is pending user testing.
 
 - Added purposeful block-level comments and Python module/function docstrings across all 145 active code files in `dynamic-island/` (`src/`, `clock-host/`, `install*.py`, `tools/`, and `tests/`, leaving `review-assets/` untouched) with zero executable token changes. Verified via token-equivalence audit vs `HEAD`, `py_compile`/`node --check`/`luac -p`, and `python tools/check.py` (`python`: 111 passed, `node`: 13 passed, `qml`: all 9 suites passed). Not reinstalled on the live desktop since no runtime behavior changed.
 
