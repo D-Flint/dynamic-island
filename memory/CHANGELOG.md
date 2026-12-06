@@ -1,5 +1,11 @@
 # Dynamic Island changelog
 
+## 2026-12-06 — Rewrite the project README
+
+Replaced the revision-by-revision feature notes in [README.md](../README.md) with a current overview, concise installation guidance, feature and data-use summaries, optional integration details, and development pointers. Added the existing compact-pill capture and linked the current project documentation.
+
+Verified the README's local Markdown links and image target against files in the repository. Documentation-only change; the installed plugin and desktop state were not changed.
+
 ## 2026-12-05 — Support Hyprland 0.57 Lua bind dispatchers and Omarchy 4.6 clock resync
 
 Updated Dynamic Island's shortcut manager and clock-host plugin for Omarchy 4.6.0-1 (Hyprland 0.57.2):
